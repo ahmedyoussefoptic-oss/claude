@@ -2533,7 +2533,7 @@ async function taqnyatSend(payload, meta = {}) {
       ? "انتهى حد/رصيد رسائل الخدمات (Utility) في حساب تقنيات — يلزم شحن الباقة أو رفع الحد"
       : /number blocked|blocked/i.test(reasonText) ? "رقم ولي الأمر محظور: قام بحظر رقم واتساب المدرسة أو أوقف استقبال رسائلها، أو الرقم في قائمة الحظر لدى تقنيات — تواصل معه هاتفياً أو عبر واتساب الفرع"
       : /invalid recipient|not allow to send/i.test(reasonText) ? "رقم المستلم غير صالح أو غير مسموح الإرسال له"
-        : /object not found|does not exist|132001/i.test(reasonText) ? "اسم القالب أو لغته غير موجودة في الحساب"
+        : /object not found|does not exist|132001|template not found/i.test(reasonText) ? `القالب «${(payload.template && payload.template.name) || ""}» غير موجود في حساب تقنيات باللغة «${(payload.template && payload.template.language && payload.template.language.code) || ""}» — تأكد أنه معتمد وأن اسمه ولغته في إعدادات واتساب مطابقان لما في بوابة تقنيات`
           : /bearer|no such bot/i.test(reasonText) ? "رمز الربط (Token) غير صحيح" : "";
     const err = new HttpsError("internal", known
       ? `لم يقبل مزوّد واتساب الرسالة (رمز ${code}): ${known}.`
