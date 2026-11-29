@@ -445,7 +445,7 @@ function ClassLinkModal({ cycle, initial, onClose }) {
   const copy = async () => { try { await navigator.clipboard.writeText(message); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { window.prompt('', message); } };
   const when = (ms) => (ms ? new Date(ms).toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
   return (
-    <Modal title={t('support.clink.title')} onClose={onClose} size="max-w-2xl" footer={<button type="button" onClick={onClose} className={btn.ghost}>{t('common.close')}</button>}>
+    <Modal title={t('support.clink.title')} onClose={onClose} size="max-w-3xl" footer={<button type="button" onClick={onClose} className={btn.ghost}>{t('common.close')}</button>}>
       {error && <div className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{error}</div>}
       <p className="text-sm text-slate-600">{t('support.clink.hint')}</p>
       {!link?.link ? (
@@ -474,7 +474,7 @@ function ClassLinkModal({ cycle, initial, onClose }) {
                   <tbody className="divide-y divide-slate-100">
                     {teachers.map((x) => (
                       <tr key={x.name}>
-                        <td className="px-2 py-1.5 font-medium text-slate-900">{x.name}</td>
+                        <td className="px-2 py-1.5 font-medium text-slate-900 whitespace-nowrap">{x.name}</td>
                         <td className="px-2 py-1.5 text-slate-600">{x.subjects.join('، ') || '—'}</td>
                         <td className="px-2 py-1.5 text-slate-600">{x.groups.join('، ') || '—'}</td>
                         <td className="px-2 py-1.5 text-center">{x.lessons}</td>
