@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
-import { Loader2, KeyRound, BookOpen, Save, LogOut, CircleCheck, Award, CalendarDays, Search, ArrowRight, Users, AlertTriangle } from 'lucide-react';
+import { Loader2, KeyRound, BookOpen, Save, LogOut, CircleCheck, Award, CalendarDays, Search, ArrowRight, Users, AlertTriangle, Check, ClipboardCheck } from 'lucide-react';
 import PublicHeader from '../components/common/PublicHeader';
-import { callSupport, SUPPORT_TYPES, TYPE_STYLE, CURRICULUM_STYLE, RATINGS, RATING_STYLE, FINALS, FINAL_STYLE, MARK_STYLE, SUBJECTS, attRate } from '../config/support';
+import { callSupport, SUPPORT_TYPES, TYPE_STYLE, CURRICULUM_STYLE, RATINGS, RATING_STYLE, FINALS, FINAL_STYLE, MARKS, MARK_STYLE, SUBJECTS, attRate, time12 } from '../config/support';
 
 const card = 'w-full max-w-3xl bg-white p-4 md:p-5 rounded-2xl shadow-sm border border-slate-200';
 const inp = 'w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white';
@@ -16,8 +16,9 @@ const timeOf = (ms) => (ms ? new Date(ms).toLocaleString('en-GB', { timeZone: 'A
 // «/support-class/:token» — whoever teaches a remedial / enrichment class
 // (a group's teacher changes from class to class), one link and PIN per
 // cycle, without accounts: the teacher enters their name, picks the class
-// day, the group and the subject they teach that day, writes what was taught
-// and rates each student; and gives a group's students a final evaluation.
+// day, the group and the subject they teach that day, takes attendance (as
+// the supervisor does), writes what was taught and rates each student; and
+// gives a group's students a final evaluation.
 export default function SupportClass() {
   const { token } = useParams();
   const { t } = useTranslation();
@@ -28,6 +29,8 @@ export default function SupportClass() {
   const [groupId, setGroupId] = useState('');
   const [lesson, setLesson] = useState({ subject: '', topic: '', note: '', ratings: {} });
   const [finals, setFinals] = useState({});
+  const [marks, setMarks] = useState({});
+  const [marksDirty, setMarksDirty] = useState(false);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState('');
@@ -44,6 +47,8 @@ export default function SupportClass() {
       ratings: Object.fromEntries((g?.students || []).filter((x) => x.rating).map((x) => [x.k, { r: x.rating.r, note: x.rating.note || '' }])),
     });
     setFinals(Object.fromEntries((g?.students || []).filter((x) => x.final).map((x) => [x.k, { r: x.final.r, note: x.final.note || '' }])));
+    setMarks(Object.fromEntries((g?.students || []).filter((x) => x.mark).map((x) => [x.k, { s: x.mark, note: x.markNote || '' }])));
+    setMarksDirty(false);
   };
   const load = async ({ day = state?.day, gid = groupId, what = 'load' } = {}) => {
     setBusy(what);
@@ -58,6 +63,17 @@ export default function SupportClass() {
   };
   const leave = () => { setState(null); setGroupId(''); setPin(''); setError(null); setNotice(''); };
 
+  // Attendance: a student marked absent or excused isn't rated.
+  const mark = (k, v) => {
+    setMarks((m) => ({ ...m, [k]: { note: m[k]?.note || '', s: v } }));
+    setMarksDirty(true);
+    if (['A', 'E'].includes(v)) setLesson((l) => { const next = { ...l.ratings }; delete next[k]; return { ...l, ratings: next }; });
+  };
+  const markNote = (k, note) => { setMarks((m) => ({ ...m, [k]: { ...m[k], note } })); setMarksDirty(true); };
+  const allPresent = () => {
+    setMarks((m) => ({ ...m, ...Object.fromEntries((state.group?.students || []).filter((x) => !m[x.k]?.s).map((x) => [x.k, { s: 'P', note: '' }])) }));
+    setMarksDirty(true);
+  };
   const rate = (k, r) => setLesson((l) => {
     const next = { ...l.ratings };
     if (next[k]?.r === r) delete next[k]; else next[k] = { note: next[k]?.note || '', r };
@@ -66,7 +82,7 @@ export default function SupportClass() {
   const rateNote = (k, note) => setLesson((l) => ({ ...l, ratings: { ...l.ratings, [k]: { ...l.ratings[k], note } } }));
   const restGood = () => setLesson((l) => {
     const next = { ...l.ratings };
-    (state.group?.students || []).forEach((x) => { if (!next[x.k] && !['A', 'E'].includes(x.mark)) next[x.k] = { r: 'GOOD', note: '' }; });
+    (state.group?.students || []).forEach((x) => { if (!next[x.k] && !['A', 'E'].includes(marks[x.k]?.s)) next[x.k] = { r: 'GOOD', note: '' }; });
     return { ...l, ratings: next };
   });
   const setFinal = (k, patch) => setFinals((m) => {
@@ -80,10 +96,17 @@ export default function SupportClass() {
     setBusy('save');
     setError(null);
     try {
-      const r = await callSupport('supportClassSave', { token, pin, teacher: me.name, what: 'lesson', groupId, day: state.day, subject: lesson.subject, topic: lesson.topic, note: lesson.note, ratings: lesson.ratings });
-      keepMe({ name: me.name, subject: lesson.subject.trim() });
+      const r = await callSupport('supportClassSave', {
+        token, pin, teacher: me.name, what: 'lesson', groupId, day: state.day, subject: lesson.subject, topic: lesson.topic, note: lesson.note, ratings: lesson.ratings,
+        ...(marksDirty ? { marks } : {}),
+      });
+      if (lesson.subject.trim()) keepMe({ name: me.name, subject: lesson.subject.trim() });
       apply(r.state);
-      setNotice(t('support.cls.saved', { n: r.rated }));
+      setNotice([
+        r.marked != null && t('support.cls.marked', { n: r.marked }),
+        r.rated != null && t('support.cls.saved', { n: r.rated }),
+        r.notified ? t('support.attend.notified', { n: r.notified }) : r.pendingNotice ? t('support.attend.willNotify', { time: time12(r.pendingNotice) }) : '',
+      ].filter(Boolean).join(' · '));
     } catch (err) { setError(err.message); } finally { setBusy(''); }
   };
   const saveFinal = async () => {
@@ -205,6 +228,11 @@ export default function SupportClass() {
                       {detail.lesson && detail.lesson.byName !== state.teacher && (
                         <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5 shrink-0" />{t('support.cls.byOther', { name: detail.lesson.byName })}</p>
                       )}
+                      <p className={`text-xs flex items-center gap-1.5 ${detail.attendance ? 'text-emerald-700' : 'text-slate-500'}`}>
+                        <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                        {detail.attendance ? t('support.cls.attBy', { name: detail.attendance.byName, time: timeOf(detail.attendance.at) }) : t('support.cls.attNone')}
+                        {!detail.canMark && <span className="text-amber-700">· {t('support.cls.attClosed')}</span>}
+                      </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <label className="text-xs text-slate-500 space-y-1">{t('support.cls.subject')}
                           <input list="cls-subjects" value={lesson.subject} onChange={(e) => setLesson((l) => ({ ...l, subject: e.target.value }))} className={`${inp} mt-1`} />
@@ -219,23 +247,29 @@ export default function SupportClass() {
                         <>
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <p className="text-sm font-bold text-slate-800">{t('support.cls.rateTitle')}</p>
-                            <button type="button" onClick={restGood} className="text-xs px-3 py-1.5 rounded-lg border border-sky-200 text-sky-700">{t('support.cls.allGood')}</button>
+                            <span className="flex flex-wrap gap-1.5">
+                              {detail.canMark && <button type="button" onClick={allPresent} className="text-xs px-3 py-1.5 rounded-lg border border-emerald-200 text-emerald-700 flex items-center gap-1"><Check className="w-3.5 h-3.5" />{t('support.attend.allPresent')}</button>}
+                              <button type="button" onClick={restGood} className="text-xs px-3 py-1.5 rounded-lg border border-sky-200 text-sky-700">{t('support.cls.allGood')}</button>
+                            </span>
                           </div>
                           <ul className="divide-y divide-slate-100">
                             {detail.students.map((x) => {
                               const r = lesson.ratings[x.k];
-                              const away = ['A', 'E'].includes(x.mark);
+                              const m = marks[x.k];
+                              const away = ['A', 'E'].includes(m?.s);
                               return (
-                                <li key={x.k} className="py-2 space-y-1.5">
+                                <li key={x.k} className="py-2.5 space-y-1.5">
+                                  <p className="text-sm font-medium text-slate-900">{x.name} <span className="text-xs text-slate-400" dir="ltr">{`${x.grade} ${x.className}`.trim()}</span></p>
+                                  {(x.subjects.length > 0 || x.reason) && <p className="text-[11px] text-slate-400">{[x.subjects.join('، '), x.reason].filter(Boolean).join(' — ')}</p>}
                                   <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <span className="text-sm font-medium text-slate-900">{x.name} <span className="text-xs text-slate-400" dir="ltr">{`${x.grade} ${x.className}`.trim()}</span>
-                                      {x.mark && <span className={`ms-1.5 text-[11px] px-1.5 py-0.5 rounded-md border ${MARK_STYLE[x.mark]?.on || ''}`}>{t(`support.marks.${x.mark}`)}</span>}
+                                    <span className="flex gap-1">
+                                      {MARKS.map((k) => <button key={k} type="button" disabled={!detail.canMark} onClick={() => mark(x.k, k)} className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold disabled:opacity-60 ${m?.s === k ? MARK_STYLE[k].on : MARK_STYLE[k].off}`}>{t(`support.marks.${k}`)}</button>)}
                                     </span>
                                     <span className="flex gap-1">
                                       {RATINGS.map((k) => <button key={k} type="button" disabled={away && !r} onClick={() => rate(x.k, k)} className={`${chip(r?.r === k, RATING_STYLE[k])} disabled:opacity-40`}>{t(`support.ratings.${k}`)}</button>)}
                                     </span>
                                   </div>
-                                  {(x.subjects.length > 0 || x.reason) && <p className="text-[11px] text-slate-400">{[x.subjects.join('، '), x.reason].filter(Boolean).join(' — ')}</p>}
+                                  {['A', 'E', 'L'].includes(m?.s) && detail.canMark && <input value={m.note || ''} onChange={(e) => markNote(x.k, e.target.value)} placeholder={t('support.attend.note')} className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs" />}
                                   {r && <input value={r.note} onChange={(e) => rateNote(x.k, e.target.value)} placeholder={t('support.cls.studentNote')} className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs" />}
                                 </li>
                               );
@@ -244,10 +278,10 @@ export default function SupportClass() {
                         </>
                       )}
                       <div className="flex flex-wrap items-center gap-2">
-                        <button type="button" disabled={busy === 'save' || !lesson.topic.trim() || !lesson.subject.trim()} onClick={saveLesson} className="px-4 py-2.5 bg-primary text-white rounded-xl text-sm font-bold flex items-center gap-2 disabled:opacity-60">
-                          {busy === 'save' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}{t('support.cls.save', { n: Object.keys(lesson.ratings).length, total: detail.students.length })}
+                        <button type="button" disabled={busy === 'save' || (!marksDirty && !(lesson.topic.trim() && lesson.subject.trim()))} onClick={saveLesson} className="px-4 py-2.5 bg-primary text-white rounded-xl text-sm font-bold flex items-center gap-2 disabled:opacity-60">
+                          {busy === 'save' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}{t('support.cls.saveBoth', { m: Object.keys(marks).length, n: Object.keys(lesson.ratings).length, total: detail.students.length })}
                         </button>
-                        {detail.lesson && <span className="text-xs text-emerald-700 flex items-center gap-1"><CircleCheck className="w-3.5 h-3.5" />{t('support.cls.savedBy', { name: detail.lesson.byName, time: timeOf(detail.lesson.at) })}{notice ? ` · ${notice}` : ''}</span>}
+                        {(detail.lesson || notice) && <span className="text-xs text-emerald-700 flex items-center gap-1"><CircleCheck className="w-3.5 h-3.5" />{[detail.lesson && t('support.cls.savedBy', { name: detail.lesson.byName, time: timeOf(detail.lesson.at) }), notice].filter(Boolean).join(' · ')}</span>}
                       </div>
                     </>
                   ) : (

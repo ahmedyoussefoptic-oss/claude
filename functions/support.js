@@ -1018,20 +1018,21 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const { cRef, c, s, supervisorId } = await supervisorOf(request);
     return supervisorState(cRef, c, s, supervisorId, request.data?.day);
   });
-  out.supportMark = onCall({ timeoutSeconds: 120 }, async (request) => {
-    const { cRef, c, s, supervisorId } = await supervisorOf(request);
-    const dd = request.data || {};
-    const day = String(dd.day || "");
+  // A class day that can still be marked: the day itself, or a past class
+  // day of the last week.
+  function markableDay(c, day) {
     const today = riyadhDay();
     if (!sessionDays(c).includes(day) || day > today) throw new HttpsError("failed-precondition", "ليس يوم حصة.");
     if (today > day && Date.parse(`${today}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`) > 7 * 86400e3) throw new HttpsError("failed-precondition", "انتهت مدة تعديل حضور هذا اليوم، يرجى التواصل مع المنسق.");
-    const gRef = cRef.collection("groups").doc(String(dd.groupId || ""));
-    const g = (await gRef.get()).data();
-    if (!g || g.supervisorId !== supervisorId) throw new HttpsError("permission-denied", "المجموعة ليست من مجموعاتك.");
-    const members = (await cRef.collection("students").where("groupId", "==", gRef.id).get()).docs.map((x) => x.data()).filter((e) => e.status === "CONSENTED");
+  }
+  // One class's marks (from the supervisor's or the class teacher's link):
+  // `raw` is studentId → { s, note }; `members` the group's consented
+  // enrollments; `by` who ({ id, name, kind }). The enrollment's counters and
+  // its record of the day follow; absences already notified stay so.
+  async function saveMarks(cRef, c, gRef, members, day, raw, by) {
     const ids = new Set(members.map((e) => e.studentId));
     const marks = {};
-    Object.entries(dd.marks || {}).forEach(([sid, m]) => {
+    Object.entries(raw || {}).forEach(([sid, m]) => {
       if (!ids.has(sid) || !MARKS.includes(m?.s)) return;
       marks[sid] = { s: m.s, note: str(m.note, 200) };
     });
@@ -1041,7 +1042,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       const prevDoc = (await tx.get(sRef)).data() || {};
       const prev = prevDoc.marks || {};
       // The absences already notified stay so (a re-save doesn't message again).
-      tx.set(sRef, { day, groupId: gRef.id, marks, by: supervisorId, byName: s.name, at: now, ...(prevDoc.notified ? { notified: prevDoc.notified } : {}) }, { merge: false });
+      tx.set(sRef, { day, groupId: gRef.id, marks, by: by.id, byName: by.name, byKind: by.kind, at: now, ...(prevDoc.notified ? { notified: prevDoc.notified } : {}) }, { merge: false });
       // The enrollment's counters follow the change of each mark.
       // ...and each class's mark is kept on the enrollment (the student record).
       members.forEach((e) => {
@@ -1063,18 +1064,31 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     // a class marked after that is handled now.
     let notified = 0;
     let pendingNotice = "";
-    if (day === today && Object.values(marks).some((m) => m.s === "A")) {
+    if (day === riyadhDay() && Object.values(marks).some((m) => m.s === "A")) {
       if (riyadhTime() >= closeTimeOf(c)) notified = (await processAbsences(cRef, c, day, [sRef.id])).sent;
       else if (c.absentWa !== false || c.absentCall !== false) pendingNotice = closeTimeOf(c);
     }
-    return { ok: true, saved: Object.keys(marks).length, notified, pendingNotice, state: await supervisorState(cRef, c, s, supervisorId, day) };
+    return { saved: Object.keys(marks).length, notified, pendingNotice };
+  }
+  out.supportMark = onCall({ timeoutSeconds: 120 }, async (request) => {
+    const { cRef, c, s, supervisorId } = await supervisorOf(request);
+    const dd = request.data || {};
+    const day = String(dd.day || "");
+    markableDay(c, day);
+    const gRef = cRef.collection("groups").doc(String(dd.groupId || ""));
+    const g = (await gRef.get()).data();
+    if (!g || g.supervisorId !== supervisorId) throw new HttpsError("permission-denied", "المجموعة ليست من مجموعاتك.");
+    const members = (await cRef.collection("students").where("groupId", "==", gRef.id).get()).docs.map((x) => x.data()).filter((e) => e.status === "CONSENTED");
+    const r = await saveMarks(cRef, c, gRef, members, day, dd.marks, { id: supervisorId, name: s.name, kind: "supervisor" });
+    return { ok: true, ...r, state: await supervisorState(cRef, c, s, supervisorId, day) };
   });
 
   // --- the class teachers' link ------------------------------------------------
   // /support-class/<token> + PIN, one per cycle, for whoever teaches a class
   // (the teacher of a group changes from class to class): the teacher enters
   // their name, then picks the class day, the group and the subject they
-  // teach that day, writes what was taught and rates each student (excellent
+  // teach that day, takes attendance (as the supervisor does: same marks,
+  // counters and absence messages), writes what was taught and rates each student (excellent
   // / good / needs follow-up, with a note); and gives a group's students a
   // final evaluation (clear / partial / no improvement, with a
   // recommendation). No accounts, no national IDs on the page (students go
@@ -1176,13 +1190,17 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       const lesson = theDay ? lessons.get(`${theDay}_${g.id}`) : null;
       const sess = theDay ? await cRef.collection("sessions").doc(`${theDay}_${g.id}`).get() : null;
       const marks = sess?.exists ? sess.data().marks || {} : {};
+      let canMark = !!theDay;
+      try { if (theDay) markableDay(c, theDay); } catch { canMark = false; }
       const perfCount = (e) => { const n = {}; Object.values(e.perf || {}).forEach((p) => { if (RATINGS.includes(p?.r)) n[p.r] = (n[p.r] || 0) + 1; }); return n; };
       group = {
         id: g.id,
+        // The day's attendance (by the supervisor or a class teacher), and whether it can still be changed.
+        attendance: sess?.exists ? { byName: sess.data().byName || "", byKind: sess.data().byKind || "supervisor", at: ms(sess.data().at) } : null, canMark,
         lesson: lesson ? { subject: lesson.subject || "", topic: lesson.topic || "", note: lesson.note || "", byName: lesson.byName || "", at: ms(lesson.at) } : null,
         students: kids.filter((e) => e.groupId === g.id).map((e) => ({
           k: teacherKey(tk, e.studentId), name: e.name, grade: e.grade || "", className: e.className || "", subjects: e.subjects || [], reason: e.reason || "",
-          mark: marks[e.studentId]?.s || "", rating: lesson?.ratings?.[e.studentId] || null, att: e.att || {}, perf: perfCount(e),
+          mark: marks[e.studentId]?.s || "", markNote: marks[e.studentId]?.note || "", rating: lesson?.ratings?.[e.studentId] || null, att: e.att || {}, perf: perfCount(e),
           final: e.final ? { r: e.final.r, note: e.final.note || "", byName: e.final.byName || "", at: ms(e.final.at) } : null,
         })).sort((a, b) => a.name.localeCompare(b.name, "ar")),
       };
@@ -1230,33 +1248,45 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       await batch.commit();
       return { ok: true, saved, state: await classState(cRef, c, tk, teacher, gRef.id, dd.day) };
     }
+    // A class: the attendance (when given) and what was taught with each
+    // student's rating (when a topic or a rating is given).
     const day = String(dd.day || "");
     if (!sessionDays(c).includes(day) || day > riyadhDay()) throw new HttpsError("failed-precondition", "ليس يوم حصة.");
+    const rawMarks = dd.marks && typeof dd.marks === "object" ? Object.entries(dd.marks).filter(([k, m]) => byKey.has(k) && MARKS.includes(m?.s)) : [];
     const subject = str(dd.subject, 120);
-    if (!subject) throw new HttpsError("invalid-argument", "اختر المادة التي درّستها.");
     const topic = str(dd.topic, 300);
-    if (!topic) throw new HttpsError("invalid-argument", "اكتب موضوع الحصة.");
+    const rawRatings = dd.ratings && typeof dd.ratings === "object" ? Object.entries(dd.ratings).filter(([k, r]) => byKey.has(k) && RATINGS.includes(r?.r)) : [];
+    const lessonToo = !!topic || rawRatings.length > 0;
+    if (!rawMarks.length && !lessonToo) throw new HttpsError("invalid-argument", "سجّل الحضور أو اكتب موضوع الحصة.");
+    if (lessonToo && !subject) throw new HttpsError("invalid-argument", "اختر المادة التي درّستها.");
+    if (lessonToo && !topic) throw new HttpsError("invalid-argument", "اكتب موضوع الحصة.");
+    let att = null;
+    if (rawMarks.length) {
+      markableDay(c, day);
+      att = await saveMarks(cRef, c, gRef, members, day, Object.fromEntries(rawMarks.map(([k, m]) => [byKey.get(k).studentId, m])), { id: "", name: teacher, kind: "teacher" });
+    }
+    // A student marked absent or excused isn't rated.
+    const away = new Set(rawMarks.filter(([, m]) => ["A", "E"].includes(m.s)).map(([k]) => k));
     const ratings = {};
-    Object.entries(dd.ratings && typeof dd.ratings === "object" ? dd.ratings : {}).forEach(([k, r]) => {
-      const e = byKey.get(k);
-      if (e && RATINGS.includes(r?.r)) ratings[e.studentId] = { r: r.r, note: str(r.note, 300) };
-    });
-    const lRef = cRef.collection("lessons").doc(`${day}_${gRef.id}`);
-    await db.runTransaction(async (tx) => {
-      const prevDoc = (await tx.get(lRef)).data() || {};
-      const prev = prevDoc.ratings || {};
-      const changed = prevDoc.subject !== subject || prevDoc.byName !== teacher;
-      tx.set(lRef, { day, groupId: gRef.id, subject, topic, note: str(dd.note, 1000), ratings, byName: teacher, at: now });
-      // Each rating is kept on the enrollment too (the student record).
-      members.forEach((e) => {
-        const a = ratings[e.studentId];
-        const b = prev[e.studentId];
-        if (changed || (a?.r || "") !== (b?.r || "") || (a?.note || "") !== (b?.note || "")) {
-          tx.update(cRef.collection("students").doc(e.studentId), { [`perf.${day}`]: a ? { r: a.r, note: a.note, g: gRef.id, subj: subject, by: teacher } : FieldValue.delete() });
-        }
+    rawRatings.forEach(([k, r]) => { if (!away.has(k)) ratings[byKey.get(k).studentId] = { r: r.r, note: str(r.note, 300) }; });
+    if (lessonToo) {
+      const lRef = cRef.collection("lessons").doc(`${day}_${gRef.id}`);
+      await db.runTransaction(async (tx) => {
+        const prevDoc = (await tx.get(lRef)).data() || {};
+        const prev = prevDoc.ratings || {};
+        const changed = prevDoc.subject !== subject || prevDoc.byName !== teacher;
+        tx.set(lRef, { day, groupId: gRef.id, subject, topic, note: str(dd.note, 1000), ratings, byName: teacher, at: now });
+        // Each rating is kept on the enrollment too (the student record).
+        members.forEach((e) => {
+          const a = ratings[e.studentId];
+          const b = prev[e.studentId];
+          if (changed || (a?.r || "") !== (b?.r || "") || (a?.note || "") !== (b?.note || "")) {
+            tx.update(cRef.collection("students").doc(e.studentId), { [`perf.${day}`]: a ? { r: a.r, note: a.note, g: gRef.id, subj: subject, by: teacher } : FieldValue.delete() });
+          }
+        });
       });
-    });
-    return { ok: true, rated: Object.keys(ratings).length, state: await classState(cRef, c, tk, teacher, gRef.id, day) };
+    }
+    return { ok: true, rated: lessonToo ? Object.keys(ratings).length : null, marked: att ? att.saved : null, notified: att?.notified || 0, pendingNotice: att?.pendingNotice || "", state: await classState(cRef, c, tk, teacher, gRef.id, day) };
   });
 
   // --- absence: WhatsApp, call, repeated-absence alert ----------------------------
