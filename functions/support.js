@@ -535,6 +535,36 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
         const first = sessionDays(c).find((x) => x >= riyadhDay() && (g.days || c.weekdays || [1, 4]).includes(new Date(`${x}T12:00:00Z`).getUTCDay())) || "";
         if (settings) Object.assign(res, await sendMany(settings, ref, c, rows, "confirmed", () => ({ group: g.name, room: g.room, first: first ? `${DAY_AR[new Date(`${first}T12:00:00Z`).getUTCDay()]} ${first}` : "" })));
       }
+    } else if (a === "setType") {
+      // Remedial ⇄ enrichment. Groups are of one kind, so a student moved
+      // leaves their group (attendance and answers stay).
+      if (!TYPES.includes(dd.type)) throw new HttpsError("invalid-argument", "اختر نوع البرنامج.");
+      const rows = list.filter((e) => e.type !== dd.type && e.status !== "WITHDRAWN");
+      await write(rows, { type: dd.type, groupId: "", typeChangedAt: now, typeChangedByName: u.name || "" });
+      res.done = rows.length;
+      res.ungrouped = rows.filter((e) => e.groupId).length;
+    } else if (a === "remove") {
+      // Taken off the list for good: only those with no class marked yet (a
+      // student who attended is withdrawn instead, keeping their record).
+      // Their parent link stops working and their waiting calls are dropped.
+      const marked = (e) => MARKS.some((k) => (e.att?.[k] || 0) > 0) || Object.keys(e.hist || {}).length > 0;
+      const rows = list.filter((e) => !marked(e));
+      res.kept = list.length - rows.length;
+      const callIds = rows.flatMap((e) => (e.calls || []).map((x) => x.id)).filter(Boolean);
+      const calls = [];
+      for (let i = 0; i < callIds.length; i += 300) calls.push(...await db.getAll(...callIds.slice(i, i + 300).map((x) => db.collection("callTasks").doc(x))));
+      const waitingCalls = calls.filter((x) => x.exists && x.data().status === "PENDING");
+      const refs = [...rows.map((e) => e.ref), ...rows.filter((e) => e.token).map((e) => db.collection("supportLinks").doc(e.token)), ...waitingCalls.map((x) => x.ref)];
+      for (let i = 0; i < refs.length; i += 400) {
+        const batch = db.batch();
+        refs.slice(i, i + 400).forEach((r) => batch.delete(r));
+        await batch.commit();
+      }
+      if (waitingCalls.length) {
+        const unassigned = waitingCalls.filter((x) => !x.data().assignedTo).length;
+        await db.collection("callCampaigns").doc(`support_${ref.id}`).set({ counts: { total: FieldValue.increment(-waitingCalls.length), pending: FieldValue.increment(-waitingCalls.length), unassigned: FieldValue.increment(-unassigned) }, updatedAt: now }, { merge: true }).catch(() => {});
+      }
+      res.done = rows.length;
     } else if (a === "setCurriculum") {
       const curriculum = curriculumOf(dd.curriculum);
       await write(list, { curriculum: curriculum || FieldValue.delete() });

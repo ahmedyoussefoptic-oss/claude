@@ -53,3 +53,7 @@ export const FINAL_STYLE = {
 };
 // A parent's mobile as written locally: 9665… → 05….
 export const localPhone = (p) => { const d = String(p || '').replace(/\D/g, ''); return d.startsWith('966') ? `0${d.slice(3)}` : d; };
+// Remedial ⇄ enrichment, and whether a student has a class marked (then they
+// can only be withdrawn, not removed from the list).
+export const otherType = (x) => (x === 'REMEDIAL' ? 'ENRICHMENT' : 'REMEDIAL');
+export const hasClasses = (s) => ['P', 'L', 'A', 'E'].some((k) => (s.att?.[k] || 0) > 0);

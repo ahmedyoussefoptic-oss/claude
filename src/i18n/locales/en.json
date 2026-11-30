@@ -5506,7 +5506,13 @@
       "consentOneHint": "Record the parent's consent by hand",
       "consentAll": "Parents' consent for all ({{n}})",
       "consentAllConfirm": "Record the parent's consent by hand for {{n}} students awaiting it (in the current filter)?",
-      "consentSelected": "Record parent consent"
+      "consentSelected": "Record parent consent",
+      "toType": "Move to {{type}}",
+      "toTypeConfirm": "Move {{n}} student(s) to «{{type}}»? Anyone in a group leaves it (attendance and the parent's answer stay) and goes into a group of the new kind.",
+      "remove": "Remove from nominees",
+      "removeConfirm": "Remove {{n}} student(s) from the cycle for good? The parent link stops working and waiting calls are dropped. Students with attendance aren't removed — withdraw them.",
+      "removeKept": "{{n}} not removed: they have attendance — withdraw them instead.",
+      "ungrouped": "{{n}} left their groups — add them to a group of their new kind."
     },
     "copied": "{{n}} links copied.",
     "noWa": "{{n}} students updated. WhatsApp messages are off for this — copy the links or send them with the WhatsApp button by each student.",

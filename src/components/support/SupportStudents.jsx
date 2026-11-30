@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { format } from 'date-fns';
-import { UserPlus, Loader2, Check, X, Send, BellRing, FileSignature, Layers, Undo2, Link2, MessageCircle, FileDown, Phone, Search, Upload, FileSpreadsheet, Copy, RefreshCw, Power, Tag, GraduationCap } from 'lucide-react';
+import { UserPlus, Loader2, Check, X, Send, BellRing, FileSignature, Layers, Undo2, Link2, MessageCircle, FileDown, Phone, Search, Upload, FileSpreadsheet, Copy, RefreshCw, Power, Tag, GraduationCap, ArrowLeftRight, Trash2 } from 'lucide-react';
 import { NOMINATION_TEMPLATE_URL, readNominationRows, typeOf, curriculumOf } from '../../utils/supportNominationExcel';
-import { callSupport, SUPPORT_STATUSES, SUPPORT_TYPES, SUPPORT_CURRICULA, CURRICULUM_STYLE, STATUS_STYLE, TYPE_STYLE, SUBJECTS, ROUNDS, roundLabel, attRate } from '../../config/support';
+import { callSupport, SUPPORT_STATUSES, SUPPORT_TYPES, SUPPORT_CURRICULA, CURRICULUM_STYLE, STATUS_STYLE, TYPE_STYLE, SUBJECTS, ROUNDS, roundLabel, attRate, otherType, hasClasses } from '../../config/support';
 import RoundPill from './RoundPill';
 import StudentPhone from './StudentPhone';
 import { waLink } from '../../utils/whatsapp';
@@ -77,6 +77,9 @@ export default function SupportStudents({ data, branchName, groupName, reload })
       await reload();
     } catch (err) { setNotice({ error: err.message }); } finally { setBusy(''); }
   };
+  // Remedial ⇄ enrichment, and removing from the list (none with a class marked).
+  const switchType = (list, type, key) => { if (window.confirm(t('support.act.toTypeConfirm', { n: list.length, type: t(`support.types.${type}`) }))) act('setType', { type }, list.map((s) => s.id), key); };
+  const removeStudents = (list, key) => { if (window.confirm(t('support.act.removeConfirm', { n: list.length }))) act('remove', {}, list.map((s) => s.id), key); };
   // Approve / reject one nominated student from its own row.
   const review = (s, action) => {
     let note = '';
@@ -179,11 +182,15 @@ export default function SupportStudents({ data, branchName, groupName, reload })
           {picked.some((s) => s.status === 'WITHDRAWN') ? bulk('restore', Undo2, t('support.act.restore')) : (
             <button type="button" disabled={!!busy} onClick={() => { const note = window.prompt(t('support.act.withdrawReason')); if (note !== null) act('withdraw', { note }); }} className={btn.ghost}><Undo2 className="w-4 h-4" />{t('support.act.withdraw')}</button>
           )}
+          {['REMEDIAL', 'ENRICHMENT'].map((type) => picked.some((s) => s.type !== type && s.status !== 'WITHDRAWN') && (
+            <button key={type} type="button" disabled={!!busy} onClick={() => switchType(picked.filter((s) => s.type !== type && s.status !== 'WITHDRAWN'), type, 'setType')} className={btn.ghost}>{busy === 'setType' ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowLeftRight className="w-4 h-4" />}{t('support.act.toType', { type: t(`support.types.${type}`) })}</button>
+          ))}
+          {picked.some((s) => !hasClasses(s)) && <button type="button" disabled={!!busy} onClick={() => removeStudents(picked, 'remove')} className={`${btn.ghost} text-rose-700`}>{busy === 'remove' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}{t('support.act.remove')}</button>}
         </div>
       )}
       {notice && (
         <div className={`text-sm rounded-xl p-3 border ${notice.error ? 'bg-red-50 text-red-700 border-red-100' : 'bg-emerald-50 text-emerald-800 border-emerald-100'}`}>
-          {notice.error || (notice.nominate ? <>{t('support.nomResult', notice.nominate)}{notice.nominate.retagged > 0 && <span className="block text-xs mt-1">{t('support.nom.retagged', { n: notice.nominate.retagged })}</span>}{notice.nominate.otherCycleList?.length > 0 && <span className="block text-xs text-amber-800 mt-1">{t('support.nom.otherCycleList')}: {notice.nominate.otherCycleList.map((x) => `${x.name} (${x.cycle} — ${t(`support.types.${x.type}`)})`).join('، ')}</span>}{notice.nominate.notFoundIds?.length > 0 && <span className="block text-xs text-amber-800 mt-1">{t('support.nom.notFoundIds')}: <span dir="ltr">{notice.nominate.notFoundIds.join('، ')}</span></span>}</> : notice.copied != null ? t('support.copied', { n: notice.copied }) : notice.noWa ? t('support.noWa', { n: notice.done }) : notice.sent != null ? t('support.sentResult', { done: notice.done, sent: notice.sent, failed: notice.failed }) : t('support.doneN', { n: notice.done }))}
+          {notice.error || (notice.nominate ? <>{t('support.nomResult', notice.nominate)}{notice.nominate.retagged > 0 && <span className="block text-xs mt-1">{t('support.nom.retagged', { n: notice.nominate.retagged })}</span>}{notice.nominate.otherCycleList?.length > 0 && <span className="block text-xs text-amber-800 mt-1">{t('support.nom.otherCycleList')}: {notice.nominate.otherCycleList.map((x) => `${x.name} (${x.cycle} — ${t(`support.types.${x.type}`)})`).join('، ')}</span>}{notice.nominate.notFoundIds?.length > 0 && <span className="block text-xs text-amber-800 mt-1">{t('support.nom.notFoundIds')}: <span dir="ltr">{notice.nominate.notFoundIds.join('، ')}</span></span>}</> : notice.copied != null ? t('support.copied', { n: notice.copied }) : notice.noWa ? t('support.noWa', { n: notice.done }) : notice.sent != null ? t('support.sentResult', { done: notice.done, sent: notice.sent, failed: notice.failed }) : t('support.doneN', { n: notice.done }))}{notice.kept > 0 && <span className="block text-xs text-amber-800 mt-1">{t('support.act.removeKept', { n: notice.kept })}</span>}{notice.ungrouped > 0 && <span className="block text-xs text-amber-800 mt-1">{t('support.act.ungrouped', { n: notice.ungrouped })}</span>}
           {notice.otherCurriculum > 0 && <span className="block text-xs text-amber-800 mt-1">{t('support.curriculum.skipped', { n: notice.otherCurriculum })}</span>}
         </div>
       )}
@@ -226,6 +233,12 @@ export default function SupportStudents({ data, branchName, groupName, reload })
                         <button type="button" title={t('support.act.copyLink')} onClick={() => copyLinks([s])} className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50"><Link2 className="w-3.5 h-3.5" /></button>
                         {s.phone && <a title={t('support.act.whatsapp')} href={waLink(s.phone, waText(s))} target="_blank" rel="noreferrer" className="p-1.5 rounded-lg border border-slate-200 text-emerald-600 hover:bg-emerald-50"><MessageCircle className="w-3.5 h-3.5" /></a>}
                         {['APPROVED', 'PENDING_CONSENT', 'DECLINED', 'CONSENTED'].includes(s.status) && <button type="button" title={t('support.act.recordAnswer')} onClick={() => setAnswering(s)} className="p-1.5 rounded-lg border border-slate-200 text-primary hover:bg-primary/5"><Phone className="w-3.5 h-3.5" /></button>}
+                      </span>
+                    )}
+                    {manage && (
+                      <span className="flex gap-1 mt-1">
+                        {s.status !== 'WITHDRAWN' && <button type="button" disabled={!!busy} title={t('support.act.toType', { type: t(`support.types.${otherType(s.type)}`) })} onClick={() => switchType([s], otherType(s.type), `setType:${s.id}`)} className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-60">{busy === `setType:${s.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowLeftRight className="w-3.5 h-3.5" />}</button>}
+                        {!hasClasses(s) && <button type="button" disabled={!!busy} title={t('support.act.remove')} onClick={() => removeStudents([s], `remove:${s.id}`)} className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-60">{busy === `remove:${s.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}</button>}
                       </span>
                     )}
                   </td>
