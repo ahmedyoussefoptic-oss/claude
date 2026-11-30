@@ -5917,7 +5917,7 @@
     "auto": {
       "button": "Make groups automatically",
       "title": "Make groups automatically",
-      "hint": "Consented students with no group are placed by programme and subject (and branch): each grade (or stage) in its own groups with its subject, Cycle 1 and Cycle 2 students together. Matching groups with seats are filled first, then new groups are made.",
+      "hint": "Consented students with no group are placed by programme and subject (and branch): each grade, class or stage in its own groups with its subject, Cycle 1 and Cycle 2 students together. Matching groups with seats are filled first, then new groups are made.",
       "capacity": "Max students per group",
       "capacityHint": "0 = one group per subject and grade (or stage)",
       "preview": "Preview",
@@ -5938,6 +5938,7 @@
       },
       "by": "Group by",
       "by_grade": "Grade",
+      "by_class": "Class",
       "by_stage": "Stage"
     },
     "round": {

@@ -50,7 +50,7 @@ export function AutoGroupsModal({ cycle, type = '', branchName, onClose, onDone 
       <p className="text-sm text-slate-600">{t('support.auto.hint')}</p>
       <div className="flex flex-wrap items-end gap-2">
         <Field label={t('support.auto.by')}>
-          <div className="flex gap-1.5">{['grade', 'stage'].map((x) => <button key={x} type="button" disabled={!!busy} onClick={() => { setBy(x); preview(capacity, [], x); }} className={`px-3 py-2 rounded-xl text-sm border ${by === x ? 'bg-primary text-white border-primary' : 'bg-white text-slate-600 border-slate-200'}`}>{t(`support.auto.by_${x}`)}</button>)}</div>
+          <div className="flex gap-1.5">{['grade', 'class', 'stage'].map((x) => <button key={x} type="button" disabled={!!busy} onClick={() => { setBy(x); preview(capacity, [], x); }} className={`px-3 py-2 rounded-xl text-sm border ${by === x ? 'bg-primary text-white border-primary' : 'bg-white text-slate-600 border-slate-200'}`}>{t(`support.auto.by_${x}`)}</button>)}</div>
         </Field>
         <Field label={t('support.curriculum.label')}>
           <div className="flex gap-1.5">{['', ...SUPPORT_CURRICULA].map((x) => <button key={x || 'all'} type="button" disabled={!!busy} onClick={() => { setCurriculum(x); preview(capacity, [], by, x); }} className={`px-3 py-2 rounded-xl text-sm border ${curriculum === x ? 'bg-primary text-white border-primary' : 'bg-white text-slate-600 border-slate-200'}`}>{x ? t(`support.curriculum.${x}`) : t('support.curriculum.each')}</button>)}</div>
@@ -80,7 +80,7 @@ export function AutoGroupsModal({ cycle, type = '', branchName, onClose, onDone 
                   <td className="px-2 py-1.5 whitespace-nowrap">{r.curriculum ? <Pill className={CURRICULUM_STYLE[r.curriculum]}>{t(`support.curriculum.${r.curriculum}`)}</Pill> : <span className="text-xs text-slate-400">{t('support.curriculum.NONE')}</span>}</td>
                   <td className="px-2 py-1.5 text-xs">{(r.stages || [r.stage]).map((x) => t(`support.groups.stages.${x || 'OTHER'}`)).join('، ')}</td>
                   <td className="px-2 py-1.5 text-xs">{r.subject || '—'}</td>
-                  <td className="px-2 py-1.5 text-xs" dir="ltr">{r.grades.join(', ')}</td>
+                  <td className="px-2 py-1.5 text-xs" dir="ltr">{r.grades.join(', ')}{r.classes?.length ? <span className="block text-slate-400">{r.classes.join(', ')}</span> : null}</td>
                   <td className="px-2 py-1.5 text-center font-bold">{r.count}</td>
                 </tr>
               ))}
@@ -246,7 +246,8 @@ function mergeProposals(groups, members, { by = 'grade', subjects = 'same', max 
     if (!grades.length || !String(g.subject || '').trim()) return;
     const curs = [...new Set(list.map((s) => s.curriculum || ''))];
     const cur = g.curriculum || (curs.length === 1 ? curs[0] : curs.length ? 'MIXED' : '');
-    const where = by === 'stage' ? [...new Set(grades.map(STAGE_OF))].sort().join(',') : grades.join(',');
+    const classes = [...new Set(list.map((s) => String(s.className || '').trim()).filter(Boolean))].sort(gradeSort);
+    const where = by === 'stage' ? [...new Set(grades.map(STAGE_OF))].sort().join(',') : by === 'class' ? `${grades.join(',')}/${(classes.length ? classes : g.classes || []).join(',')}` : grades.join(',');
     const key = [g.branch || '', cur, where, keyOf(g.subject)].join('|');
     if (!clusters.has(key)) clusters.set(key, []);
     clusters.get(key).push({ g, n: list.length, grades });
@@ -310,7 +311,7 @@ function AutoMergeModal({ cycle, groups, members, branchName, onClose, onDone })
       {error && <div className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{error}</div>}
       <p className="text-sm text-slate-600">{t('support.autoMerge.hint')}</p>
       <div className="flex flex-wrap items-end gap-2">
-        <Field label={t('support.auto.by')}><div className="flex gap-1.5">{['grade', 'stage'].map((x) => <button key={x} type="button" onClick={() => setBy(x)} className={chip(by === x)}>{t(`support.auto.by_${x}`)}</button>)}</div></Field>
+        <Field label={t('support.auto.by')}><div className="flex gap-1.5">{['grade', 'class', 'stage'].map((x) => <button key={x} type="button" onClick={() => setBy(x)} className={chip(by === x)}>{t(`support.auto.by_${x}`)}</button>)}</div></Field>
         <Field label={t('support.autoMerge.subjects')}><div className="flex gap-1.5">{['same', 'related'].map((x) => <button key={x} type="button" onClick={() => setSubjects(x)} className={chip(subjects === x)}>{t(`support.autoMerge.${x}`)}</button>)}</div></Field>
         <Field label={t('support.autoMerge.max')} hint={t('support.autoMerge.maxHint')}><input type="number" min={0} max={200} value={max} onChange={(e) => setMax(e.target.value)} className={`${inputCls} w-28`} /></Field>
       </div>

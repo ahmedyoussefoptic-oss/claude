@@ -757,8 +757,12 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     st.docs.forEach((x) => { const e = x.data(); if (e.groupId && e.status === "CONSENTED") size.set(e.groupId, (size.get(e.groupId) || 0) + 1); });
     const size0 = new Map(size);
     const todo = st.docs.map((x) => ({ id: x.id, ...x.data() })).filter((e) => e.status === "CONSENTED" && !e.groupId && (!onlyType || e.type === onlyType) && (!onlyCurriculum || enrollCurriculum(e) === onlyCurriculum));
-    // By grade (the default — each grade apart with its subject) or by stage.
+    // By grade (the default — each grade apart with its subject), by class
+    // (each class of a grade apart) or by stage.
+    const byClass = dd.by === "class";
     const byGradeOnly = dd.by !== "stage";
+    const clsOf = (e) => String(e.className || "").trim();
+    const classAr = (x) => (x ? `فصل ${x}` : "");
     // Related subjects (the sciences…) together, or each subject apart.
     const related = dd.related === true;
     const subjKey = related ? subjectFamily : subjectKey;
@@ -769,8 +773,9 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       const stage = stageOfGrade(e.grade);
       const grade = byGradeOnly ? String(e.grade || "") : "";
       const curriculum = enrollCurriculum(e);
-      const key = [e.branch || "", e.type, curriculum, stage, grade, subjKey(subject)].join("|");
-      if (!buckets.has(key)) buckets.set(key, { branch: e.branch || "", type: e.type, curriculum, stage, grade, subjects: new Map(), list: [] });
+      const cls = byClass ? clsOf(e) : "";
+      const key = [e.branch || "", e.type, curriculum, stage, grade, cls, subjKey(subject)].join("|");
+      if (!buckets.has(key)) buckets.set(key, { branch: e.branch || "", type: e.type, curriculum, stage, grade, cls, subjects: new Map(), list: [] });
       const b = buckets.get(key);
       if (subject) b.subjects.set(subject, (b.subjects.get(subject) || 0) + 1);
       b.list.push(e);
@@ -787,7 +792,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const names = new Set(groups.map((g) => g.name));
     const byGrade = (a, b) => String(a.grade).localeCompare(String(b.grade), "en", { numeric: true }) || String(a.className).localeCompare(String(b.className), "en", { numeric: true }) || String(a.name).localeCompare(String(b.name), "ar");
     const plan = [];
-    [...buckets.values()].sort((a, b) => a.type.localeCompare(b.type) || a.branch.localeCompare(b.branch) || a.curriculum.localeCompare(b.curriculum) || TEACHER_STAGES.indexOf(a.stage) - TEACHER_STAGES.indexOf(b.stage) || gradeSort(a.grade, b.grade)).forEach((b) => {
+    [...buckets.values()].sort((a, b) => a.type.localeCompare(b.type) || a.branch.localeCompare(b.branch) || a.curriculum.localeCompare(b.curriculum) || TEACHER_STAGES.indexOf(a.stage) - TEACHER_STAGES.indexOf(b.stage) || gradeSort(a.grade, b.grade) || gradeSort(a.cls, b.cls)).forEach((b) => {
       // The most common spelling of each subject; related ones joined.
       const spelled = new Map();
       const ar = (x) => Number(/[\u0600-\u06FF]/.test(x));
@@ -796,7 +801,8 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       const list = b.list.sort(byGrade);
       // Existing groups of the same kind with room.
       groups.filter((g) => g.type === b.type && (g.branch || "") === b.branch && subjKey(g.subject) === subjKey(subject) && [b.curriculum, ""].includes(groupCurriculum(g)) && (!g.curriculum || g.curriculum === b.curriculum)
-        && (g.grades || []).length && g.grades.every((x) => (byGradeOnly ? x === b.grade : stageOfGrade(x) === b.stage))).forEach((g) => {
+        && (g.grades || []).length && g.grades.every((x) => (byGradeOnly ? x === b.grade : stageOfGrade(x) === b.stage))
+        && (!byClass || ((g.classes || []).length && g.classes.every((x) => x === b.cls)))).forEach((g) => {
         const room = g.capacity ? g.capacity - (size.get(g.id) || 0) : Infinity;
         if (room <= 0 || !list.length) return;
         const take = list.splice(0, room === Infinity ? list.length : room);
@@ -806,7 +812,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       if (!list.length) return;
       const parts = capacity ? Math.ceil(list.length / capacity) : 1;
       const per = Math.ceil(list.length / parts);
-      const base = [`${b.type === "ENRICHMENT" ? "إثراء" : "تقوية"}${subject ? ` ${subject}` : ""}`, byGradeOnly ? gradeAr(b.grade) : STAGE_AR[b.stage], CURRICULUM_AR[b.curriculum] || "", multiBranch && b.branch ? branchName[b.branch] || b.branch : ""].filter(Boolean).join(" — ");
+      const base = [`${b.type === "ENRICHMENT" ? "إثراء" : "تقوية"}${subject ? ` ${subject}` : ""}`, byGradeOnly ? [gradeAr(b.grade), classAr(b.cls)].filter(Boolean).join(" ") : STAGE_AR[b.stage], CURRICULUM_AR[b.curriculum] || "", multiBranch && b.branch ? branchName[b.branch] || b.branch : ""].filter(Boolean).join(" — ");
       for (let i = 0; i < parts; i++) {
         let name = parts > 1 ? `${base} (${i + 1})` : base;
         for (let n = 2; names.has(name); n++) name = `${base} (${parts > 1 ? `${i + 1}-` : ""}${n})`;
@@ -831,7 +837,8 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       if (!name) {
         parts.forEach((p) => names.delete(p.name));
         const grades = [...new Set(parts.flatMap((p) => p.students.map((e) => String(e.grade || ""))))].sort(gradeSort);
-        const where = byGradeOnly ? (grades.length > 1 && grades.every((x) => /^G\d+$/i.test(x)) ? `الصفوف ${grades.map((x) => ORD_AR[Number(x.slice(1))] || x).join(" و")}` : grades.map(gradeAr).join(" و")) : stages.map((x) => STAGE_AR[x]).join(" و");
+        const clsList = byClass ? [...new Set(parts.flatMap((p) => p.students.map(clsOf)).filter(Boolean))].sort(gradeSort) : [];
+        const where = byClass && clsList.length ? `${grades.map(gradeAr).join(" و")} — ${clsList.length > 1 ? `فصول ${clsList.join(" و")}` : classAr(clsList[0])}` : byGradeOnly ? (grades.length > 1 && grades.every((x) => /^G\d+$/i.test(x)) ? `الصفوف ${grades.map((x) => ORD_AR[Number(x.slice(1))] || x).join(" و")}` : grades.map(gradeAr).join(" و")) : stages.map((x) => STAGE_AR[x]).join(" و");
         const base = [`${parts[0].type === "ENRICHMENT" ? "إثراء" : "تقوية"}${subjects.length ? ` ${subjects.join(" / ")}` : ""}`, where, CURRICULUM_AR[[...curricula][0]] || "",
           multiBranch && parts[0].branch ? branchName[parts[0].branch] || parts[0].branch : ""].filter(Boolean).join(" — ");
         name = base;
@@ -848,8 +855,9 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const rows = plan.map((p) => ({
       name: p.name, type: p.type, branch: p.branch, curriculum: p.curriculum || "", subject: p.subject, stage: p.stage, stages: p.stages, members: p.members, merged: !!p.merged, existing: p.existing, count: p.students.length,
       grades: [...new Set(p.students.map((e) => e.grade).filter(Boolean))].sort((a, b) => a.localeCompare(b, "en", { numeric: true })),
+      classes: [...new Set(p.students.map(clsOf).filter(Boolean))].sort(gradeSort),
     }));
-    if (!dd.apply) return { plan: rows, students: todo.length, by: byGradeOnly ? "grade" : "stage", curricula: Object.fromEntries(["AMERICAN", "BRITISH", ""].map((k) => [k || "NONE", todo.filter((e) => enrollCurriculum(e) === k).length])) };
+    if (!dd.apply) return { plan: rows, students: todo.length, by: byClass ? "class" : byGradeOnly ? "grade" : "stage", curricula: Object.fromEntries(["AMERICAN", "BRITISH", ""].map((k) => [k || "NONE", todo.filter((e) => enrollCurriculum(e) === k).length])) };
     const now = Timestamp.now();
     const writes = [];
     plan.forEach((p, i) => {
@@ -858,7 +866,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
         const gRef = ref.collection("groups").doc();
         gid = gRef.id;
         writes.push((batch) => batch.set(gRef, {
-          name: p.name, type: p.type, branch: p.branch, curriculum: p.curriculum || "", subject: p.subject, grades: rows[i].grades, teacher: "", room: "", capacity: capacity ? Math.max(capacity, p.students.length) : 0, supervisorId: "",
+          name: p.name, type: p.type, branch: p.branch, curriculum: p.curriculum || "", subject: p.subject, grades: rows[i].grades, ...(byClass ? { classes: rows[i].classes } : {}), teacher: "", room: "", capacity: capacity ? Math.max(capacity, p.students.length) : 0, supervisorId: "",
           auto: true, createdAt: now, updatedAt: now,
         }));
       } else if (p.merged) {
@@ -867,7 +875,8 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
         const g = groups.find((x) => x.id === gid);
         const total = (size0.get(gid) || 0) + p.students.length;
         writes.push((batch) => batch.update(ref.collection("groups").doc(gid), {
-          grades: [...new Set([...(g.grades || []), ...rows[i].grades])].sort((a, b) => a.localeCompare(b, "en", { numeric: true })), ...(!g.curriculum && p.curriculum ? { curriculum: p.curriculum } : {}),
+          grades: [...new Set([...(g.grades || []), ...rows[i].grades])].sort((a, b) => a.localeCompare(b, "en", { numeric: true })),
+          ...((g.classes || []).length ? { classes: [...new Set([...g.classes, ...rows[i].classes])].sort(gradeSort) } : {}), ...(!g.curriculum && p.curriculum ? { curriculum: p.curriculum } : {}),
           ...(g.capacity && total > g.capacity ? { capacity: Math.min(200, total) } : {}), updatedAt: now,
         }));
       }
@@ -907,6 +916,8 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const patch = {
       name: str(dd.name, 80) || target.name, subject: str(subjects.join(" / "), 120), curriculum: [...curricula][0] || "",
       grades: [...new Set(gs.flatMap((g) => g.grades || []))].sort((a, b) => a.localeCompare(b, "en", { numeric: true })).slice(0, 20),
+      // Groups made by class keep their classes; mixed with one that is not → none.
+      ...(gs.every((g) => (g.classes || []).length) ? { classes: [...new Set(gs.flatMap((g) => g.classes))].sort(gradeSort).slice(0, 30) } : (target.classes || []).length ? { classes: FieldValue.delete() } : {}),
       teacher: pick("teacher"), room: pick("room"), supervisorId: pick("supervisorId"),
       capacity: caps.some((x) => !x) ? 0 : Math.min(200, Math.max(count, ...caps)),
       mergedFrom: FieldValue.arrayUnion(...others.map((g) => g.name)), updatedAt: Timestamp.now(),
