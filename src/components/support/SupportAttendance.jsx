@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, FileDown, AlertTriangle } from 'lucide-react';
-import { callSupport, riyadhDay, attRate, MARK_STYLE } from '../../config/support';
+import { callSupport, riyadhDay, attRate, MARK_STYLE, localPhone } from '../../config/support';
 import { Pill } from '../platform/ui';
 
 // Attendance: each class day × group (taken or not, present / absent), the
@@ -25,7 +25,7 @@ export default function SupportAttendance({ data, groupName }) {
     (sessions || []).forEach((s) => Object.entries(s.marks || {}).forEach(([sid, m]) => rows.push({ [t('support.att.day')]: s.day, [t('support.col.group')]: groupName[s.groupId] || '', [t('support.col.student')]: studentName[sid] || sid, ID: sid, [t('support.att.mark')]: t(`support.marks.${m.s}`), [t('support.att.note')]: m.note || '', [t('support.att.by')]: s.byName })));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Attendance');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.students.filter((s) => s.status === 'CONSENTED').map((s) => ({ [t('support.col.student')]: s.name, ID: s.studentId, [t('support.col.group')]: groupName[s.groupId] || '', [t('support.marks.P')]: s.att.P || 0, [t('support.marks.L')]: s.att.L || 0, [t('support.marks.A')]: s.att.A || 0, [t('support.marks.E')]: s.att.E || 0, [t('support.col.rate')]: attRate(s.att) ?? '' }))), 'Students');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.students.filter((s) => s.status === 'CONSENTED').map((s) => ({ [t('support.col.student')]: s.name, ID: s.studentId, [t('support.col.phone')]: localPhone(s.phone), [t('support.col.group')]: groupName[s.groupId] || '', [t('support.marks.P')]: s.att.P || 0, [t('support.marks.L')]: s.att.L || 0, [t('support.marks.A')]: s.att.A || 0, [t('support.marks.E')]: s.att.E || 0, [t('support.col.rate')]: attRate(s.att) ?? '' }))), 'Students');
     XLSX.writeFile(wb, `${c.title.slice(0, 30)}-attendance.xlsx`);
   };
 

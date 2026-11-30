@@ -8544,7 +8544,7 @@ const supportModule = require("./support");
 const { hooks: supportHooks, ...supportFunctions } = supportModule({
   db, Timestamp, FieldValue, HttpsError, onCall, onSchedule, crypto, str, callerHasBranch, callerAll, normalizeDigits, studentGrade, studentSection,
   branchResolver, taqnyatSend, waParam, toIntlNumber, PUBLIC_APP_URL, SCHOOL_NAME, WA_API_ENABLED, riyadhDay: () => riyadhDay(), notifyUsers,
-  loadActiveUsers, addSupportCallTasks, callRoleOf,
+  loadActiveUsers, addSupportCallTasks, callRoleOf, WA_SECRETS,
 });
 Object.assign(exports, supportFunctions);
 // «صيانة المرافق» — see functions/maintenance.js.

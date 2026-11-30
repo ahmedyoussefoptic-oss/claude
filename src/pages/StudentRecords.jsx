@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { complaintTypesOf, complaintTypesLabel, isFinancePrimary } from '../config/complaintTypes';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Search, Loader2, X, FileText, Wrench, PackageSearch, Repeat, FileSpreadsheet, ChevronLeft, User, Phone, GraduationCap } from 'lucide-react';
+import { Search, Loader2, X, FileText, Wrench, PackageSearch, Repeat, FileSpreadsheet, ChevronLeft, User, Phone, GraduationCap, BookOpenCheck } from 'lucide-react';
 import useAuthStore from '../stores/useAuthStore';
 import { useBranches, useComplaintTypes, useProblemTypes } from '../hooks/useOrgData';
 import { useBranchScopedCollection } from '../hooks/useBranchScopedCollection';
@@ -14,6 +14,7 @@ import StudentAttendance from '../components/attendance/StudentAttendance';
 import StudentMeetingResults from '../components/meetings/StudentMeetingResults';
 import StudentSurveys from '../components/surveys/StudentSurveys';
 import StudentSupport from '../components/support/StudentSupport';
+import { callSupport, STATUS_STYLE as SUPPORT_STATUS_STYLE, attRate } from '../config/support';
 import { canSeeAttendance } from '../config/adminPermissions';
 import StudentSmartSearch from '../components/students/StudentSmartSearch';
 import { canAccessTechSupport, canSeeTrips, canSeeModule } from '../utils/scope';
@@ -39,6 +40,8 @@ const KIND_META = {
   complaint: { icon: FileText, chip: 'bg-sky-100 text-sky-700', statusNs: 'complaint', badge: COMPLAINT_STATUS_BADGE },
   tech: { icon: Wrench, chip: 'bg-violet-100 text-violet-700', statusNs: 'techSupport', badge: TICKET_STATUS_BADGE },
   lostFound: { icon: PackageSearch, chip: 'bg-teal-100 text-teal-700', statusNs: 'lostFound', badge: ITEM_STATUS_BADGE },
+  // «البرامج المدرسية»: one row per programme the student was nominated to.
+  support: { icon: BookOpenCheck, chip: 'bg-indigo-100 text-indigo-700', badge: SUPPORT_STATUS_STYLE },
 };
 
 // The school year runs August → July, so a record from Sep 2026 and one
@@ -65,6 +68,17 @@ export default function StudentRecords() {
   const { docs: complaints, loading } = useBranchScopedCollection('complaints', userData);
   const { docs: tickets } = useBranchScopedCollection('techSupportTickets', userData, canSeeTech);
   const { docs: lostItems } = useBranchScopedCollection('lostFoundItems', userData);
+  // Programme students come from the server (their collections aren't read
+  // directly), so a student who is only in a programme has a record too.
+  const seeSupport = canSeeModule(userData, 'support');
+  const [supportRows, setSupportRows] = useState([]);
+  useEffect(() => {
+    if (!seeSupport) return undefined;
+    let alive = true;
+    callSupport('supportStudentIndex').then((r) => { if (alive) setSupportRows(r.rows || []); }).catch(() => {});
+    return () => { alive = false; };
+  }, [seeSupport]);
+  const navigate = useNavigate();
 
   const [search, setSearch] = useState('');
   const [branchFilter, setBranchFilter] = useState('');
@@ -99,8 +113,18 @@ export default function StudentRecords() {
         number: i.itemCode, category: t('studentRecords.kinds.lostFound'), title: i.itemName || '', subject: '',
         parentName: i.reporterName, parentPhone: i.reporterPhone,
       })),
+      ...supportRows.map((x) => {
+        const rate = attRate(x.att);
+        return {
+          kind: 'support', id: `${x.cycleId}_${x.studentId}`, cycleId: x.cycleId, date: x.at ? new Date(x.at) : null, status: x.status, branch: x.branch,
+          studentId: String(x.studentId || '').trim(), studentName: (x.name || '').trim(), stage: '', grade: `${x.grade || ''} ${x.className || ''}`.trim(),
+          assignedToNames: [], number: rate != null ? `${rate}%` : '—', category: t(`support.types.${x.type}`), title: x.cycle,
+          subject: [t(`support.types.${x.type}`), (x.subjects || []).join('، ')].filter(Boolean).join(' — '), parentName: '', parentPhone: x.phone || '',
+        };
+      }),
     ].filter((r) => r.date);
-  }, [complaints, tickets, lostItems, complaintTypes, problemTypes, t]);
+  }, [complaints, tickets, lostItems, supportRows, complaintTypes, problemTypes, t]);
+  const statusText = (r) => (r.kind === 'support' ? t(`support.status.${r.status}`, r.status) : t(`statuses.${KIND_META[r.kind].statusNs}.${r.status}`, r.status));
 
   const years = useMemo(() => [...new Set([academicYearOf(new Date()), ...records.map((r) => academicYearOf(r.date))])].sort().reverse(), [records]);
 
@@ -110,7 +134,7 @@ export default function StudentRecords() {
       if (yearFilter && academicYearOf(r.date) !== yearFilter) continue;
       const key = studentKey(r.studentId, r.studentName);
       if (!key) continue;
-      if (!map.has(key)) map.set(key, { key, records: [], counts: { complaint: 0, tech: 0, lostFound: 0 } });
+      if (!map.has(key)) map.set(key, { key, records: [], counts: { complaint: 0, tech: 0, lostFound: 0, support: 0 } });
       const s = map.get(key);
       s.records.push(r);
       s.counts[r.kind]++;
@@ -119,11 +143,13 @@ export default function StudentRecords() {
       s.records.sort((a, b) => b.date - a.date);
       // Latest record wins for the descriptive fields — it has the student's current grade/branch/contact.
       const pick = (field) => s.records.find((r) => r[field])?.[field] || '';
+      // Programmes aren't issues: they don't count towards the total or «repeated».
+      const issues = s.records.filter((r) => r.kind !== 'support');
       const categories = {};
-      s.records.forEach((r) => { categories[r.category] = (categories[r.category] || 0) + 1; });
-      const [topCategory, topCount] = Object.entries(categories).sort((a, b) => b[1] - a[1])[0];
+      issues.forEach((r) => { categories[r.category] = (categories[r.category] || 0) + 1; });
+      const [topCategory, topCount] = Object.entries(categories).sort((a, b) => b[1] - a[1])[0] || [];
       return {
-        ...s, total: s.records.length, last: s.records[0].date,
+        ...s, total: issues.length, last: s.records[0].date,
         name: pick('studentName'), studentId: pick('studentId'), branch: pick('branch'), stage: pick('stage'), grade: pick('grade'),
         parentName: pick('parentName'), parentPhone: pick('parentPhone'),
         topCategory: topCount > 1 ? { name: topCategory, count: topCount } : null,
@@ -161,6 +187,7 @@ export default function StudentRecords() {
       [t('studentRecords.kinds.complaint')]: s.counts.complaint,
       [t('studentRecords.kinds.tech')]: s.counts.tech,
       [t('studentRecords.kinds.lostFound')]: s.counts.lostFound,
+      ...(seeSupport ? { [t('studentRecords.kinds.support')]: s.counts.support } : {}),
       [t('studentRecords.total')]: s.total,
       [t('studentRecords.lastRecord')]: fmtDate(s.last, 'yyyy-MM-dd'),
     }))), t('studentRecords.sheetStudents'));
@@ -171,7 +198,7 @@ export default function StudentRecords() {
       [t('studentRecords.number')]: r.number,
       [t('common.date')]: fmtDate(r.date, 'yyyy-MM-dd HH:mm'),
       [t('studentRecords.topic')]: [r.title, r.subject].filter(Boolean).join(' — '),
-      [t('common.status')]: t(`statuses.${KIND_META[r.kind].statusNs}.${r.status}`, r.status),
+      [t('common.status')]: statusText(r),
       [t('common.branch')]: branchName(r.branch),
     })))), t('studentRecords.sheetRecords'));
     XLSX.writeFile(wb, `student-records-${(yearFilter || 'all').replace('/', '-')}.xlsx`);
@@ -202,7 +229,7 @@ export default function StudentRecords() {
       />
       </div>
 
-      <StudentSmartSearch records={records} branchName={(id) => branches.find((b) => b.id === id)?.name || ''} />
+      <StudentSmartSearch records={records.filter((r) => r.kind !== 'support')} branchName={(id) => branches.find((b) => b.id === id)?.name || ''} />
 
       {!navy && <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         {[[t('studentRecords.studentsCount'), students.length, 'bg-sky-50 text-sky-600', GraduationCap],
@@ -244,7 +271,7 @@ export default function StudentRecords() {
             <table className="w-full text-right">
               <thead className="bg-slate-50 text-slate-500 text-sm border-b border-slate-100">
                 <tr>
-                  {[t('studentRecords.student'), t('common.branch'), t('complaintForm.gradeLabel'), t('studentRecords.kinds.complaint'), ...(canSeeTech ? [t('studentRecords.kinds.tech')] : []), t('studentRecords.kinds.lostFound'), t('studentRecords.total'), t('studentRecords.lastRecord'), ''].map((h, i) => (
+                  {[t('studentRecords.student'), t('common.branch'), t('complaintForm.gradeLabel'), t('studentRecords.kinds.complaint'), ...(canSeeTech ? [t('studentRecords.kinds.tech')] : []), t('studentRecords.kinds.lostFound'), ...(seeSupport ? [t('studentRecords.kinds.support')] : []), t('studentRecords.total'), t('studentRecords.lastRecord'), ''].map((h, i) => (
                     <th key={i} className="px-5 py-4 font-medium whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
@@ -264,13 +291,14 @@ export default function StudentRecords() {
                     <td className="px-5 py-4 text-slate-700 font-medium">{s.counts.complaint || '—'}</td>
                     {canSeeTech && <td className="px-5 py-4 text-slate-700 font-medium">{s.counts.tech || '—'}</td>}
                     <td className="px-5 py-4 text-slate-700 font-medium">{s.counts.lostFound || '—'}</td>
+                    {seeSupport && <td className="px-5 py-4 text-slate-700 font-medium">{s.counts.support || '—'}</td>}
                     <td className="px-5 py-4"><span className={`inline-flex items-center justify-center min-w-[28px] h-7 px-2 rounded-lg text-sm font-bold ${s.total >= 3 ? 'bg-red-100 text-red-700' : s.total === 2 ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-700'}`}>{s.total}</span></td>
                     <td className="px-5 py-4 text-slate-600 whitespace-nowrap">{fmtDate(s.last)}</td>
                     <td className="px-5 py-4 text-left"><div className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 group-hover:text-primary group-hover:bg-primary/10 transition-colors mr-auto"><ChevronLeft className="w-5 h-5" /></div></td>
                   </tr>
                 ))}
                 {filtered.length === 0 && (
-                  <tr><td colSpan="9" className="px-6 py-12 text-center text-slate-500">{t('studentRecords.noResults')}</td></tr>
+                  <tr><td colSpan="10" className="px-6 py-12 text-center text-slate-500">{t('studentRecords.noResults')}</td></tr>
                 )}
               </tbody>
             </table>
@@ -335,12 +363,12 @@ export default function StudentRecords() {
                       const meta = KIND_META[r.kind];
                       const Icon = meta.icon;
                       return (
-                        <tr key={`${r.kind}-${r.id}`} className="hover:bg-slate-50 cursor-pointer" onClick={() => setOpenRecord({ kind: r.kind, id: r.id })}>
+                        <tr key={`${r.kind}-${r.id}`} className="hover:bg-slate-50 cursor-pointer" onClick={() => (r.kind === 'support' ? navigate(`/support-programs?openId=${r.cycleId}`) : setOpenRecord({ kind: r.kind, id: r.id }))}>
                           <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{fmtDate(r.date)}</td>
                           <td className="px-4 py-3"><span className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap ${meta.chip}`}><Icon className="w-3 h-3" />{t(`studentRecords.kinds.${r.kind}`)}</span></td>
                           <td className="px-4 py-3 font-medium text-slate-900 whitespace-nowrap" dir="ltr">{r.number}</td>
                           <td className="px-4 py-3"><p className="text-slate-900">{r.title || '—'}</p>{r.subject && <p className="text-xs text-slate-500 mt-0.5">{r.subject}</p>}</td>
-                          <td className="px-4 py-3"><span className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium border whitespace-nowrap ${meta.badge[r.status] || 'bg-slate-100 text-slate-800 border-slate-200'}`}>{t(`statuses.${meta.statusNs}.${r.status}`, r.status)}</span></td>
+                          <td className="px-4 py-3"><span className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium border whitespace-nowrap ${meta.badge[r.status] || 'bg-slate-100 text-slate-800 border-slate-200'}`}>{statusText(r)}</span></td>
                         </tr>
                       );
                     })}

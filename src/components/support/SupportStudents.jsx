@@ -5,6 +5,7 @@ import { UserPlus, Loader2, Check, X, Send, BellRing, FileSignature, Layers, Und
 import { NOMINATION_TEMPLATE_URL, readNominationRows, typeOf, curriculumOf } from '../../utils/supportNominationExcel';
 import { callSupport, SUPPORT_STATUSES, SUPPORT_TYPES, SUPPORT_CURRICULA, CURRICULUM_STYLE, STATUS_STYLE, TYPE_STYLE, SUBJECTS, ROUNDS, roundLabel, attRate } from '../../config/support';
 import RoundPill from './RoundPill';
+import StudentPhone from './StudentPhone';
 import { waLink } from '../../utils/whatsapp';
 import StudentPicker from '../platform/StudentPicker';
 import { Modal, Field, Pill, Tile, inputCls, btn } from '../platform/ui';
@@ -201,7 +202,7 @@ export default function SupportStudents({ data, branchName, groupName, reload })
               return (
                 <tr key={s.id} className="align-top">
                   {manage && <td className="px-2 py-2"><input type="checkbox" checked={selected.includes(s.id)} onChange={(e) => setSelected(e.target.checked ? [...selected, s.id] : selected.filter((x) => x !== s.id))} /></td>}
-                  <td className="px-2 py-2"><p className="font-medium text-slate-900">{s.name}{s.round > 0 && <RoundPill n={s.round} className="ms-1.5" />}{s.curriculum && <Pill className={`ms-1.5 ${CURRICULUM_STYLE[s.curriculum]}`}>{t(`support.curriculum.${s.curriculum}`)}</Pill>}</p><p className="text-xs text-slate-500"><span dir="ltr">{s.studentId}</span> · {branchName(s.branch)} · <span dir="ltr">{s.grade} {s.className}</span></p></td>
+                  <td className="px-2 py-2"><p className="font-medium text-slate-900">{s.name}{s.round > 0 && <RoundPill n={s.round} className="ms-1.5" />}{s.curriculum && <Pill className={`ms-1.5 ${CURRICULUM_STYLE[s.curriculum]}`}>{t(`support.curriculum.${s.curriculum}`)}</Pill>}</p><p className="text-xs text-slate-500"><span dir="ltr">{s.studentId}</span> · {branchName(s.branch)} · <span dir="ltr">{s.grade} {s.className}</span></p><StudentPhone phone={s.phone} className="mt-0.5" /></td>
                   <td className="px-2 py-2"><Pill className={TYPE_STYLE[s.type]}>{t(`support.types.${s.type}`)}</Pill>{s.subjects.length > 0 && <p className="text-xs text-slate-500 mt-1">{s.subjects.join('، ')}</p>}{s.reason && <p className="text-xs text-slate-400 mt-0.5 max-w-56">{s.reason}</p>}</td>
                   <td className="px-2 py-2 whitespace-nowrap"><Pill className={STATUS_STYLE[s.status]}>{t(`support.status.${s.status}`)}</Pill>{s.wa?.status === 'failed' && <p className="text-[11px] text-rose-600 mt-1 max-w-48 whitespace-normal" title={s.wa.error}>{t('support.waFailed')}</p>}{s.sentAt > 0 && <p className="text-[11px] text-slate-400 mt-1">{t('support.sentOn', { day: day(s.sentAt) })}</p>}{s.reviewNote && <p className="text-[11px] text-slate-500 mt-1">{s.reviewNote}</p>}</td>
                   <td className="px-2 py-2 text-xs">

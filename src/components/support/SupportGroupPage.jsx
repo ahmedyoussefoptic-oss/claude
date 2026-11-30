@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ArrowRight, Printer, Users, DoorOpen, UserCheck, GraduationCap, Loader2, BookOpen } from 'lucide-react';
 import { TYPE_STYLE, CURRICULUM_STYLE, attRate, callSupport, riyadhDay, MARKS, MARK_STYLE, roundLabel, RATINGS, RATING_STYLE, FINAL_STYLE } from '../../config/support';
 import RoundPill from './RoundPill';
+import StudentPhone from './StudentPhone';
 import { printPage, escapeHtml as esc } from '../../utils/printPage';
 import { Pill, btn } from '../platform/ui';
 
@@ -154,7 +155,7 @@ ${stages.map((st) => `<h3>${esc(t(`support.groups.stages.${st.stage}`))} (${st.c
                     {gr.students.map((s, i) => (
                       <tr key={s.id} className="border-t border-slate-100">
                         <td className="px-4 py-2 text-slate-400">{i + 1}</td>
-                        <td className="px-2 py-2"><p className="font-medium text-slate-900">{s.name}{s.round > 0 && <RoundPill n={s.round} className="ms-1.5" />}</p><p className="text-xs text-slate-500" dir="ltr">{s.studentId}</p></td>
+                        <td className="px-2 py-2"><p className="font-medium text-slate-900">{s.name}{s.round > 0 && <RoundPill n={s.round} className="ms-1.5" />}</p><p className="text-xs text-slate-500" dir="ltr">{s.studentId}</p><StudentPhone phone={s.phone} /></td>
                         <td className="px-2 py-2 text-slate-600"><span dir="ltr">{`${s.grade} ${s.className}`.trim()}</span></td>
                         <td className="px-2 py-2 text-center text-emerald-700">{(s.att?.P || 0) + (s.att?.L || 0)}</td>
                         <td className={`px-2 py-2 text-center ${s.att?.A ? 'text-rose-700 font-bold' : 'text-slate-400'}`}>{s.att?.A || 0}</td>

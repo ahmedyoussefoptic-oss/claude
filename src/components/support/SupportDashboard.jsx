@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Loader2, FileDown, Printer, AlertTriangle, MessageCircle, Phone, FileText, Users, CheckCircle2, XCircle, FileSignature, Clock, ClipboardList, BellRing, Check, X, Wand2 } from 'lucide-react';
-import { callSupport, riyadhDay, attRate, time12, TYPE_STYLE, STATUS_STYLE } from '../../config/support';
+import { callSupport, riyadhDay, attRate, time12, TYPE_STYLE, STATUS_STYLE, localPhone } from '../../config/support';
 import { printPage, escapeHtml as esc } from '../../utils/printPage';
 import ComplaintForm from '../complaints/ComplaintForm';
 import { AutoGroupsModal } from './SupportGroups';
 import { Tile, Pill, btn } from '../platform/ui';
+import StudentPhone from './StudentPhone';
 
 const MARK_SIGN = { P: '✓', L: 'م', A: 'غ', E: 'ع' };
 const day = (ms) => (ms ? new Date(ms + 3 * 3600e3).toISOString().slice(0, 10) : '');
@@ -90,7 +91,7 @@ export default function SupportDashboard({ data, branchName, groupName, reload }
 
   // --- Excel ---------------------------------------------------------------
   const studentRow = (s) => ({
-    [t('support.col.student')]: s.name, ID: s.studentId, [t('support.col.grade')]: s.grade, [t('support.dash.class')]: s.className, [t('support.dash.branch')]: branchName(s.branch),
+    [t('support.col.student')]: s.name, ID: s.studentId, [t('support.col.grade')]: s.grade, [t('support.dash.class')]: s.className, [t('support.dash.branch')]: branchName(s.branch), [t('support.col.phone')]: localPhone(s.phone),
     [t('support.col.type')]: t(`support.types.${s.type}`), [t('support.col.subjects')]: s.subjects.join('، '), [t('support.col.reason')]: s.reason, [t('support.col.status')]: t(`support.status.${s.status}`),
     [t('support.dash.statusDay')]: statusDay(s), [t('support.col.nominatedBy')]: s.nominatedByName,
     [t('support.col.answer')]: s.consent ? `${t('support.status.CONSENTED')} — ${s.consent.name}` : s.decline ? `${t('support.status.DECLINED')} — ${s.decline.name}${s.decline.reason ? `: ${s.decline.reason}` : ''}` : '',
@@ -102,7 +103,7 @@ export default function SupportDashboard({ data, branchName, groupName, reload }
   const absenceRow = (a) => {
     const s = byId[a.sid] || {};
     const call = a.notified?.call ? callsById[a.notified.call] : null;
-    return { [t('support.att.day')]: a.day, [t('support.col.student')]: s.name || a.sid, ID: a.sid, [t('support.col.grade')]: s.grade || '', [t('support.col.group')]: groupName[a.groupId] || '', [t('support.att.note')]: a.note,
+    return { [t('support.att.day')]: a.day, [t('support.col.student')]: s.name || a.sid, ID: a.sid, [t('support.col.grade')]: s.grade || '', [t('support.col.phone')]: localPhone(s.phone), [t('support.col.group')]: groupName[a.groupId] || '', [t('support.att.note')]: a.note,
       [t('support.dash.waCol')]: a.notified ? t(`support.waState.${a.notified.wa || 'none'}`) : t('support.waState.waiting'), [t('support.dash.callCol')]: callText(call), [t('support.dash.agent')]: call?.assignedName || '', [t('support.dash.callNote')]: call?.note || '' };
   };
   const exportExcel = async () => {
@@ -305,7 +306,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
               return (
                 <tr key={`${a.day}_${a.sid}`}>
                   <td className="px-3 py-2 text-xs whitespace-nowrap" dir="ltr">{a.day}</td>
-                  <td className="px-3 py-2">{s.name || a.sid}{a.note && <span className="block text-xs text-slate-500">{a.note}</span>}</td>
+                  <td className="px-3 py-2">{s.name || a.sid}<StudentPhone phone={s.phone} className="block" />{a.note && <span className="block text-xs text-slate-500">{a.note}</span>}</td>
                   <td className="px-3 py-2 text-xs">{groupName[a.groupId] || ''}</td>
                   <td className="px-3 py-2"><Pill className={wa === 'sent' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : wa === 'failed' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-slate-50 text-slate-500 border-slate-200'}>{t(`support.waState.${wa}`)}</Pill></td>
                   <td className="px-3 py-2 text-xs">{call ? <span className={call.status === 'PENDING' ? 'text-amber-700' : call.status === 'DONE' ? 'text-emerald-700' : 'text-rose-700'}>{callText(call)}{call.assignedName ? ` · ${call.assignedName}` : ''}{call.note ? ` — ${call.note}` : ''}</span> : <span className="text-slate-400">—</span>}</td>
@@ -323,7 +324,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
           <tbody className="divide-y divide-slate-100">
             {mostAbsent.map((s) => (
               <tr key={s.id}>
-                <td className="px-3 py-2">{s.name}<span className="block text-xs text-slate-400">{s.grade} {s.className} · {groupName[s.groupId] || ''}</span></td>
+                <td className="px-3 py-2">{s.name}<span className="block text-xs text-slate-400">{s.grade} {s.className} · {groupName[s.groupId] || ''}</span><StudentPhone phone={s.phone} /></td>
                 <td className="px-3 py-2 text-rose-700 font-bold whitespace-nowrap">{t('support.absentN', { n: s.att.A })}</td>
                 <td className={`px-3 py-2 text-xs ${rateTone(attRate(s.att))}`}>{attRate(s.att)}%</td>
                 <td className="px-3 py-2 text-xs text-slate-400" dir="ltr">{s.att.lastAbsent || ''}</td>

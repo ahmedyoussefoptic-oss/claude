@@ -1507,7 +1507,8 @@
     "kinds": {
       "complaint": "Feedback",
       "tech": "Tech tickets",
-      "lostFound": "Lost & found"
+      "lostFound": "Lost & found",
+      "support": "School programmes"
     },
     "smart": {
       "title": "Smart student search",
@@ -5527,7 +5528,8 @@
       "present": "Present",
       "absent": "Absent",
       "rate": "Attendance rate",
-      "link": "Parent link"
+      "link": "Parent link",
+      "phone": "Parent mobile"
     },
     "waFailed": "WhatsApp failed",
     "sentOn": "sent {{day}}",

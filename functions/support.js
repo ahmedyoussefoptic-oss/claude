@@ -34,7 +34,7 @@ module.exports = function supportModule(d) {
   const {
     db, Timestamp, FieldValue, HttpsError, onCall, onSchedule, crypto, str, callerHasBranch, callerAll, normalizeDigits, studentGrade, studentSection,
     branchResolver, taqnyatSend, waParam, toIntlNumber, PUBLIC_APP_URL, SCHOOL_NAME, WA_API_ENABLED, riyadhDay, notifyUsers,
-    loadActiveUsers, addSupportCallTasks,
+    loadActiveUsers, addSupportCallTasks, WA_SECRETS = [],
   } = d;
   const out = {};
   const ms = (ts) => (ts?.toMillis ? ts.toMillis() : 0);
@@ -457,7 +457,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" Ù
   });
 
   // --- the coordinator's actions -----------------------------------------------
-  out.supportAction = onCall({ timeoutSeconds: 300, memory: "512MiB" }, async (request) => {
+  out.supportAction = onCall({ secrets: WA_SECRETS, timeoutSeconds: 300, memory: "512MiB" }, async (request) => {
     const u = await caller(request);
     const dd = request.data || {};
     const { ref, c } = await loadCycle(dd.id, u, { manage: true });
@@ -1070,7 +1070,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" Ù
     }
     return { saved: Object.keys(marks).length, notified, pendingNotice };
   }
-  out.supportMark = onCall({ timeoutSeconds: 120 }, async (request) => {
+  out.supportMark = onCall({ secrets: WA_SECRETS, timeoutSeconds: 120 }, async (request) => {
     const { cRef, c, s, supervisorId } = await supervisorOf(request);
     const dd = request.data || {};
     const day = String(dd.day || "");
@@ -1223,7 +1223,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" Ù
     const { cRef, c, tk, teacher } = await classTeacherOf(request);
     return classState(cRef, c, tk, teacher, String(request.data?.groupId || ""), request.data?.day);
   });
-  out.supportClassSave = onCall({ timeoutSeconds: 60, memory: "512MiB" }, async (request) => {
+  out.supportClassSave = onCall({ secrets: WA_SECRETS, timeoutSeconds: 60, memory: "512MiB" }, async (request) => {
     const { cRef, c, tk, teacher } = await classTeacherOf(request);
     const dd = request.data || {};
     const gRef = cRef.collection("groups").doc(String(dd.groupId || "-"));
@@ -1384,7 +1384,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" Ù
   // Every quarter of an hour in the afternoon of a class day: once a cycle's
   // attendance has closed, the day's absences are handled, and its followers
   // hear (once) of groups whose attendance wasn't taken.
-  out.supportAbsenceSweep = onSchedule({ schedule: "*/15 12-19 * * 0-4", timeZone: "Asia/Riyadh", timeoutSeconds: 300, memory: "512MiB" }, async () => {
+  out.supportAbsenceSweep = onSchedule({ secrets: WA_SECRETS, schedule: "*/15 12-19 * * 0-4", timeZone: "Asia/Riyadh", timeoutSeconds: 300, memory: "512MiB" }, async () => {
     const today = riyadhDay();
     const now = riyadhTime();
     const active = await cycles().where("status", "==", "ACTIVE").get();
@@ -1478,10 +1478,36 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" Ù
     return { items };
   });
 
+  // The student records page: every student in the cycles the caller sees
+  // (one row per enrollment), so a student who is only in a programme â€” no
+  // complaint or ticket â€” still has a record. The details (classes, marks,
+  // ratings) come from supportForStudent when the record is opened.
+  out.supportStudentIndex = onCall({ timeoutSeconds: 120, memory: "512MiB" }, async (request) => {
+    const u = await caller(request);
+    const all = (await cycles().orderBy("createdAt", "desc").limit(100).get()).docs.filter((x) => seesCycle(u, x.data()));
+    const snaps = await Promise.all(all.map((x) => x.ref.collection("students")
+      .select("studentId", "name", "branch", "grade", "className", "type", "subjects", "status", "att", "phone", "nominatedAt").get()));
+    const rows = [];
+    all.forEach((x, i) => {
+      const c = x.data();
+      const mine = callerAll(u) || manages(u, c);
+      snaps[i].docs.forEach((s) => {
+        const e = s.data();
+        if (!(mine || callerHasBranch(u, e.branch))) return;
+        rows.push({
+          cycleId: x.id, cycle: c.title || "", studentId: e.studentId || s.id, name: e.name || "", branch: e.branch || "", grade: e.grade || "", className: e.className || "",
+          type: e.type || "", subjects: e.subjects || [], status: e.status || "", att: e.att || {}, at: ms(e.nominatedAt) || ms(c.createdAt),
+          ...(mine ? { phone: e.phone || "" } : {}),
+        });
+      });
+    });
+    return { rows };
+  });
+
   // Every morning: a reminder to parents who haven't answered the consent
   // request in two days, or signed the pledge in two days (once each); after
   // three days, a call for the call team (when on for the cycle).
-  out.supportReminders = onSchedule({ schedule: "0 10 * * 0-4", timeZone: "Asia/Riyadh", timeoutSeconds: 300, memory: "512MiB" }, async () => {
+  out.supportReminders = onSchedule({ secrets: WA_SECRETS, schedule: "0 10 * * 0-4", timeZone: "Asia/Riyadh", timeoutSeconds: 300, memory: "512MiB" }, async () => {
     const settings = await waSettings();
     const active = await cycles().where("status", "==", "ACTIVE").get();
     const older = (t, h) => ms(t) && Date.now() - ms(t) > h * 3600e3;

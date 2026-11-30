@@ -51,3 +51,5 @@ export const FINAL_STYLE = {
   PARTIAL: { on: 'bg-sky-600 text-white border-sky-600', off: 'text-sky-700 border-sky-200 bg-white', pill: 'bg-sky-50 text-sky-700 border-sky-200' },
   NONE: { on: 'bg-rose-600 text-white border-rose-600', off: 'text-rose-700 border-rose-200 bg-white', pill: 'bg-rose-50 text-rose-700 border-rose-200' },
 };
+// A parent's mobile as written locally: 9665… → 05….
+export const localPhone = (p) => { const d = String(p || '').replace(/\D/g, ''); return d.startsWith('966') ? `0${d.slice(3)}` : d; };
