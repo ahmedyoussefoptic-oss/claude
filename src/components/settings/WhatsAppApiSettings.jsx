@@ -41,7 +41,7 @@ const SUGGESTED = {
 const VAR_HINT = {
   complaintReceipt: 'receiptVars', techReceipt: 'receiptVars',
   complaintResolution: 'resolutionVars', techResolution: 'resolutionVars',
-  visitMet: 'visitVars', appointmentConfirmed: 'appointmentVars', appointmentRescheduled: 'appointmentVars', appointmentReminder: 'appointmentVars', lostFoundReceipt: 'lostReceiptVars', lostFoundFound: 'lostFoundVars', lostFoundReturned: 'lostReturnedVars', tripNotice: 'tripVars', tripAnnouncementImage: 'tripImageVars', meetingNotice: 'meetingVars', supportNotice: 'meetingVars', supportConsent: 'supportConsentVars', mntTechAssigned: 'mntTechVars', procPurchaseOrder: 'procPoVars',
+  visitMet: 'visitVars', appointmentConfirmed: 'appointmentVars', appointmentRescheduled: 'appointmentVars', appointmentReminder: 'appointmentVars', lostFoundReceipt: 'lostReceiptVars', lostFoundFound: 'lostFoundVars', lostFoundReturned: 'lostReturnedVars', tripNotice: 'tripVars', tripAnnouncementImage: 'tripImageVars', meetingNotice: 'meetingVars', supportNotice: 'supportNoticeVars', supportConsent: 'supportConsentVars', mntTechAssigned: 'mntTechVars', procPurchaseOrder: 'procPoVars',
 };
 
 function CopyBox({ text }) {

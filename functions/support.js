@@ -131,8 +131,13 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
   async function waSettings() {
     if (!WA_API_ENABLED) return null;
     const s = (await db.collection("settings").doc("whatsappApi").get()).data() || {};
-    const name = (s.templates || {}).supportNotice || (s.templates || {}).meetingNotice;
-    return s.enabled && name ? { ...s, supportTemplate: name, consentTemplate: (s.templates || {}).supportConsent || "" } : null;
+    // The consent request and its reminder go on «supportConsent»; the other
+    // messages (pledge, group confirmed, absence) on «supportNotice» (or the
+    // meeting one). Either alone is enough — a message with no template of
+    // its own is skipped.
+    const name = (s.templates || {}).supportNotice || (s.templates || {}).meetingNotice || "";
+    const consent = (s.templates || {}).supportConsent || "";
+    return s.enabled && (name || consent) ? { ...s, supportTemplate: name, consentTemplate: consent } : null;
   }
   // --- the consent request's own template («supportConsent»), when set ------
   // {{1}} student, {{2}} the programme, {{3}} its subjects, {{4}} the branch,
@@ -188,7 +193,8 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     let sent = 0;
     let failed = 0;
     const queue = [...list];
-    const ownConsent = event === "consent" && settings.consentTemplate;
+    const ownConsent = ["consent", "remind"].includes(event) && settings.consentTemplate;
+    if (!ownConsent && !settings.supportTemplate) return { sent: 0, failed: 0, noWa: true };
     const names = ownConsent ? await branchNames() : null;
     const worker = async () => {
       for (let e = queue.shift(); e; e = queue.shift()) {
@@ -243,7 +249,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
   const enrollOut = (x, e, canManage) => ({
     id: x.id, studentId: e.studentId, name: e.name, branch: e.branch, grade: e.grade, className: e.className, section: e.section || "", curriculum: enrollCurriculum(e),
     type: e.type, subjects: e.subjects || [], reason: e.reason || "", round: e.round || 0, status: e.status, nominatedByName: e.nominatedByName || "", nominatedTeacher: e.nominatedTeacher || "", nominatedTeacherSubject: e.nominatedTeacherSubject || "", nominatedAt: ms(e.nominatedAt),
-    reviewNote: e.reviewNote || "", consent: e.consent ? { ...e.consent, at: ms(e.consent.at) } : null, decline: e.decline ? { ...e.decline, at: ms(e.decline.at) } : null,
+    reviewNote: e.reviewNote || "", consent: e.consent ? { ...e.consent, at: ms(e.consent.at) } : null, consentUndone: (e.consentUndone || []).slice(-5), decline: e.decline ? { ...e.decline, at: ms(e.decline.at) } : null,
     pledge: e.pledge ? { ...e.pledge, at: ms(e.pledge.at) } : null, groupId: e.groupId || "", att: e.att || {}, hasPhone: !!e.phone,
     wa: e.wa ? { status: e.wa.status || "", error: e.wa.error || "", consent: ms(e.wa.consent), remind: ms(e.wa.remind), pledge: ms(e.wa.pledge) } : null,
     sentAt: ms(e.sentAt), pledgeSentAt: ms(e.pledgeSentAt), withdrawNote: e.withdrawNote || "",
@@ -527,13 +533,23 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       if (!["APPROVED", "PENDING_CONSENT", "DECLINED", "CONSENTED"].includes(e.status)) throw new HttpsError("failed-precondition", "حالة الطالب لا تسمح بتسجيل الرد.");
       await e.ref.update(answer === "YES"
         ? { status: "CONSENTED", consent: { name: str(dd.parentName, 80), relation: str(dd.relation, 30), via: "STAFF", note: str(dd.note, 300), at: now, ...by }, decline: FieldValue.delete() }
-        : { status: "DECLINED", decline: { name: str(dd.parentName, 80), relation: str(dd.relation, 30), reason: str(dd.note, 300), via: "STAFF", at: now, ...by } });
+        : { status: "DECLINED", groupId: "", decline: { name: str(dd.parentName, 80), relation: str(dd.relation, 30), reason: str(dd.note, 300), via: "STAFF", at: now, ...by } });
       res.done = 1;
     } else if (a === "consentMany") {
       // The parents' consent recorded by hand, for one student or many (the
       // school took it outside the link — a form, a meeting).
       const rows = list.filter((e) => ["APPROVED", "PENDING_CONSENT", "DECLINED", "PLEDGE_SENT"].includes(e.status));
       await write(rows, { status: "CONSENTED", consent: { name: "ولي الأمر (موافقة يدوية)", relation: "", via: "STAFF", note: str(dd.note, 300), at: now, ...by }, decline: FieldValue.delete() });
+      res.done = rows.length;
+    } else if (a === "undoConsent") {
+      // The parent hesitates after consenting: back to waiting for their
+      // answer (they can answer again from the same link), out of the group.
+      // Attendance taken so far stays.
+      const rows = list.filter((e) => e.status === "CONSENTED");
+      await write(rows, (e) => ({
+        status: "PENDING_CONSENT", groupId: "", consent: FieldValue.delete(),
+        consentUndone: FieldValue.arrayUnion({ at: Date.now(), byName: u.name || "", note: str(dd.note, 300), was: e.consent?.name || "" }),
+      }));
       res.done = rows.length;
     } else if (a === "withdraw") {
       await write(list, { status: "WITHDRAWN", withdrawnAt: now, withdrawNote: str(dd.note, 300), groupId: "" });
@@ -1023,7 +1039,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     if (dd.answer === "YES") {
       await eRef.update({ status: "CONSENTED", consent: { ...who, via: "LINK", at: now }, decline: FieldValue.delete() });
     } else if (dd.answer === "NO") {
-      await eRef.update({ status: "DECLINED", decline: { ...who, reason: str(dd.reason, 500), via: "LINK", at: now } });
+      await eRef.update({ status: "DECLINED", groupId: "", decline: { ...who, reason: str(dd.reason, 500), via: "LINK", at: now } });
       if (e.nominatedBy) await notifyUsers([e.nominatedBy], { title: "عدم موافقة ولي أمر", body: `ولي أمر ${e.name} لم يوافق على ${typeName(e.type)} (${c.title}).`, complaintId: cRef.id, type: "SUPPORT_DECLINED" }).catch(() => {});
     } else {
       throw new HttpsError("invalid-argument", "اختر الرد.");

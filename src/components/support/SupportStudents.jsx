@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { format } from 'date-fns';
-import { UserPlus, Loader2, Check, X, Send, BellRing, FileSignature, Layers, Undo2, Link2, MessageCircle, FileDown, Phone, Search, Upload, FileSpreadsheet, Copy, RefreshCw, Power, Tag, GraduationCap, ArrowLeftRight, Trash2 } from 'lucide-react';
+import { UserPlus, Loader2, Check, X, Send, BellRing, FileSignature, Layers, Undo2, Link2, MessageCircle, FileDown, Phone, Search, Upload, FileSpreadsheet, Copy, RefreshCw, Power, Tag, GraduationCap, ArrowLeftRight, Trash2, RotateCcw } from 'lucide-react';
 import { NOMINATION_TEMPLATE_URL, readNominationRows, typeOf, curriculumOf } from '../../utils/supportNominationExcel';
 import { callSupport, SUPPORT_STATUSES, SUPPORT_TYPES, SUPPORT_CURRICULA, CURRICULUM_STYLE, STATUS_STYLE, TYPE_STYLE, SUBJECTS, ROUNDS, roundLabel, attRate, otherType, hasClasses } from '../../config/support';
 import RoundPill from './RoundPill';
@@ -79,6 +79,8 @@ export default function SupportStudents({ data, branchName, groupName, reload })
   };
   // Remedial ⇄ enrichment, and removing from the list (none with a class marked).
   const switchType = (list, type, key) => { if (window.confirm(t('support.act.toTypeConfirm', { n: list.length, type: t(`support.types.${type}`) }))) act('setType', { type }, list.map((s) => s.id), key); };
+  // The parent hesitates after consenting: back to waiting for the answer.
+  const undoConsent = (list, key) => { const note = window.prompt(t('support.act.undoConsentConfirm', { n: list.length })); if (note !== null) act('undoConsent', { note }, list.map((s) => s.id), key); };
   const removeStudents = (list, key) => { if (window.confirm(t('support.act.removeConfirm', { n: list.length }))) act('remove', {}, list.map((s) => s.id), key); };
   // Approve / reject one nominated student from its own row.
   const review = (s, action) => {
@@ -182,6 +184,7 @@ export default function SupportStudents({ data, branchName, groupName, reload })
           {picked.some((s) => s.status === 'WITHDRAWN') ? bulk('restore', Undo2, t('support.act.restore')) : (
             <button type="button" disabled={!!busy} onClick={() => { const note = window.prompt(t('support.act.withdrawReason')); if (note !== null) act('withdraw', { note }); }} className={btn.ghost}><Undo2 className="w-4 h-4" />{t('support.act.withdraw')}</button>
           )}
+          {picked.some((s) => s.status === 'CONSENTED') && <button type="button" disabled={!!busy} onClick={() => undoConsent(picked.filter((s) => s.status === 'CONSENTED'), 'undoConsent')} className={btn.ghost}>{busy === 'undoConsent' ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}{t('support.act.undoConsent')}</button>}
           {['REMEDIAL', 'ENRICHMENT'].map((type) => picked.some((s) => s.type !== type && s.status !== 'WITHDRAWN') && (
             <button key={type} type="button" disabled={!!busy} onClick={() => switchType(picked.filter((s) => s.type !== type && s.status !== 'WITHDRAWN'), type, 'setType')} className={btn.ghost}>{busy === 'setType' ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowLeftRight className="w-4 h-4" />}{t('support.act.toType', { type: t(`support.types.${type}`) })}</button>
           ))}
@@ -237,6 +240,7 @@ export default function SupportStudents({ data, branchName, groupName, reload })
                     )}
                     {manage && (
                       <span className="flex gap-1 mt-1">
+                        {s.status === 'CONSENTED' && <button type="button" disabled={!!busy} title={t('support.act.undoConsent')} onClick={() => undoConsent([s], `undoConsent:${s.id}`)} className="p-1.5 rounded-lg border border-amber-200 text-amber-700 hover:bg-amber-50 disabled:opacity-60">{busy === `undoConsent:${s.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}</button>}
                         {s.status !== 'WITHDRAWN' && <button type="button" disabled={!!busy} title={t('support.act.toType', { type: t(`support.types.${otherType(s.type)}`) })} onClick={() => switchType([s], otherType(s.type), `setType:${s.id}`)} className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-60">{busy === `setType:${s.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowLeftRight className="w-3.5 h-3.5" />}</button>}
                         {!hasClasses(s) && <button type="button" disabled={!!busy} title={t('support.act.remove')} onClick={() => removeStudents([s], `remove:${s.id}`)} className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-60">{busy === `remove:${s.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}</button>}
                       </span>

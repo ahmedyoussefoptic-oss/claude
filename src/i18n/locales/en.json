@@ -1697,7 +1697,8 @@
     "meetingVars": "{{1}} student (or siblings) — {{2}} meeting — {{3}} date and time — {{4}} the message (invitation, confirmation, reminder, thanks and survey, absence, cancellation) — {{5}} the family's own link. «Contact the branch» button as /contact/{{1}}. One template for every meeting message.",
     "mntTechVars": "{{1}} technician — {{2}} work order no. — {{3}} fault and place — {{4}} priority and deadline — {{5}} technician's tasks link (the PIN is not sent). Button «Contact the branch» /contact/{{1}}. Sent on assignment and when an assigned preventive task is created.",
     "procPoVars": "{{1}} supplier — {{2}} PO no. — {{3}} total — {{4}} branch and delivery date — {{5}} link to view the PO. Button «Contact the branch» /contact/{{1}}. Sent to the supplier's mobile when the PO is issued.",
-    "supportConsentVars": "{{1}} student — {{2}} programme (academic remedial / enrichment) — {{3}} subjects — {{4}} branch — {{5}} days — {{6}} time — {{7}} the parent's own link. «Contact the branch» button at /contact/{{1}}. Used for the consent request only; reminders, the pledge and absences stay on the support notice template."
+    "supportConsentVars": "{{1}} student — {{2}} programme (academic remedial / enrichment) — {{3}} subjects — {{4}} branch — {{5}} days — {{6}} time — {{7}} the parent's own link. «Contact the branch» button at /contact/{{1}}. Used for the consent request only; reminders, the pledge and absences stay on the support notice template.",
+    "supportNoticeVars": "{{1}} student — {{2}} programme — {{3}} days and time — {{4}} the message — {{5}} the parent's link. «Contact the branch» button /contact/{{1}}. Used for the pledge, group confirmation and absence alerts (and the consent request and its reminder when no consent template is set). Left empty, the meeting template is used; otherwise these messages aren't sent."
   },
   "contactBranch": {
     "loading": "Opening the branch chat...",
@@ -5514,7 +5515,9 @@
       "remove": "Remove from nominees",
       "removeConfirm": "Remove {{n}} student(s) from the cycle for good? The parent link stops working and waiting calls are dropped. Students with attendance aren't removed — withdraw them.",
       "removeKept": "{{n}} not removed: they have attendance — withdraw them instead.",
-      "ungrouped": "{{n}} left their groups — add them to a group of their new kind."
+      "ungrouped": "{{n}} left their groups — add them to a group of their new kind.",
+      "undoConsent": "Undo consent",
+      "undoConsentConfirm": "Put {{n}} student(s) back to «awaiting consent»? They leave their group (attendance stays) and the parent can answer again from the same link.\nReason (optional):"
     },
     "copied": "{{n}} links copied.",
     "noWa": "{{n}} students updated. WhatsApp messages are off for this — copy the links or send them with the WhatsApp button by each student.",
@@ -5740,7 +5743,8 @@
       "classes": "Classes: {{n}} · absent {{absent}}",
       "contact": "Contact on absence",
       "openCycle": "Open the cycle",
-      "ratings": "Teacher's ratings at the classes ({{n}})"
+      "ratings": "Teacher's ratings at the classes ({{n}})",
+      "consentUndone": "Consent undone {{day}} ({{by}})"
     },
     "deleteCycle": "Delete cycle",
     "deleteConfirm": "The cycle «{{title}}» will be deleted for good with its students ({{n}}), groups, supervisors and attendance; parent, supervisor and teacher links stop and its waiting calls are cancelled. This cannot be undone. Continue?",

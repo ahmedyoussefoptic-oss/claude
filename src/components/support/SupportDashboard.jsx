@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { Loader2, FileDown, Printer, AlertTriangle, MessageCircle, Phone, FileText, Users, CheckCircle2, XCircle, FileSignature, Clock, ClipboardList, BellRing, Check, X, Wand2, ArrowLeftRight, Trash2 } from 'lucide-react';
+import { Loader2, FileDown, Printer, AlertTriangle, MessageCircle, Phone, FileText, Users, CheckCircle2, XCircle, FileSignature, Clock, ClipboardList, BellRing, Check, X, Wand2, ArrowLeftRight, Trash2, RotateCcw } from 'lucide-react';
 import { callSupport, riyadhDay, attRate, time12, TYPE_STYLE, STATUS_STYLE, localPhone, otherType, hasClasses } from '../../config/support';
 import { printPage, escapeHtml as esc } from '../../utils/printPage';
 import ComplaintForm from '../complaints/ComplaintForm';
@@ -174,6 +174,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
     try { await callSupport('supportAction', { id: c.id, action, studentIds: ids, note, ...extra }); await reload(); } catch (err) { setActError(err.message); } finally { setBusy(''); }
   };
   const switchOne = (s) => { const type = otherType(s.type); if (window.confirm(t('support.act.toTypeConfirm', { n: 1, type: t(`support.types.${type}`) }))) review('setType', [s.id], `setType:${s.id}`, '', { type }); };
+  const undoOne = (s) => { const note = window.prompt(t('support.act.undoConsentConfirm', { n: 1 })); if (note !== null) review('undoConsent', [s.id], `undoConsent:${s.id}`, note); };
   const removeOne = (s) => { if (window.confirm(t('support.act.removeConfirm', { n: 1 }))) review('remove', [s.id], `remove:${s.id}`); };
   const rejectOne = (s) => { const note = window.prompt(t('support.act.rejectReason', { name: s.name })); if (note !== null) review('reject', [s.id], `reject:${s.id}`, note); };
   const nominatedHere = picked.filter((s) => s.status === 'NOMINATED');
@@ -245,6 +246,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
                         </span>
                       )}
                       <span className="flex gap-1 mt-1">
+                        {s.status === 'CONSENTED' && <button type="button" disabled={!!busy} title={t('support.act.undoConsent')} onClick={() => undoOne(s)} className="p-1.5 rounded-lg border border-amber-200 text-amber-700 hover:bg-amber-50 disabled:opacity-60">{busy === `undoConsent:${s.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}</button>}
                         {s.status !== 'WITHDRAWN' && <button type="button" disabled={!!busy} title={t('support.act.toType', { type: t(`support.types.${otherType(s.type)}`) })} onClick={() => switchOne(s)} className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-60">{busy === `setType:${s.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowLeftRight className="w-3.5 h-3.5" />}</button>}
                         {!hasClasses(s) && <button type="button" disabled={!!busy} title={t('support.act.remove')} onClick={() => removeOne(s)} className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-60">{busy === `remove:${s.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}</button>}
                       </span>

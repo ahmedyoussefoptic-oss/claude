@@ -78,6 +78,7 @@ ${x.decline ? `<tr><td>${esc(t('support.student.declinedOn'))}</td><td>${esc(x.d
                       <p className="text-slate-600">{t('support.student.nominated', { by: x.nominatedByName || '—', day: day(x.nominatedAt) })}{x.reason ? ` — ${x.reason}` : ''}</p>
                       {x.sentAt > 0 && <p className="text-slate-600">{t('support.student.sent', { day: day(x.sentAt) })}</p>}
                       {x.consent && <p className="text-emerald-700">✓ {t('support.student.consent', { name: x.consent.name, day: day(x.consent.at) })}{x.consent.via === 'CALL' || x.consent.via === 'STAFF' ? ` (${x.consent.byName || ''})` : ''}</p>}
+                      {(x.consentUndone || []).map((u) => <p key={u.at} className="text-amber-700">↺ {t('support.student.consentUndone', { day: day(u.at), by: u.byName || '—' })}{u.note ? ` — ${u.note}` : ''}</p>)}
                       {x.decline && <p className="text-rose-700">✗ {t('support.student.decline', { name: x.decline.name, day: day(x.decline.at) })}{x.decline.reason ? ` — ${x.decline.reason}` : ''}</p>}
                       {x.pledgeSentAt > 0 && !x.pledge && <p className="text-orange-700">{t('support.student.pledgeSent', { day: day(x.pledgeSentAt) })}</p>}
                       {x.pledge && (
