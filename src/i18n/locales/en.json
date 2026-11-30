@@ -1660,7 +1660,8 @@
       "meetingNotice": "Parent meeting notice",
       "supportNotice": "Support programmes notice",
       "mntTechAssigned": "Maintenance work order assigned (technician)",
-      "procPurchaseOrder": "Purchase order (supplier)"
+      "procPurchaseOrder": "Purchase order (supplier)",
+      "supportConsent": "Support programmes — parent consent request"
     },
     "guideTitle": "Suggested template texts to submit for approval",
     "guideIntro": "Create these four templates in the Taqnyat portal (Message Templates) with the names above, and wait for WhatsApp approval before enabling.",
@@ -1695,7 +1696,8 @@
     "lostFoundVars": "{{1}} reporter — {{3}} item — {{4}} «found (place), collect it from the branch»",
     "meetingVars": "{{1}} student (or siblings) — {{2}} meeting — {{3}} date and time — {{4}} the message (invitation, confirmation, reminder, thanks and survey, absence, cancellation) — {{5}} the family's own link. «Contact the branch» button as /contact/{{1}}. One template for every meeting message.",
     "mntTechVars": "{{1}} technician — {{2}} work order no. — {{3}} fault and place — {{4}} priority and deadline — {{5}} technician's tasks link (the PIN is not sent). Button «Contact the branch» /contact/{{1}}. Sent on assignment and when an assigned preventive task is created.",
-    "procPoVars": "{{1}} supplier — {{2}} PO no. — {{3}} total — {{4}} branch and delivery date — {{5}} link to view the PO. Button «Contact the branch» /contact/{{1}}. Sent to the supplier's mobile when the PO is issued."
+    "procPoVars": "{{1}} supplier — {{2}} PO no. — {{3}} total — {{4}} branch and delivery date — {{5}} link to view the PO. Button «Contact the branch» /contact/{{1}}. Sent to the supplier's mobile when the PO is issued.",
+    "supportConsentVars": "{{1}} student — {{2}} programme (academic remedial / enrichment) — {{3}} subjects — {{4}} branch — {{5}} days — {{6}} time — {{7}} the parent's own link. «Contact the branch» button at /contact/{{1}}. Used for the consent request only; reminders, the pledge and absences stay on the support notice template."
   },
   "contactBranch": {
     "loading": "Opening the branch chat...",

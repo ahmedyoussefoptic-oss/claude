@@ -132,7 +132,33 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     if (!WA_API_ENABLED) return null;
     const s = (await db.collection("settings").doc("whatsappApi").get()).data() || {};
     const name = (s.templates || {}).supportNotice || (s.templates || {}).meetingNotice;
-    return s.enabled && name ? { ...s, supportTemplate: name } : null;
+    return s.enabled && name ? { ...s, supportTemplate: name, consentTemplate: (s.templates || {}).supportConsent || "" } : null;
+  }
+  // --- the consent request's own template («supportConsent»), when set ------
+  // {{1}} student, {{2}} the programme, {{3}} its subjects, {{4}} the branch,
+  // {{5}} the days, {{6}} the time, {{7}} the parent's link — and the
+  // "contact the branch" button.
+  const PROGRAM_AR = { REMEDIAL: "التقوية الأكاديمية", ENRICHMENT: "الإثراء الأكاديمي" };
+  const dayPart = (t) => { const h = Number(String(t || "").split(":")[0]); return h < 12 ? "صباحًا" : h < 15 ? "ظهرًا" : h < 18 ? "عصرًا" : "مساءً"; };
+  async function branchNames() {
+    const snap = await db.collection("branches").get();
+    return Object.fromEntries(snap.docs.map((x) => [x.id, String(x.data().name || "").trim().replace(/^فرع\s+/, "")]));
+  }
+  async function sendConsentWa(settings, cRef, c, e, names) {
+    const to = toIntlNumber(e.phone);
+    if (!to) throw new Error("لا يوجد رقم جوال لولي الأمر.");
+    const params = [
+      e.name, PROGRAM_AR[e.type] || typeName(e.type), (e.subjects || []).length ? e.subjects.join("، ") : "حسب ترشيح المعلم", names[e.branch] || e.branch || "المدرسة",
+      (c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" و"), `\u2066${time12(c.startTime)}–${time12(c.endTime)}\u2069 ${dayPart(c.startTime)}`, parentLink(e),
+    ];
+    await taqnyatSend({
+      to, type: "template",
+      template: { name: settings.consentTemplate, language: { code: settings.language || "ar" } },
+      components: [
+        { type: "body", parameters: params.map((v) => ({ type: "text", text: waParam(v) })) },
+        { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: `BR-${e.branch || ""}${e.section ? `-${e.section}` : ""}` }] },
+      ],
+    }, { kind: "support", cycleId: cRef.id, studentId: e.studentId });
   }
   const parentLink = (e) => `${PUBLIC_APP_URL}/support/${e.token}`;
   async function sendWa(settings, cRef, c, e, line, link = parentLink(e)) {
@@ -162,11 +188,14 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     let sent = 0;
     let failed = 0;
     const queue = [...list];
+    const ownConsent = event === "consent" && settings.consentTemplate;
+    const names = ownConsent ? await branchNames() : null;
     const worker = async () => {
       for (let e = queue.shift(); e; e = queue.shift()) {
         const eRef = cRef.collection("students").doc(e.studentId);
         try {
-          await sendWa(settings, cRef, c, e, LINES[event](c, e, extraFor(e)));
+          if (ownConsent) await sendConsentWa(settings, cRef, c, e, names);
+          else await sendWa(settings, cRef, c, e, LINES[event](c, e, extraFor(e)));
           sent++;
           onEach(e, true);
           await eRef.update({ [`wa.${event}`]: Timestamp.now(), "wa.status": "sent", "wa.error": FieldValue.delete() });
