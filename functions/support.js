@@ -298,7 +298,11 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const ids = [...per.keys()].filter((x) => /^\d{6,15}$/.test(x)).slice(0, 2000);
     if (!ids.length) throw new HttpsError("invalid-argument", "اختر الطلاب.");
     if (!base.type && ids.some((x) => !per.get(x).type)) throw new HttpsError("invalid-argument", "اختر نوع البرنامج.");
-    const [branchOf, elsewhere] = await Promise.all([branchResolver(), inOtherCycles(ref.id, ids)]);
+    const [branchOf, elsewhere, removedLinks] = await Promise.all([branchResolver(), inOtherCycles(ref.id, ids),
+      db.collection("supportLinks").where("cycleId", "==", ref.id).where("removed", "==", true).get()]);
+    // A student nominated again keeps the link their parent already has: the
+    // one of their earlier (withdrawn / rejected) entry, or of their removal.
+    const oldToken = new Map(removedLinks.docs.filter((x) => x.data().kind === "parent").map((x) => [x.data().studentId, x.id]));
     const now = Timestamp.now();
     const result = { added: 0, already: 0, retagged: 0, notFound: 0, outOfScope: 0, otherCycle: 0, notFoundIds: [], otherCycleList: [] };
     for (let i = 0; i < ids.length; i += 300) {
@@ -327,7 +331,8 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
           if (result.otherCycleList.length < 100) result.otherCycleList.push({ name: str(s.nameAr || s.name, 120), cycle: other.cycle, type: other.type });
           return;
         }
-        const tk = token();
+        const prev = cur[j].exists ? cur[j].data().token : "";
+        const tk = (typeof prev === "string" && /^[a-z0-9]{16,40}$/.test(prev) && prev) || oldToken.get(sid) || token();
         batch.set(db.collection("supportLinks").doc(tk), { kind: "parent", cycleId: ref.id, studentId: sid, fails: 0 });
         batch.set(ref.collection("students").doc(sid), {
           studentId: sid, name: str(s.nameAr || s.name, 120), branch, grade: studentGrade(s), className: str(s.className, 20), section: studentSection(s) || "",
@@ -591,7 +596,9 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     } else if (a === "remove") {
       // Taken off the list for good: only those with no class marked yet (a
       // student who attended is withdrawn instead, keeping their record).
-      // Their parent link stops working and their waiting calls are dropped.
+      // Their waiting calls are dropped; their parent link is kept, marked
+      // removed (the parent is told so), and comes back if they are
+      // nominated again — the link already sent keeps working.
       const marked = (e) => MARKS.some((k) => (e.att?.[k] || 0) > 0) || Object.keys(e.hist || {}).length > 0;
       const rows = list.filter((e) => !marked(e));
       res.kept = list.length - rows.length;
@@ -599,10 +606,12 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       const calls = [];
       for (let i = 0; i < callIds.length; i += 300) calls.push(...await db.getAll(...callIds.slice(i, i + 300).map((x) => db.collection("callTasks").doc(x))));
       const waitingCalls = calls.filter((x) => x.exists && x.data().status === "PENDING");
-      const refs = [...rows.map((e) => e.ref), ...rows.filter((e) => e.token).map((e) => db.collection("supportLinks").doc(e.token)), ...waitingCalls.map((x) => x.ref)];
-      for (let i = 0; i < refs.length; i += 400) {
+      const refs = [...rows.map((e) => e.ref), ...waitingCalls.map((x) => x.ref)];
+      const links = rows.filter((e) => e.token).map((e) => db.collection("supportLinks").doc(e.token));
+      const ops = [...refs.map((r) => (batch) => batch.delete(r)), ...links.map((r) => (batch) => batch.set(r, { removed: true, removedAt: now }, { merge: true }))];
+      for (let i = 0; i < ops.length; i += 400) {
         const batch = db.batch();
-        refs.slice(i, i + 400).forEach((r) => batch.delete(r));
+        ops.slice(i, i + 400).forEach((op) => op(batch));
         await batch.commit();
       }
       if (waitingCalls.length) {
@@ -667,8 +676,9 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       await batch.commit();
     }
     if (camp.exists) await campRef.update({ status: "CLOSED", closedAt: Timestamp.now(), updatedAt: Timestamp.now() });
-    const subs = await Promise.all(["students", "groups", "supervisors", "sessions", "teachers", "lessons"].map((n) => ref.collection(n).get()));
-    const tokens = [...subs[0].docs, ...subs[2].docs].map((x) => x.data().token).concat(c.teacherLink?.token || [], c.classLink?.token || []).filter((tk) => typeof tk === "string" && tk);
+    const [subs, removedLinks] = await Promise.all([Promise.all(["students", "groups", "supervisors", "sessions", "teachers", "lessons"].map((n) => ref.collection(n).get())),
+      db.collection("supportLinks").where("cycleId", "==", ref.id).where("removed", "==", true).get()]);
+    const tokens = [...subs[0].docs, ...subs[2].docs].map((x) => x.data().token).concat(c.teacherLink?.token || [], c.classLink?.token || [], removedLinks.docs.map((x) => x.id)).filter((tk, i, all) => typeof tk === "string" && tk && all.indexOf(tk) === i);
     const refs = [...tokens.map((tk) => db.collection("supportLinks").doc(tk)), ...subs.flatMap((sn) => sn.docs.map((x) => x.ref))];
     for (let i = 0; i < refs.length; i += 400) {
       const batch = db.batch();
@@ -997,7 +1007,11 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     if (typeof tk !== "string" || !/^[a-z0-9]{16,40}$/.test(tk)) throw new HttpsError("not-found", "الرابط غير صحيح.");
     const lRef = db.collection("supportLinks").doc(tk);
     const l = (await lRef.get()).data();
-    if (!l || l.kind !== kind) throw new HttpsError("not-found", "الرابط غير صحيح أو انتهت صلاحيته.");
+    if (!l || l.kind !== kind) {
+      console.warn("support link not found", { kind, tk: `${tk.slice(0, 4)}…`, found: !!l });
+      throw new HttpsError("not-found", "الرابط غير صحيح أو انتهت صلاحيته.");
+    }
+    if (l.removed) throw new HttpsError("not-found", "لم يعد الطالب ضمن المرشحين لهذا البرنامج. للاستفسار يرجى التواصل مع الفرع.");
     if (ms(l.lockedUntil) > Date.now()) throw new HttpsError("resource-exhausted", "تم إيقاف الرابط مؤقتاً بعد محاولات خاطئة كثيرة، حاول بعد 15 دقيقة.");
     return { lRef, l };
   }
@@ -1031,7 +1045,11 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const { l } = await linkOf(request.data?.token, "parent");
     const c = (await cycles().doc(l.cycleId).get()).data();
     const e = (await cycles().doc(l.cycleId).collection("students").doc(l.studentId).get()).data();
-    if (!c || !e) throw new HttpsError("not-found", "الرابط غير صحيح أو انتهت صلاحيته.");
+    if (!c || !e) {
+      console.warn("support parent link without its entry", { cycle: !!c, entry: !!e });
+      throw new HttpsError("not-found", "الرابط غير صحيح أو انتهت صلاحيته.");
+    }
+    if (e.token !== request.data.token) throw new HttpsError("not-found", "هذا الرابط قديم وأُرسل لكم رابط أحدث. للاستفسار يرجى التواصل مع الفرع.");
     return { type: e.type, cycle: c.title, school: SCHOOL_NAME };
   });
   out.supportParentGet = onCall(async (request) => {
