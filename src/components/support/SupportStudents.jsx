@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { format } from 'date-fns';
 import { UserPlus, Loader2, Check, X, Send, BellRing, FileSignature, Layers, Undo2, Link2, MessageCircle, FileDown, Phone, Search, Upload, FileSpreadsheet, Copy, RefreshCw, Power, Tag, GraduationCap, ArrowLeftRight, Trash2, RotateCcw } from 'lucide-react';
 import { NOMINATION_TEMPLATE_URL, readNominationRows, typeOf, curriculumOf } from '../../utils/supportNominationExcel';
-import { callSupport, SUPPORT_STATUSES, SUPPORT_TYPES, SUPPORT_CURRICULA, CURRICULUM_STYLE, STATUS_STYLE, TYPE_STYLE, SUBJECTS, ROUNDS, roundLabel, attRate, otherType, hasClasses } from '../../config/support';
+import { callSupport, SUPPORT_STATUSES, SUPPORT_TYPES, SUPPORT_CURRICULA, CURRICULUM_STYLE, STATUS_STYLE, TYPE_STYLE, SUBJECTS, ROUNDS, roundLabel, attRate, otherType, hasClasses, time12 } from '../../config/support';
 import RoundPill from './RoundPill';
 import StudentPhone from './StudentPhone';
 import { waLink } from '../../utils/whatsapp';
@@ -92,7 +92,12 @@ export default function SupportStudents({ data, branchName, groupName, reload })
     const text = list.filter((s) => s.link).map((s) => `${s.name}: ${s.link}`).join('\n');
     try { await navigator.clipboard.writeText(text); setNotice({ copied: list.length }); } catch { window.prompt('', text); }
   };
-  const waText = (s) => `${t('support.wa.greeting', { name: s.name })}\n${t('support.wa.body', { program: t(`support.types.${s.type}`), cycle: c.title })}\n${s.link}`;
+  // The same wording as the consent template (interv_erich2), filled in.
+  const dayPart = (x) => { const h = Number(String(x || '').split(':')[0]); return t(`support.wa.part.${h < 12 ? 'am' : h < 15 ? 'noon' : h < 18 ? 'after' : 'eve'}`); };
+  const waText = (s) => t('support.wa.consent', {
+    name: s.name, program: t(`support.wa.program.${s.type}`), subjects: s.subjects.length ? s.subjects.join('، ') : t('support.wa.noSubjects'), branch: branchName(s.branch),
+    days: (c.weekdays || [1, 4]).map((w) => t(`support.weekdays.${w}`)).join(t('support.wa.and')), time: `${time12(c.startTime)}–${time12(c.endTime)} ${dayPart(c.startTime)}`, link: s.link,
+  });
 
   const exportExcel = async () => {
     const XLSX = await import('xlsx');

@@ -5551,7 +5551,20 @@
     "flowHint": "Flow: nominated → approved → awaiting consent → consented (then group and attendance) or declined → pledge sent → pledge signed.",
     "wa": {
       "greeting": "Dear parent of {{name}},",
-      "body": "Your child was nominated for {{program}} classes in «{{cycle}}». Please answer from the link:"
+      "body": "Your child was nominated for {{program}} classes in «{{cycle}}». Please answer from the link:",
+      "consent": "Dear parent of {{name}},\n\nAl Moktashef International Schools is pleased to inform you that your child has been nominated for *{{program}} classes in {{subjects}}* at the {{branch}} branch after the school day.\n\n📅 *Days:* {{days}}\n🕐 *Time:* {{time}}\n\nPlease see the details and confirm whether you agree through the link:\n{{link}}\n\n*Al Moktashef International Schools*",
+      "program": {
+        "REMEDIAL": "academic remedial",
+        "ENRICHMENT": "academic enrichment"
+      },
+      "noSubjects": "as nominated by the teacher",
+      "and": " and ",
+      "part": {
+        "am": "am",
+        "noon": "pm",
+        "after": "pm",
+        "eve": "pm"
+      }
     },
     "nom": {
       "title": "Nominate students",
