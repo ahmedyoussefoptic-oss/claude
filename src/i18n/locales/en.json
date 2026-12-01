@@ -7056,6 +7056,11 @@
       "title": "Withdrawal requests",
       "sent": "sent {{day}}",
       "open": "Open request"
+    },
+    "home": {
+      "newSub": "{{n}} awaiting contact",
+      "lateSub": "No contact yet, or call-back time passed",
+      "retainedSub": "{{n}} changed their mind"
     }
   },
   "signature": {

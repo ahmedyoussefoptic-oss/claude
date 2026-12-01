@@ -24,12 +24,13 @@ export default function Withdrawals() {
   const branches = useBranches();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
-  const [tab, setTab] = useState('ACTIVE'); // ACTIVE | ALL | WITHDRAWN
-  const [status, setStatus] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  // The home page's cards open a status or the withdrawn students.
+  const [tab, setTab] = useState(() => (searchParams.get('tab') === 'WITHDRAWN' ? 'WITHDRAWN' : 'ACTIVE')); // ACTIVE | ALL | WITHDRAWN
+  const [status, setStatus] = useState(() => searchParams.get('status') || '');
   const [branch, setBranch] = useState('');
   const [term, setTerm] = useState('');
   const [copied, setCopied] = useState(false);
-  const [searchParams, setSearchParams] = useSearchParams();
   const openId = searchParams.get('openId');
 
   const load = useCallback(() => {

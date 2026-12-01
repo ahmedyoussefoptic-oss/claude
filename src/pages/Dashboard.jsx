@@ -20,6 +20,8 @@ import { isComplaintOverdue, complaintHasType, complaintTypesOf } from '../confi
 import { useSlaSettings, businessMs } from '../utils/businessTime';
 import { canSeePlatform } from '../config/adminPermissions';
 import NewCustomersDashboard from '../components/dashboard/NewCustomersDashboard';
+import WithdrawalsSummary from '../components/dashboard/WithdrawalsSummary';
+import { canSeeWithdrawals } from '../config/withdrawals';
 
 // Generic branch-scoped live-count hook shared by the tech-support and
 // lost-found KPI cards below — same scoping rule as the complaints query.
@@ -361,6 +363,8 @@ export default function Dashboard() {
       </div>
 
       {canSeePlatform(userData) && <NewCustomersDashboard />}
+
+      {canSeeWithdrawals(userData) && <WithdrawalsSummary />}
 
       {canSeeVisits && <div>
         <h2 className="text-sm font-bold text-slate-400 uppercase tracking-wide mb-3">{t('dashboard.branchVisitsTitle')}</h2>
