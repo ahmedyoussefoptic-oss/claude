@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { httpsCallable } from 'firebase/functions';
 import { format } from 'date-fns';
-import { Plus, Loader2, X, FileDown, Printer, Pause, Play, Lock, Upload, Users as UsersIcon, ShieldCheck, ShieldAlert, ShieldQuestion, Flame, ArrowRight, Pencil, Shuffle } from 'lucide-react';
+import { Plus, Loader2, X, FileDown, Printer, Pause, Play, Lock, Upload, Users as UsersIcon, ShieldCheck, ShieldAlert, ShieldQuestion, Flame, ArrowRight, Pencil, Shuffle, Trash2 } from 'lucide-react';
 import { functions } from '../../config/firebase';
 import useAuthStore from '../../stores/useAuthStore';
 import { useBranches } from '../../hooks/useOrgData';
@@ -352,6 +352,30 @@ function RebalanceCalls({ campaignId, tasks, onClose, onSaved }) {
   );
 }
 
+// Deleting a campaign and all its calls: typed name to confirm.
+function DeleteCampaign({ campaign: c, tasks, onClose, onDeleted }) {
+  const { t } = useTranslation();
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const n = c.counts || {};
+  const go = async () => {
+    setBusy(true);
+    setError(null);
+    try { await call('deleteCallCampaign', { id: c.id, confirmTitle: name }); onDeleted(); } catch (err) { setError(err.message); setBusy(false); }
+  };
+  return (
+    <Modal title={t('callTasks.del.title')} subtitle={c.title} onClose={onClose} size="max-w-lg" z="z-[120]"
+      footer={<><button onClick={onClose} className={btn.ghost}>{t('common.cancel')}</button><button disabled={busy || name.trim() !== c.title.trim()} onClick={go} className={btn.danger}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}{t('callTasks.del.confirm')}</button></>}>
+      <p className="text-sm text-rose-800 bg-rose-50 border border-rose-100 rounded-xl p-3">{t('callTasks.del.warning', { total: tasks, done: (n.done || 0) + (n.failed || 0), pending: n.pending || 0 })}</p>
+      {c.id.startsWith('support_') && <p className="text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded-xl p-3">{t('callTasks.del.supportNote')}</p>}
+      <p className="text-xs text-slate-500">{t('callTasks.del.exportFirst')}</p>
+      <Field label={t('callTasks.del.typeName')} required><input value={name} onChange={(e) => setName(e.target.value)} placeholder={c.title} className={inputCls} /></Field>
+      {error && <p className="text-sm text-red-600">{error}</p>}
+    </Modal>
+  );
+}
+
 function CampaignDetails({ id, onBack }) {
   const { t, i18n } = useTranslation();
   const branches = useBranches();
@@ -368,6 +392,7 @@ function CampaignDetails({ id, onBack }) {
   const [rebalancing, setRebalancing] = useState(false);
   const [moves, setMoves] = useState(null);
   const [notice, setNotice] = useState('');
+  const [deleting, setDeleting] = useState(false);
   const today = riyadhDay();
 
   const load = useCallback(() => call('getCallCampaign', { id }).then(setData).catch((err) => setError(err.message)), [id]);
@@ -450,8 +475,10 @@ function CampaignDetails({ id, onBack }) {
           {c.status !== 'CLOSED' && <button disabled={busy} onClick={() => { if (window.confirm(t('callTasks.closeConfirm'))) setStatus('CLOSED'); }} className={btn.ghost}><Lock className="w-4 h-4" />{t('callTasks.close')}</button>}
           <button onClick={exportExcel} className={btn.ghost}><FileDown className="w-4 h-4" />{t('platform.exportExcel')}</button>
           <button onClick={print} className={btn.ghost}><Printer className="w-4 h-4" />{t('callTasks.print')}</button>
+          <button disabled={busy} onClick={() => setDeleting(true)} className={btn.danger}><Trash2 className="w-4 h-4" />{t('callTasks.del.button')}</button>
         </div>
       </div>
+      {deleting && <DeleteCampaign campaign={c} tasks={tasks.length} onClose={() => setDeleting(false)} onDeleted={onBack} />}
 
       {notice && <p className="text-sm bg-emerald-50 border border-emerald-100 text-emerald-800 rounded-xl p-3">{notice}</p>}
       {editing && <EditCampaign campaign={c} onClose={() => setEditing(false)} onSaved={async (r) => { setEditing(false); setNotice(r.moved ? t('callTasks.edit.savedMoved', { n: r.moved }) : t('callTasks.edit.saved')); await load(); }} />}

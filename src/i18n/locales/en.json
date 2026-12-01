@@ -4108,7 +4108,16 @@
     "callsList": "Calls ({{n}}) — {{filter}}",
     "editNote": "Edit comment",
     "edited": "edited",
-    "editedBy": "Edited by {{name}} on {{at}}"
+    "editedBy": "Edited by {{name}} on {{at}}",
+    "del": {
+      "button": "Delete campaign",
+      "title": "Delete call campaign",
+      "warning": "Everything in the campaign is deleted for good: {{total}} calls ({{done}} made, {{pending}} remaining) with their results and notes. This can't be undone; they leave the agents' tasks and the performance reports.",
+      "supportNote": "This is a school programmes campaign: it is unlinked from its cycle; new calls from the cycle start a new campaign.",
+      "exportFirst": "To keep a copy, use Excel export or print first.",
+      "typeName": "Type the campaign's name to confirm",
+      "confirm": "Delete for good"
+    }
   },
   "spedForm": {
     "title": "Special education student data",

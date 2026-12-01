@@ -7310,6 +7310,31 @@ exports.setCallCampaignStatus = onCall(async (request) => {
   return { ok: true };
 });
 
+// Supervisor: delete a campaign and all its calls (confirmed by typing its
+// name). A summary is kept in deletedCallCampaigns (who, when, counts). A
+// school programmes campaign (support_<cycle>) is unlinked from its cycle; the
+// cycle starts a new one if it makes calls again.
+exports.deleteCallCampaign = onCall({ timeoutSeconds: 300, memory: "512MiB" }, async (request) => {
+  const caller = await callCaller(request, "supervisor");
+  const { ref, c } = await loadCallCampaign(caller, request.data?.id);
+  const key = (v) => String(v || "").replace(/\s+/g, " ").trim();
+  if (key(request.data?.confirmTitle) !== key(c.title)) throw new HttpsError("failed-precondition", "اكتب اسم الحملة كما هو لتأكيد الحذف.");
+  const tasks = await db.collection("callTasks").where("campaignId", "==", ref.id).get();
+  for (let i = 0; i < tasks.docs.length; i += 400) {
+    const batch = db.batch();
+    tasks.docs.slice(i, i + 400).forEach((x) => batch.delete(x.ref));
+    await batch.commit();
+  }
+  const now = Timestamp.now();
+  await db.collection("deletedCallCampaigns").doc(`${ref.id}_${now.toMillis()}`).set({
+    campaignId: ref.id, title: c.title || "", branches: c.branches || [], counts: c.counts || {}, outcomeCounts: c.outcomeCounts || {}, tasks: tasks.size,
+    createdByName: c.createdByName || "", createdAt: c.createdAt || null, deletedAt: now, deletedBy: caller.uid, deletedByName: caller.name || "",
+  });
+  await ref.delete();
+  if (ref.id.startsWith("support_")) await db.collection("supportCycles").doc(ref.id.slice(8)).update({ callCampaign: false }).catch(() => {});
+  return { ok: true, deletedTasks: tasks.size };
+});
+
 // Supervisor: edit a campaign's details — name, goal, script, outcomes,
 // priority, end day, daily quota and its agents. The name and priority are
 // copied onto its calls; `reschedule` spreads each agent's remaining calls
