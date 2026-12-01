@@ -362,10 +362,6 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {canSeePlatform(userData) && <NewCustomersDashboard />}
-
-      {canSeeWithdrawals(userData) && <WithdrawalsSummary />}
-
       {canSeeVisits && <div>
         <h2 className="text-sm font-bold text-slate-400 uppercase tracking-wide mb-3">{t('dashboard.branchVisitsTitle')}</h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -438,6 +434,10 @@ export default function Dashboard() {
           />}
         </div>
       </div>
+
+      {canSeePlatform(userData) && <NewCustomersDashboard />}
+
+      {canSeeWithdrawals(userData) && <WithdrawalsSummary />}
 
       <div>
         <TrendChart data={trendChartData} title={t('dashboard.weeklyTrend')} />
