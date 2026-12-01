@@ -37,6 +37,10 @@ export const SUBJECTS = ['اللغة العربية', 'اللغة الإنجلي
 export const riyadhDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(d);
 export const time12 = (t) => { const [h, m] = String(t || '').split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')}`; };
 // Attendance rate of an enrollment: present + late over the marked classes.
+// Absences: an excused absence counts as one (in the rate too), shown apart as «بعذر».
+export const absentCount = (att = {}) => (att.A || 0) + (att.E || 0);
+export const excusedText = (att, t) => ((att?.E || 0) > 0 ? ` (${t('support.excusedOf', { n: att.E })})` : '');
+export const absentText = (att, t) => `${t('support.absentN', { n: absentCount(att) })}${excusedText(att, t)}`;
 export const attRate = (att = {}) => { const n = (att.P || 0) + (att.L || 0) + (att.A || 0) + (att.E || 0); return n ? Math.round((((att.P || 0) + (att.L || 0)) / n) * 100) : null; };
 // The class teachers' link: each student's rating at a class, and the final evaluation.
 export const RATINGS = ['EXCELLENT', 'GOOD', 'WEAK'];

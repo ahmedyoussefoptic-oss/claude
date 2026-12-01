@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, FileDown, AlertTriangle } from 'lucide-react';
-import { callSupport, riyadhDay, attRate, MARK_STYLE, localPhone } from '../../config/support';
+import { callSupport, riyadhDay, attRate, absentCount, absentText, MARK_STYLE, localPhone } from '../../config/support';
 import { Pill } from '../platform/ui';
 
 // Attendance: each class day × group (taken or not, present / absent), the
@@ -16,7 +16,7 @@ export default function SupportAttendance({ data, groupName }) {
   const days = c.sessions.filter((d) => d <= today).reverse();
   const byKey = useMemo(() => Object.fromEntries((sessions || []).map((s) => [`${s.day}_${s.groupId}`, s])), [sessions]);
   const studentName = useMemo(() => Object.fromEntries(data.students.map((s) => [s.studentId, s.name])), [data]);
-  const absentees = data.students.filter((s) => (s.att.A || 0) > 0).sort((a, b) => (b.att.A || 0) - (a.att.A || 0)).slice(0, 30);
+  const absentees = data.students.filter((s) => absentCount(s.att) > 0).sort((a, b) => absentCount(b.att) - absentCount(a.att)).slice(0, 30);
   const count = (s, k) => Object.values(s.marks || {}).filter((m) => m.s === k).length;
 
   const exportExcel = async () => {
@@ -72,7 +72,7 @@ export default function SupportAttendance({ data, groupName }) {
       <section className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4">
         <p className="font-bold text-slate-800 mb-2 flex items-center gap-1.5"><AlertTriangle className="w-4 h-4 text-rose-600" />{t('support.att.mostAbsent')}</p>
         {absentees.length ? (
-          <table className="w-full text-sm"><tbody>{absentees.map((s) => <tr key={s.id} className="border-t border-slate-50"><td className="py-1.5">{s.name}</td><td className="text-xs text-slate-500">{groupName[s.groupId] || ''}</td><td className="text-rose-700 font-bold">{t('support.absentN', { n: s.att.A })}</td><td className="text-xs text-slate-500">{attRate(s.att)}%</td><td className="text-xs text-slate-400" dir="ltr">{s.att.lastAbsent || ''}</td></tr>)}</tbody></table>
+          <table className="w-full text-sm"><tbody>{absentees.map((s) => <tr key={s.id} className="border-t border-slate-50"><td className="py-1.5">{s.name}</td><td className="text-xs text-slate-500">{groupName[s.groupId] || ''}</td><td className="text-rose-700 font-bold">{absentText(s.att, t)}</td><td className="text-xs text-slate-500">{attRate(s.att)}%</td><td className="text-xs text-slate-400" dir="ltr">{s.att.lastAbsent || ''}</td></tr>)}</tbody></table>
         ) : <p className="text-sm text-emerald-700">{t('support.att.noAbsence')}</p>}
       </section>
     </div>

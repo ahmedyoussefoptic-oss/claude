@@ -5547,6 +5547,7 @@
     "byPhone": "recorded by {{name}}",
     "pledgeSigned": "Pledge signed by {{name}} · {{day}}",
     "absentN": "absent {{n}}",
+    "excusedOf": "{{n}} excused",
     "noStudents": "No students.",
     "flowHint": "Flow: nominated → approved → awaiting consent → consented (then group and attendance) or declined → pledge sent → pledge signed.",
     "wa": {

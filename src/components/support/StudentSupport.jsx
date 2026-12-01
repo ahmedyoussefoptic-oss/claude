@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { BookOpenCheck, Loader2, ChevronDown, Printer, FileText, Phone, MessageCircle, AlertTriangle, ExternalLink } from 'lucide-react';
-import { callSupport, STATUS_STYLE, TYPE_STYLE, MARK_STYLE, RATING_STYLE, FINAL_STYLE, attRate } from '../../config/support';
+import { callSupport, STATUS_STYLE, TYPE_STYLE, MARK_STYLE, RATING_STYLE, FINAL_STYLE, attRate, absentCount, excusedText } from '../../config/support';
 import { printPage, escapeHtml as esc } from '../../utils/printPage';
 import { Pill } from '../platform/ui';
 
@@ -56,7 +56,8 @@ ${x.decline ? `<tr><td>${esc(t('support.student.declinedOn'))}</td><td>${esc(x.d
           {items.map((x) => {
             const rate = attRate(x.att);
             const isOpen = open === x.cycleId;
-            const absences = x.sessions.filter((s) => s.s === 'A');
+            const absences = x.sessions.filter((s) => s.s === 'A' || s.s === 'E');
+            const excused = absences.filter((s) => s.s === 'E').length;
             return (
               <div key={x.cycleId} className="border border-slate-100 rounded-lg text-sm">
                 <button type="button" onClick={() => setOpen(isOpen ? '' : x.cycleId)} className="w-full text-start p-2.5 hover:bg-slate-50 rounded-lg">
@@ -64,7 +65,7 @@ ${x.decline ? `<tr><td>${esc(t('support.student.declinedOn'))}</td><td>${esc(x.d
                     <span className="font-medium text-slate-900">{x.cycle}</span>
                     <Pill className={TYPE_STYLE[x.type]}>{t(`support.types.${x.type}`)}</Pill>
                     <Pill className={STATUS_STYLE[x.status]}>{t(`support.status.${x.status}`)}</Pill>
-                    {rate != null && <span className={`text-xs ${rate < 75 ? 'text-rose-700 font-bold' : 'text-emerald-700'}`}>{t('support.student.attendance', { rate, absent: x.att.A || 0 })}</span>}
+                    {rate != null && <span className={`text-xs ${rate < 75 ? 'text-rose-700 font-bold' : 'text-emerald-700'}`}>{t('support.student.attendance', { rate, absent: absentCount(x.att) })}{excusedText(x.att, t)}</span>}
                     {x.absenceAlert && <Pill className="bg-rose-50 text-rose-700 border-rose-200"><AlertTriangle className="w-3 h-3 me-1" />{t('support.student.alert')}</Pill>}
                     <ChevronDown className={`w-4 h-4 text-slate-400 ms-auto transition ${isOpen ? 'rotate-180' : ''}`} />
                   </div>
@@ -92,7 +93,7 @@ ${x.decline ? `<tr><td>${esc(t('support.student.declinedOn'))}</td><td>${esc(x.d
 
                     {x.sessions.length > 0 && (
                       <div>
-                        <p className="text-xs font-bold text-slate-700 mb-1">{t('support.student.classes', { n: x.sessions.length, absent: absences.length })}</p>
+                        <p className="text-xs font-bold text-slate-700 mb-1">{t('support.student.classes', { n: x.sessions.length, absent: absences.length })}{excused ? ` (${t('support.excusedOf', { n: excused })})` : ''}</p>
                         <div className="flex flex-wrap gap-1">
                           {x.sessions.map((s) => (
                             <span key={s.day} title={[s.group, s.note].filter(Boolean).join(' — ')} className={`px-1.5 py-0.5 rounded-md border text-[11px] ${MARK_STYLE[s.s]?.on || ''}`}>

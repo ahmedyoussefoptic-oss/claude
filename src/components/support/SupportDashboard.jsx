@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Loader2, FileDown, Printer, AlertTriangle, MessageCircle, Phone, FileText, Users, CheckCircle2, XCircle, FileSignature, Clock, ClipboardList, BellRing, Check, X, Wand2, ArrowLeftRight, Trash2, RotateCcw } from 'lucide-react';
-import { callSupport, riyadhDay, attRate, time12, TYPE_STYLE, STATUS_STYLE, localPhone, otherType, hasClasses } from '../../config/support';
+import { callSupport, riyadhDay, attRate, absentCount, absentText, time12, TYPE_STYLE, STATUS_STYLE, localPhone, otherType, hasClasses } from '../../config/support';
 import { printPage, escapeHtml as esc } from '../../utils/printPage';
 import ComplaintForm from '../complaints/ComplaintForm';
 import { AutoGroupsModal } from './SupportGroups';
@@ -78,7 +78,7 @@ export default function SupportDashboard({ data, branchName, groupName, reload }
     key: k, label: key === 'group' ? (groupName[k] || t('support.dash.goneGroup')) : key === 'branch' ? (branchName(k) || '—') : (k || '—'),
     students: x.students.size, sessions: x.sessions.size, P: x.P, L: x.L, A: x.A, E: x.E, rate: rateOf(x),
   })).sort((a, b) => (a.rate ?? 101) - (b.rate ?? 101));
-  const mostAbsent = students.filter((s) => (s.att.A || 0) > 0).sort((a, b) => (b.att.A || 0) - (a.att.A || 0)).slice(0, 40);
+  const mostAbsent = students.filter((s) => absentCount(s.att) > 0).sort((a, b) => absentCount(b.att) - absentCount(a.att)).slice(0, 40);
   const shownAbsences = stats.absences.filter((a) => !openOnly || (a.notified?.call && callsById[a.notified.call]?.status === 'PENDING'));
   const waSent = stats.absences.filter((a) => a.notified?.wa === 'sent').length;
   const absenceCalls = (att?.calls || []).filter((x) => x.kind === 'ABSENT');
@@ -134,10 +134,10 @@ export default function SupportDashboard({ data, branchName, groupName, reload }
     const rateRows = (k) => rowsBy(k).map((r) => [r.label, r.students, r.sessions, r.P, r.L, r.A, r.E, r.rate == null ? '' : `${r.rate}%`]);
     const body = `<h3>${esc(t('support.dash.standing'))}</h3>${table(tiles.map(([k]) => t(`support.dash.tile.${k}`)), [tiles.map(([, n]) => n)])}
 <h3>${esc(t('support.dash.attendance'))}</h3>${table([t('support.dash.totalRate'), t('support.dash.taken'), t('support.dash.absencesN'), t('support.dash.waSent'), t('support.dash.callsAbsent'), t('support.dash.alertsN')],
-      [[totalRate == null ? '—' : `${totalRate}%`, `${stats.taken} / ${stats.expected}`, stats.total.A, waSent, absenceCalls.length, lists.alerts.length]])}
+      [[totalRate == null ? '—' : `${totalRate}%`, `${stats.taken} / ${stats.expected}`, absentText(stats.total, t), waSent, absenceCalls.length, lists.alerts.length]])}
 ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.by.${k}`))}</h3>${table(rateHead, rateRows(k))}`).join('')}
 <h3>${esc(t('support.att.mostAbsent'))}</h3>${table([t('support.col.student'), t('support.col.grade'), t('support.col.group'), t('support.marks.A'), t('support.col.rate'), t('support.dash.lastAbsent'), t('support.dash.calls')],
-      mostAbsent.map((s) => [s.name, `${s.grade} ${s.className}`, groupName[s.groupId] || '', s.att.A || 0, `${attRate(s.att) ?? ''}%`, s.att.lastAbsent || '', callsOf(s.studentId).filter((x) => x.kind === 'ABSENT').map(callText).slice(-1)[0] || '']))}`;
+      mostAbsent.map((s) => [s.name, `${s.grade} ${s.className}`, groupName[s.groupId] || '', absentText(s.att, t), `${attRate(s.att) ?? ''}%`, s.att.lastAbsent || '', callsOf(s.studentId).filter((x) => x.kind === 'ABSENT').map(callText).slice(-1)[0] || '']))}`;
     print(t('support.dash.reportTitle'), body);
   };
   // A group's attendance sheet: its students × the cycle's class days (the
@@ -267,7 +267,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
         <div className="grid grid-cols-2 md:grid-cols-6 gap-2">
           <Tile label={t('support.dash.totalRate')} value={totalRate == null ? '—' : `${totalRate}%`} tone={rateTone(totalRate)} />
           <Tile label={t('support.dash.taken')} value={`${stats.taken}/${stats.expected}`} tone={stats.taken < stats.expected ? 'text-amber-700' : 'text-slate-900'} sub={notTakenToday ? t('support.dash.notTakenToday', { n: notTakenToday }) : t('support.dash.classDays', { n: stats.passed.length })} />
-          <Tile label={t('support.dash.absencesN')} value={stats.total.A} tone="text-rose-700" />
+          <Tile label={t('support.dash.absencesN')} value={absentCount(stats.total)} sub={stats.total.E ? t('support.excusedOf', { n: stats.total.E }) : undefined} tone="text-rose-700" />
           <Tile label={t('support.dash.waSent')} value={waSent} icon={MessageCircle} />
           <Tile label={t('support.dash.callsAbsent')} value={absenceCalls.length} icon={Phone} sub={t('support.dash.openCalls', { n: openCalls })} />
           <Tile label={t('support.dash.alertsN')} value={lists.alerts.length} icon={AlertTriangle} tone={lists.alerts.length ? 'text-rose-700' : 'text-slate-900'} onClick={() => setList(list === 'alerts' ? '' : 'alerts')} active={list === 'alerts'} />
@@ -334,7 +334,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
             {mostAbsent.map((s) => (
               <tr key={s.id}>
                 <td className="px-3 py-2">{s.name}<span className="block text-xs text-slate-400">{s.grade} {s.className} · {groupName[s.groupId] || ''}</span><StudentPhone phone={s.phone} /></td>
-                <td className="px-3 py-2 text-rose-700 font-bold whitespace-nowrap">{t('support.absentN', { n: s.att.A })}</td>
+                <td className="px-3 py-2 text-rose-700 font-bold whitespace-nowrap">{absentText(s.att, t)}</td>
                 <td className={`px-3 py-2 text-xs ${rateTone(attRate(s.att))}`}>{attRate(s.att)}%</td>
                 <td className="px-3 py-2 text-xs text-slate-400" dir="ltr">{s.att.lastAbsent || ''}</td>
                 <td className="px-3 py-2">{s.absenceAlert && <Pill className="bg-rose-50 text-rose-700 border-rose-200">{t('support.dash.alerted', { day: day(s.absenceAlert.at) })}</Pill>}</td>
@@ -354,7 +354,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
       {noteFor && (
         <ComplaintForm onClose={() => setNoteFor(null)}
           onCreated={async ({ id }) => { try { await callSupport('supportAction', { id: c.id, action: 'linkNote', studentIds: [noteFor.id], complaintDocId: id }); await reload(); } catch { /* the note itself is saved */ } }}
-          prefill={{ studentId: noteFor.studentId, details: t('support.dash.noteDetails', { program: t(`support.types.${noteFor.type}`), cycle: c.title, n: noteFor.att.A || 0, rate: attRate(noteFor.att) ?? 0, days: stats.absences.filter((a) => a.sid === noteFor.studentId).map((a) => a.day).join('، ') }) }} />
+          prefill={{ studentId: noteFor.studentId, details: t('support.dash.noteDetails', { program: t(`support.types.${noteFor.type}`), cycle: c.title, n: absentCount(noteFor.att), rate: attRate(noteFor.att) ?? 0, days: stats.absences.filter((a) => a.sid === noteFor.studentId).map((a) => a.day).join('، ') }) }} />
       )}
     </div>
   );

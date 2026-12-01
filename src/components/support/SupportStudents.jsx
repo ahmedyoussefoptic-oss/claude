@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { format } from 'date-fns';
 import { UserPlus, Loader2, Check, X, Send, BellRing, FileSignature, Layers, Undo2, Link2, MessageCircle, FileDown, Phone, Search, Upload, FileSpreadsheet, Copy, RefreshCw, Power, Tag, GraduationCap, ArrowLeftRight, Trash2, RotateCcw } from 'lucide-react';
 import { NOMINATION_TEMPLATE_URL, readNominationRows, typeOf, curriculumOf } from '../../utils/supportNominationExcel';
-import { callSupport, SUPPORT_STATUSES, SUPPORT_TYPES, SUPPORT_CURRICULA, CURRICULUM_STYLE, STATUS_STYLE, TYPE_STYLE, SUBJECTS, ROUNDS, roundLabel, attRate, otherType, hasClasses, time12 } from '../../config/support';
+import { callSupport, SUPPORT_STATUSES, SUPPORT_TYPES, SUPPORT_CURRICULA, CURRICULUM_STYLE, STATUS_STYLE, TYPE_STYLE, SUBJECTS, ROUNDS, roundLabel, attRate, absentCount, absentText, otherType, hasClasses, time12 } from '../../config/support';
 import RoundPill from './RoundPill';
 import StudentPhone from './StudentPhone';
 import { waLink } from '../../utils/whatsapp';
@@ -106,7 +106,7 @@ export default function SupportStudents({ data, branchName, groupName, reload })
       [t('support.round.label')]: s.round ? roundLabel(s.round) : '', [t('support.curriculum.label')]: s.curriculum ? t(`support.curriculum.${s.curriculum}`) : '', [t('support.col.type')]: t(`support.types.${s.type}`), [t('support.col.subjects')]: s.subjects.join('، '), [t('support.col.reason')]: s.reason,
       [t('support.col.status')]: t(`support.status.${s.status}`), [t('support.col.answer')]: s.consent ? `${s.consent.name} ${day(s.consent.at)}` : s.decline ? `${s.decline.name} ${day(s.decline.at)} — ${s.decline.reason || ''}` : '',
       [t('support.col.pledge')]: s.pledge ? `${s.pledge.name} ${day(s.pledge.at)}` : '', [t('support.col.group')]: groupName[s.groupId] || '',
-      [t('support.col.present')]: (s.att.P || 0) + (s.att.L || 0), [t('support.col.absent')]: s.att.A || 0, [t('support.col.rate')]: attRate(s.att) ?? '',
+      [t('support.col.present')]: (s.att.P || 0) + (s.att.L || 0), [t('support.col.absent')]: absentCount(s.att), [t('support.marks.E')]: s.att.E || 0, [t('support.col.rate')]: attRate(s.att) ?? '',
       [t('support.nom.teacher')]: s.nominatedTeacher || '', [t('support.col.nominatedBy')]: s.nominatedByName, ...(manage ? { [t('support.col.link')]: s.link || '' } : {}),
     }));
     const wb = XLSX.utils.book_new();
@@ -226,7 +226,7 @@ export default function SupportStudents({ data, branchName, groupName, reload })
                     {s.pledge && <p className="text-violet-700">✍ {t('support.pledgeSigned', { name: s.pledge.name, day: day(s.pledge.at) })}</p>}
                   </td>
                   <td className="px-2 py-2 text-xs">{groupName[s.groupId] || <span className="text-slate-300">—</span>}</td>
-                  <td className="px-2 py-2 text-xs whitespace-nowrap">{rate == null ? <span className="text-slate-300">—</span> : <span className={rate < 75 ? 'text-rose-700 font-bold' : 'text-emerald-700'}>{rate}%</span>}{(s.att.A || 0) > 0 && <span className="block text-rose-600">{t('support.absentN', { n: s.att.A })}</span>}</td>
+                  <td className="px-2 py-2 text-xs whitespace-nowrap">{rate == null ? <span className="text-slate-300">—</span> : <span className={rate < 75 ? 'text-rose-700 font-bold' : 'text-emerald-700'}>{rate}%</span>}{absentCount(s.att) > 0 && <span className="block text-rose-600">{absentText(s.att, t)}</span>}</td>
                   <td className="px-2 py-2 text-xs text-slate-500">{s.nominatedTeacher && <span className="block text-slate-700">{s.nominatedTeacher}</span>}{s.nominatedByName}<span className="block text-slate-400">{day(s.nominatedAt)}</span></td>
                   <td className="px-2 py-2 whitespace-nowrap">
                     {manage && ['APPROVED', 'PENDING_CONSENT', 'DECLINED', 'PLEDGE_SENT'].includes(s.status) && <span className="flex gap-1 mb-1">{['APPROVED', 'PENDING_CONSENT', 'DECLINED', 'PLEDGE_SENT'].includes(s.status) && <button type="button" title={t('support.act.consentOneHint')} disabled={!!busy} onClick={() => act('consentMany', {}, [s.id], `consentMany:${s.id}`)} className="px-2 py-1 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60 flex items-center gap-1">{busy === `consentMany:${s.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}{t('support.act.consentOne')}</button>}</span>}
