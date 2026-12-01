@@ -1086,7 +1086,9 @@
     "permMntManage": "Manage facilities maintenance (assign reports, technicians, places)",
     "perm_procOfficer": "Procurement officer (purchase orders and suppliers)",
     "perm_procFinance": "Procurement finance approver (approvals, invoices, payments)",
-    "perm_procReceive": "Storekeeper (records receipts in their branches)"
+    "perm_procReceive": "Storekeeper (records receipts in their branches)",
+    "perm_withdrawFiles": "Prepare withdrawal files",
+    "perm_withdrawExec": "CEO decision on withdrawals"
   },
   "settings": {
     "pageSubtitle": "Edit the branches, departments, and classifications used across the system's lists",
@@ -1706,7 +1708,8 @@
       "supportNotice": "Support programmes notice",
       "mntTechAssigned": "Maintenance work order assigned (technician)",
       "procPurchaseOrder": "Purchase order (supplier)",
-      "supportConsent": "Support programmes — parent consent request"
+      "supportConsent": "Support programmes — parent consent request",
+      "withdrawalNotice": "Withdrawal notice"
     },
     "guideTitle": "Suggested template texts to submit for approval",
     "guideIntro": "Create these four templates in the Taqnyat portal (Message Templates) with the names above, and wait for WhatsApp approval before enabling.",
@@ -1743,7 +1746,8 @@
     "mntTechVars": "{{1}} technician — {{2}} work order no. — {{3}} fault and place — {{4}} priority and deadline — {{5}} technician's tasks link (the PIN is not sent). Button «Contact the branch» /contact/{{1}}. Sent on assignment and when an assigned preventive task is created.",
     "procPoVars": "{{1}} supplier — {{2}} PO no. — {{3}} total — {{4}} branch and delivery date — {{5}} link to view the PO. Button «Contact the branch» /contact/{{1}}. Sent to the supplier's mobile when the PO is issued.",
     "supportConsentVars": "{{1}} student — {{2}} programme (academic remedial / enrichment) — {{3}} subjects — {{4}} branch — {{5}} days — {{6}} time — {{7}} the parent's own link. «Contact the branch» button at /contact/{{1}}. Used for the consent request only; reminders, the pledge and absences stay on the support notice template.",
-    "supportNoticeVars": "{{1}} student — {{2}} programme — {{3}} days and time — {{4}} the message — {{5}} the parent's link. «Contact the branch» button /contact/{{1}}. Used for the pledge, group confirmation and absence alerts (and the consent request and its reminder when no consent template is set). Left empty, the meeting template is used; otherwise these messages aren't sent."
+    "supportNoticeVars": "{{1}} student — {{2}} programme — {{3}} days and time — {{4}} the message — {{5}} the parent's link. «Contact the branch» button /contact/{{1}}. Used for the pledge, group confirmation and absence alerts (and the consent request and its reminder when no consent template is set). Left empty, the meeting template is used; otherwise these messages aren't sent.",
+    "withdrawalNoticeVars": "{{1}} student — {{2}} the request and its number — {{3}} branch — {{4}} the message (received / approved / file ready) — {{5}} link. Plus the contact-the-branch button. Without it, the support or meeting notice template is used."
   },
   "contactBranch": {
     "loading": "Opening the branch chat...",
@@ -5803,7 +5807,20 @@
       "contact": "Contact on absence",
       "openCycle": "Open the cycle",
       "ratings": "Teacher's ratings at the classes ({{n}})",
-      "consentUndone": "Consent undone {{day}} ({{by}})"
+      "consentUndone": "Consent undone {{day}} ({{by}})",
+      "sum": {
+        "level": "Level (Cycle)",
+        "subjects": "Subjects",
+        "group": "Group & teacher",
+        "classes": "Classes",
+        "present": "Present",
+        "lateN": "{{n}} late",
+        "absent": "Absent",
+        "answer": "Parent's answer",
+        "pledge": "Pledge",
+        "pledgeSigned": "Signed",
+        "pledgeWaiting": "Sent — not signed"
+      }
     },
     "deleteCycle": "Delete cycle",
     "deleteConfirm": "The cycle «{{title}}» will be deleted for good with its students ({{n}}), groups, supervisors and attendance; parent, supervisor and teacher links stop and its waiting calls are cancelled. This cannot be undone. Continue?",
@@ -6801,5 +6818,248 @@
         "TRANSFER_IN": "Transfer in"
       }
     }
+  },
+  "withdraw": {
+    "title": "Student withdrawal request",
+    "subtitle": "This form is the official copy of the withdrawal request. After you send it, the principal or the branch's academic specialist will contact you.",
+    "example": "Example of the data needed (PDF)",
+    "verifyTitle": "Student",
+    "verifyHint": "The student's data comes from the school's records. More than one child? Add them in the next step, in the same request.",
+    "continue": "Continue",
+    "needTitle": "What you need",
+    "need1": "The student's national ID.",
+    "need2": "The reason and the new school (if any).",
+    "need3": "Your signature on screen at the end.",
+    "need4": "The new school's acceptance letter, brought when collecting the file (or attached now).",
+    "studentsTitle": "Students to withdraw",
+    "fromRecords": "from school records",
+    "addStudent": "Add another student (national ID)",
+    "add": "Add",
+    "alreadyAdded": "Already in the request.",
+    "hasActive": "{{name}} already has an open request ({{code}}).",
+    "parentTitle": "Parent",
+    "parentName": "Full name",
+    "relation": "Relation",
+    "parentId": "Parent's national ID",
+    "phone": "Mobile",
+    "altPhone": "Other mobile",
+    "relations": {
+      "FATHER": "Father",
+      "MOTHER": "Mother",
+      "GUARDIAN": "Guardian"
+    },
+    "dataTitle": "Withdrawal",
+    "reasons": "Reason (one or more)",
+    "reasonsList": {
+      "RELOCATION": "Moving city",
+      "ABROAD": "Travelling abroad",
+      "FEES": "School fees",
+      "ACADEMIC": "Academic level",
+      "TRANSPORT": "School transport",
+      "DISTANCE": "Distance",
+      "OTHER_SCHOOL": "Moving to another school",
+      "HEALTH": "Health",
+      "SCHOOL_NOTES": "Notes on the school",
+      "OTHER": "Other"
+    },
+    "reasonNote": "Details",
+    "newSchool": "New school",
+    "expectedDate": "Expected withdrawal date",
+    "lastDay": "Last day at school",
+    "contactTime": "Best time to contact you",
+    "contactTimes": {
+      "MORNING": "Morning",
+      "EVENING": "Evening",
+      "ANY": "Any time"
+    },
+    "letter": "New school's acceptance letter (optional now)",
+    "ackTitle": "Declaration and signature",
+    "signature": "Parent's signature",
+    "submit": "Send the request",
+    "reasonRequired": "Choose a reason.",
+    "ackRequired": "Accept the declarations first.",
+    "signRequired": "Sign in the signature box.",
+    "sections": {
+      "AMERICAN": "American",
+      "BRITISH": "British",
+      "SPECIAL_EDUCATION": "Special education"
+    },
+    "doneTitle": "Request received",
+    "doneCodes": "Request number:",
+    "doneBody": "You will receive a confirmation message, and the principal or academic specialist will contact you. Follow the request from this link with the student's ID.",
+    "printCopy": "Print / save a copy (PDF)",
+    "track": {
+      "title": "Open withdrawal request",
+      "sent": "Sent {{when}}",
+      "meeting": "Meeting:",
+      "status": {
+        "NEW": "Received — the principal or academic specialist will contact you.",
+        "THINKING": "In follow-up — we will contact you again at the agreed time.",
+        "EXEC": "Under review by the school's management.",
+        "APPROVED": "Approved — the student's file is being prepared.",
+        "READY": "The file is ready to collect. Please bring the acceptance letter."
+      }
+    }
+  },
+  "withdrawals": {
+    "title": "Withdrawal requests",
+    "subtitle": "Parents' requests to withdraw students: contact, decision, file preparation and handover",
+    "copyLink": "Copy link",
+    "qr": "QR code",
+    "openLink": "Open the form",
+    "tiles": {
+      "active": "Open",
+      "new": "Awaiting contact",
+      "late": "Late",
+      "thinking": "Time to think",
+      "exec": "CEO decision",
+      "approved": "Preparing file",
+      "ready": "Ready to hand over",
+      "retained": "Stayed",
+      "retainedSub": "{{pct}}% of decisions this year",
+      "withdrawn": "Withdrawn students"
+    },
+    "tabs": {
+      "ACTIVE": "Open",
+      "ALL": "All",
+      "WITHDRAWN": "Withdrawn students"
+    },
+    "withdrawnTab": "Withdrawn students",
+    "search": "Search name, ID or number",
+    "allStatuses": "All statuses",
+    "empty": "No requests",
+    "noWithdrawn": "No withdrawn students yet",
+    "status": {
+      "NEW": "Awaiting contact",
+      "THINKING": "Time to think",
+      "EXEC": "Awaiting CEO decision",
+      "APPROVED": "Approved — preparing file",
+      "READY": "File ready",
+      "HANDED": "File handed over (withdrawn)",
+      "RETAINED": "Changed mind — staying",
+      "CANCELLED": "Cancelled"
+    },
+    "col": {
+      "code": "Number",
+      "student": "Student",
+      "grade": "Grade",
+      "status": "Status",
+      "next": "Next step",
+      "date": "Date",
+      "contacts": "Contacts"
+    },
+    "next": {
+      "contact": "Contact the parent",
+      "meeting": "Meeting",
+      "decide": "Decision",
+      "followUp": "Call back",
+      "exec": "CEO decision",
+      "prepare": "Prepare file",
+      "handover": "Hand over file"
+    },
+    "parent": "Parent",
+    "reasons": "Reasons",
+    "assigned": "Assigned to",
+    "registeredPhone": "Mobile on the school record:",
+    "siblings": "Siblings in the same request",
+    "letter": "Acceptance letter",
+    "noLetter": "No acceptance letter yet",
+    "signature": "Signature",
+    "meetingAt": "Meeting:",
+    "noContactYet": "No contact with the parent yet — required before deciding.",
+    "contactTypes": {
+      "CALL": "Call",
+      "MEETING": "Meeting"
+    },
+    "decisionLabel": "Decision",
+    "decisions": {
+      "APPROVE": "Approve withdrawal",
+      "THINK": "Time to think, call back",
+      "EXEC": "Needs the CEO's decision",
+      "RETAIN": "Parent changed mind — stays"
+    },
+    "fileReady": "File ready:",
+    "handedTo": "File handed to",
+    "cancelled": "Cancelled",
+    "logContact": "Log a call or meeting",
+    "resultPh": "The real reason, what was offered, and the parent's answer",
+    "saveResult": "Save",
+    "setMeeting": "Set a meeting",
+    "meetingNotePh": "Place or note (optional)",
+    "saveMeeting": "Save meeting",
+    "decideTitle": "Decision",
+    "decideAfterContact": "Decide after logging the result of a call or meeting.",
+    "followUpAt": "Call back at",
+    "retainNote": "What was agreed with the parent",
+    "decisionNote": "Note (optional)",
+    "approveHint": "The parent is told it is approved and the file is being prepared; the request goes to the files team.",
+    "saveDecision": "Save decision",
+    "exec": {
+      "title": "CEO decision",
+      "requests": "The parent's requests that need the CEO's decision",
+      "requestsHint": "Printed or sent to the CEO; the decision is recorded by upper management with the permission.",
+      "print": "Print decision request",
+      "send": "Send by WhatsApp",
+      "shareTitle": "CEO decision request — student withdrawal",
+      "notePh": "The CEO's decision",
+      "save": "Save decision",
+      "decisions": {
+        "RETAIN": "Agreed — student stays",
+        "APPROVE": "Approve withdrawal",
+        "THINK": "Tell the parent, call back"
+      }
+    },
+    "prepareTitle": "Prepare the file",
+    "prepareHint": "When ready, the parent is told to collect it and bring the acceptance letter.",
+    "prepareNotePh": "Note (optional)",
+    "fileIsReady": "File ready — tell the parent",
+    "handoverTitle": "Hand over the file",
+    "receiverName": "Received by",
+    "receiverId": "Receiver's ID",
+    "letterAttached": "Acceptance letter attached",
+    "letterBrought": "The parent brought the acceptance letter",
+    "attachLetter": "Attach the acceptance letter",
+    "receiptText": "I, the undersigned, have received the complete file of {{name}}.",
+    "handoverSave": "Hand over — student moves to withdrawn",
+    "cancelPh": "Reason for cancelling",
+    "cancel": "Cancel request",
+    "cancelConfirm": "Cancel this withdrawal request?",
+    "printForm": "Print official form",
+    "log": "History",
+    "wa": {
+      "received": "Receipt message",
+      "approved": "Approval message",
+      "ready": "File-ready message"
+    },
+    "waState": {
+      "sent": "sent",
+      "failed": "failed",
+      "skipped": "not sent (no template)"
+    },
+    "logActions": {
+      "SUBMITTED": "Parent sent the request",
+      "CALLED": "Call",
+      "MEETING_SET": "Meeting set",
+      "MEETING_DONE": "Meeting",
+      "DECIDED_APPROVE": "Approved",
+      "DECIDED_THINK": "Time to think",
+      "DECIDED_EXEC": "Sent to the CEO",
+      "DECIDED_RETAIN": "Changed mind",
+      "EXEC_APPROVE": "CEO: approved",
+      "EXEC_RETAIN": "CEO: stays",
+      "EXEC_THINK": "CEO: call back",
+      "FILE_READY": "File ready",
+      "HANDED": "File handed over",
+      "CANCELLED": "Cancelled"
+    },
+    "record": {
+      "title": "Withdrawal requests",
+      "sent": "sent {{day}}",
+      "open": "Open request"
+    }
+  },
+  "signature": {
+    "hint": "Sign here with your finger or mouse",
+    "clear": "Clear signature"
   }
 }

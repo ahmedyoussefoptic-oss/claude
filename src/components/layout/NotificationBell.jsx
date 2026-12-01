@@ -72,6 +72,11 @@ const NOTIFICATION_TARGET_PATH = {
   LEAVE_CANCELLED: '/platform/leaves',
   LEAVE_RESCHEDULED: '/platform/leaves',
   LEAD_NEW: '/platform/leads',
+  WITHDRAWAL_NEW: '/platform/withdrawals',
+  WITHDRAWAL_EXEC: '/platform/withdrawals',
+  WITHDRAWAL_EXEC_DONE: '/platform/withdrawals',
+  WITHDRAWAL_APPROVED: '/platform/withdrawals',
+  WITHDRAWAL_FOLLOWUP: '/platform/withdrawals',
 };
 
 function playChime() {

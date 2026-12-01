@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { BookOpenCheck, Loader2, ChevronDown, Printer, FileText, Phone, MessageCircle, AlertTriangle, ExternalLink } from 'lucide-react';
-import { callSupport, STATUS_STYLE, TYPE_STYLE, MARK_STYLE, RATING_STYLE, FINAL_STYLE, attRate, absentCount, excusedText } from '../../config/support';
+import { callSupport, STATUS_STYLE, TYPE_STYLE, MARK_STYLE, RATING_STYLE, FINAL_STYLE, attRate, absentCount, excusedText, roundLabel } from '../../config/support';
 import { printPage, escapeHtml as esc } from '../../utils/printPage';
 import { Pill } from '../platform/ui';
 
@@ -75,6 +75,24 @@ ${x.decline ? `<tr><td>${esc(t('support.student.declinedOn'))}</td><td>${esc(x.d
                 </button>
                 {isOpen && (
                   <div className="px-2.5 pb-2.5 space-y-2 border-t border-slate-100 pt-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
+                      {[
+                        [t('support.student.sum.level'), x.round ? roundLabel(x.round) : '—'],
+                        [t('support.curriculum.label'), x.curriculum ? t(`support.curriculum.${x.curriculum}`) : '—'],
+                        [t('support.student.sum.subjects'), x.subjects.join('، ') || '—'],
+                        [t('support.student.sum.group'), x.group ? `${x.group.name}${x.group.teacher ? ` — ${x.group.teacher}` : ''}` : '—'],
+                        [t('support.student.sum.classes'), x.sessions.length],
+                        [t('support.student.sum.present'), `${(x.att.P || 0) + (x.att.L || 0)}${x.att.L ? ` (${t('support.student.sum.lateN', { n: x.att.L })})` : ''}`],
+                        [t('support.student.sum.absent'), `${absentCount(x.att)}${excusedText(x.att, t)}`],
+                        [t('support.col.rate'), rate == null ? '—' : `${rate}%`],
+                        [t('support.student.sum.answer'), x.consent ? t('support.status.CONSENTED') : x.decline ? t('support.status.DECLINED') : t(`support.status.${x.status}`)],
+                        [t('support.student.sum.pledge'), x.pledge ? t('support.student.sum.pledgeSigned') : x.pledgeSentAt ? t('support.student.sum.pledgeWaiting') : '—'],
+                        [t('support.groups.final'), x.final ? t(`support.finals.${x.final.r}`) : '—'],
+                        [t('support.student.ratings', { n: x.ratings?.length || 0 }), (x.ratings || []).length ? Object.entries((x.ratings || []).reduce((o, r) => ({ ...o, [r.r]: (o[r.r] || 0) + 1 }), {})).map(([k, n]) => `${t(`support.ratings.${k}`)} ${n}`).join(' · ') : '—'],
+                      ].map(([k, v]) => (
+                        <div key={k} className="bg-slate-50 rounded-lg px-2 py-1.5"><p className="text-[11px] text-slate-500">{k}</p><p className="font-medium text-slate-800">{v}</p></div>
+                      ))}
+                    </div>
                     <div className="text-xs space-y-0.5">
                       <p className="text-slate-600">{t('support.student.nominated', { by: x.nominatedByName || '—', day: day(x.nominatedAt) })}{x.reason ? ` — ${x.reason}` : ''}</p>
                       {x.sentAt > 0 && <p className="text-slate-600">{t('support.student.sent', { day: day(x.sentAt) })}</p>}

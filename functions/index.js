@@ -8553,6 +8553,12 @@ Object.assign(exports, require("./maintenance")({
   notifyUsers, loadActiveUsers, nextRecordNumber, uploadPublicAttachment, getBucket: () => getStorage().bucket(), normalizeSla, addBusinessMs,
   PUBLIC_APP_URL, riyadhDay: () => riyadhDay(), taqnyatSend, waParam, toIntlNumber, WA_API_ENABLED, WA_SECRETS,
 }));
+// «طلبات السحب» — see functions/withdrawals.js.
+Object.assign(exports, require("./withdrawals")({
+  db, Timestamp, FieldValue, HttpsError, onCall, onSchedule, str, callerHasBranch, callerAll, normalizeDigits, studentGrade, studentSection,
+  branchResolver, notifyUsers, loadActiveUsers, nextRecordNumber, uploadPublicAttachment, getBucket: () => getStorage().bucket(), coversStage, coversCurriculum, hasPlatform,
+  taqnyatSend, waParam, toIntlNumber, WA_API_ENABLED, WA_SECRETS, PUBLIC_APP_URL, SCHOOL_NAME,
+}));
 // «المشتريات» — see functions/procurement.js.
 Object.assign(exports, require("./procurement")({
   db, Timestamp, FieldValue, HttpsError, onCall, onSchedule, str, callerHasBranch, callerAll, normalizeDigits,

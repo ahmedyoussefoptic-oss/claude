@@ -1,11 +1,12 @@
 import { Outlet, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import useAuthStore from '../../stores/useAuthStore';
-import { ChevronDown, Inbox, BarChart3, BookOpenCheck, ShieldCheck, Presentation, ClipboardCheck, LogOut, LayoutDashboard, FileText, Search, User, Menu, PackageSearch, Map, Settings, Wrench, FileBarChart, Archive, GraduationCap, QrCode, Armchair, Bus, LayoutGrid, DoorOpen, UserPlus, Settings2, PhoneCall, MessageSquareText, Activity, PhoneOutgoing, HeartHandshake, Video, Wallet, Hammer, ShoppingCart, Building2 } from 'lucide-react';
+import { FileMinus2, ChevronDown, Inbox, BarChart3, BookOpenCheck, ShieldCheck, Presentation, ClipboardCheck, LogOut, LayoutDashboard, FileText, Search, User, Menu, PackageSearch, Map, Settings, Wrench, FileBarChart, Archive, GraduationCap, QrCode, Armchair, Bus, LayoutGrid, DoorOpen, UserPlus, Settings2, PhoneCall, MessageSquareText, Activity, PhoneOutgoing, HeartHandshake, Video, Wallet, Hammer, ShoppingCart, Building2 } from 'lucide-react';
 import AssistantPanel from '../assistant/AssistantPanel';
 import { useEffect, useState, useRef } from 'react';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../../config/firebase';
+import { canSeeWithdrawals } from '../../config/withdrawals';
 import { useAdminPermissions, adminCan, isOwner, canSeePlatform, canSeeActivity, canSeeLeaves, canSeeCallTasks, canSeeAttendance } from '../../config/adminPermissions';
 import { startPresence } from '../../utils/presence';
 import NotificationBell from './NotificationBell';
@@ -145,6 +146,10 @@ export default function AppLayout() {
   if (!canSeePlatform(userData) && canSeeLeaves(userData)) {
     navItems.push({ name: t('platform.leaves.title'), path: '/platform/leaves', icon: DoorOpen });
   }
+  // Withdrawal requests for the principals, academics, files team and CEO-decision holders outside the platform.
+  if (!canSeePlatform(userData) && canSeeWithdrawals(userData)) {
+    navItems.push({ name: t('withdrawals.title'), path: '/platform/withdrawals', icon: FileMinus2 });
+  }
   // منصة المكتشف — the owner and the users the owner shared it with; its
   // settings, the owner only (also enforced in firestore.rules).
   if (canSeePlatform(userData)) {
@@ -154,6 +159,7 @@ export default function AppLayout() {
       { name: t('platform.leads.title'), path: '/platform/leads', icon: UserPlus },
       { name: t('platform.students.title'), path: '/platform/students', icon: GraduationCap },
       { name: t('platform.sped.title'), path: '/platform/sped', icon: HeartHandshake },
+      { name: t('withdrawals.title'), path: '/platform/withdrawals', icon: FileMinus2 },
       ...(isOwner(userData) ? [{ name: t('platform.settings.title'), path: '/platform/settings', icon: Settings2 }] : []),
     );
   }

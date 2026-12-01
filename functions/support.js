@@ -1568,7 +1568,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" Ù
       const notified = {};
       if (legacy) legacy.docs.forEach((x) => { const m = x.data().marks?.[sid]; if (m && !hist[x.data().day]) hist[x.data().day] = { s: m.s, note: m.note || "", g: x.data().groupId }; });
       // The absence messages of those classes.
-      const absentDays = Object.entries(hist).filter(([, m]) => m.s === "A");
+      const absentDays = Object.entries(hist).filter(([, m]) => m.s === "A" || m.s === "E");
       if (absentDays.length) {
         const ss = await db.getAll(...absentDays.map(([day, m]) => cRef.collection("sessions").doc(`${day}_${m.g}`)));
         ss.forEach((x) => { const n = x.exists ? x.data().notified?.[sid] : null; if (n) notified[x.data().day] = { wa: n.wa || "", call: n.call || "", at: ms(n.at) }; });

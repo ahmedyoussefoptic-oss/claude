@@ -42,7 +42,7 @@ export default function CurrentStudents() {
   const branchName = (id) => branches.find((b) => b.id === id)?.name || id || '';
 
   useEffect(() => {
-    getDocs(collection(db, 'students')).then((snap) => setStudents(snap.docs.map((d) => d.data()).filter((s) => s.nationalId && s.active !== false))).catch(() => setStudents([]));
+    getDocs(collection(db, 'students')).then((snap) => setStudents(snap.docs.map((d) => d.data()).filter((s) => s.nationalId && s.active !== false && !s.withdrawn))).catch(() => setStudents([]));
   }, []);
   useEffect(() => onSnapshot(query(collection(db, 'reenrollments'), where('year', '==', year)), (snap) => {
     setReenroll(Object.fromEntries(snap.docs.map((d) => [d.data().studentId, d.data()])));

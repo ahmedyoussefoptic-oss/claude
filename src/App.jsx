@@ -58,6 +58,9 @@ import SpecialEducationForm from './pages/SpecialEducationForm';
 import SpecialEducation from './pages/platform/SpecialEducation';
 import JoinInquiry from './pages/JoinInquiry';
 import SchoolVisitRequest from './pages/SchoolVisitRequest';
+import WithdrawalRequest from './pages/WithdrawalRequest';
+import Withdrawals from './pages/platform/Withdrawals';
+import { canSeeWithdrawals } from './config/withdrawals';
 
 // منصة المكتشف pages: the owner and the users the owner shared them with;
 // its settings, the owner only (firestore.rules enforce both).
@@ -85,6 +88,11 @@ function LeavesOnly({ children }) {
   const { userData } = useAuthStore();
   if (!userData) return null;
   return canSeeLeaves(userData) ? children : <Navigate to="/dashboard" replace />;
+}
+function WithdrawalsOnly({ children }) {
+  const { userData } = useAuthStore();
+  if (!userData) return null;
+  return canSeeWithdrawals(userData) ? children : <Navigate to="/dashboard" replace />;
 }
 function PlatformOnly({ children }) {
   const { userData } = useAuthStore();
@@ -124,6 +132,7 @@ function App() {
         <Route path="/tech/:token" element={<MaintenanceTech />} />
         <Route path="/po/:token" element={<PurchaseOrderPublic />} />
         <Route path="/leave" element={<LeaveRequest />} />
+        <Route path="/withdraw" element={<WithdrawalRequest />} />
         <Route path="/sped/:formId" element={<SpecialEducationForm />} />
         <Route path="/join" element={<JoinInquiry />} />
         <Route path="/school-visit" element={<SchoolVisitRequest />} />
@@ -164,6 +173,7 @@ function App() {
           <Route path="platform/leads" element={<PlatformOnly><Leads /></PlatformOnly>} />
           <Route path="platform/students" element={<PlatformOnly><CurrentStudents /></PlatformOnly>} />
           <Route path="platform/sped" element={<PlatformOnly><SpecialEducation /></PlatformOnly>} />
+          <Route path="platform/withdrawals" element={<WithdrawalsOnly><Withdrawals /></WithdrawalsOnly>} />
           <Route path="platform/settings" element={<OwnerOnly><PlatformSettings /></OwnerOnly>} />
           <Route path="branch-qr" element={
             <ProtectedRoute allowedRoles={[ROLES.ADMIN]} allowPrincipal>

@@ -1,0 +1,211 @@
+import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { format } from 'date-fns';
+import { Loader2, Printer, Phone, CalendarClock, CheckCircle2, PauseCircle, Crown, UserCheck, FolderCheck, Handshake, XCircle, Paperclip, MessageCircle, FileText } from 'lucide-react';
+import { Modal, Field, Pill, inputCls, btn } from '../platform/ui';
+import PhoneLink from '../common/PhoneLink';
+import SignaturePad from '../common/SignaturePad';
+import { callW, W_STATUS_STYLE, W_RELATIONS } from '../../config/withdrawals';
+import { withdrawalFormHtml, execMemoHtml, openPrint, W_REASON_AR } from '../../utils/withdrawalForm';
+import { fileToBase64, MAX_PUBLIC_FILE_BYTES } from '../../utils/publicSubmission';
+import logo from '../../assets/logo.png';
+
+const logoUrl = () => new URL(logo, window.location.origin).href;
+const dt = (ms) => (ms ? format(ms, 'yyyy-MM-dd HH:mm') : '');
+const local = (ms) => format(ms, "yyyy-MM-dd'T'HH:mm");
+const fileOf = async (f) => (f ? { fileName: f.name, mimeType: f.type || 'application/octet-stream', base64Data: await fileToBase64(f) } : null);
+
+// The school's copy of the official form: the request plus its part filled in.
+export const printRequest = (r, siblings = []) => openPrint(withdrawalFormHtml({
+  code: r.code, createdAt: r.createdAt, branchName: r.branchName, academicYear: r.academicYear, source: 'LINK', parent: r.parent,
+  students: [r, ...siblings].map((x) => ({ code: x.code, name: x.student.name, id: x.student.id, gradeName: x.student.gradeName, className: x.student.className, section: x.student.section })),
+  reasons: r.reasons, reasonNote: r.reasonNote, newSchool: r.newSchool, expectedDate: r.expectedDate, lastDay: r.lastDay, contactTime: r.contactTime, signatureUrl: r.signatureUrl, signedAt: r.signedAt,
+}, { logoUrl: logoUrl(), office: r }));
+
+// One request: the parent's form, every contact and decision, and what the
+// viewer can do now (call / meet, decide, the CEO's decision, the file).
+export default function WithdrawalDetails({ request: r, all = [], onClose, onChanged }) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState(null);
+  const [contact, setContact] = useState({ type: 'CALL', result: '' });
+  const [meeting, setMeeting] = useState({ at: '', note: '' });
+  const [dec, setDec] = useState({ decision: '', note: '', followUpAt: local(Date.now() + 2 * 86400e3), requests: '' });
+  const [exec, setExec] = useState({ decision: '', note: '', followUpAt: local(Date.now() + 86400e3) });
+  const [prepNote, setPrepNote] = useState('');
+  const [hand, setHand] = useState({ receiverName: r.parent?.name || '', relation: r.parent?.relation || 'FATHER', receiverId: '', hasLetter: !!r.letter, note: '' });
+  const [handLetter, setHandLetter] = useState(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const pad = useRef(null);
+  const siblings = all.filter((x) => x.id !== r.id && (r.siblings || []).some((s) => s.id === x.id));
+
+  const act = (key, data) => async () => {
+    setBusy(key);
+    setError(null);
+    try {
+      const res = await callW('withdrawalAction', { id: r.id, ...data });
+      onChanged?.(res.request);
+      return true;
+    } catch (err) { setError(err.message); return false; } finally { setBusy(''); }
+  };
+  const spin = (k) => busy === k && <Loader2 className="w-4 h-4 animate-spin" />;
+  const ts = (v) => (v ? new Date(v).getTime() : 0);
+  const execText = () => `${t('withdrawals.exec.shareTitle')}\n${r.code} — ${r.student.name} (${r.branchName})\n${t('withdrawals.parent')}: ${r.parent.name}\n${t('withdrawals.reasons')}: ${(r.reasons || []).map((k) => W_REASON_AR[k]).join('، ')}\n${t('withdrawals.exec.requests')}: ${r.decision?.requests || ''}`;
+
+  const can = r.can || {};
+  const section = 'border border-slate-100 rounded-2xl p-4 space-y-2';
+
+  return (
+    <Modal
+      title={<span className="flex flex-wrap items-center gap-2">{r.student.name}<Pill className={W_STATUS_STYLE[r.status]}>{t(`withdrawals.status.${r.status}`)}</Pill></span>}
+      subtitle={<span><span dir="ltr">{r.code}</span> · {r.branchName} · <span dir="ltr">{[r.student.gradeName, r.student.className].filter(Boolean).join(' / ')}</span></span>}
+      onClose={onClose}
+      size="max-w-4xl"
+      footer={(
+        <>
+          {r.status === 'EXEC' && <button type="button" onClick={() => openPrint(execMemoHtml(r, { logoUrl: logoUrl() }))} className={btn.ghost}><Crown className="w-4 h-4" />{t('withdrawals.exec.print')}</button>}
+          {r.status === 'EXEC' && <a href={`https://wa.me/?text=${encodeURIComponent(execText())}`} target="_blank" rel="noreferrer" className={btn.ghost}><MessageCircle className="w-4 h-4" />{t('withdrawals.exec.send')}</a>}
+          <button type="button" onClick={() => printRequest(r, siblings)} className={btn.ghost}><Printer className="w-4 h-4" />{t('withdrawals.printForm')}</button>
+          <button type="button" onClick={onClose} className={btn.primary}>{t('common.close')}</button>
+        </>
+      )}
+    >
+      {error && <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-xl p-3">{error}</p>}
+
+      <div className="grid md:grid-cols-2 gap-3">
+        <div className={section}>
+          <p className="font-bold text-slate-800 text-sm">{t('withdrawals.parent')}</p>
+          <p className="text-sm">{r.parent.name} <span className="text-slate-500">({t(`withdraw.relations.${r.parent.relation}`, r.parent.relation)})</span></p>
+          <p className="text-sm flex flex-wrap items-center gap-2"><PhoneLink phone={r.parent.phone} />{r.parent.altPhone && <PhoneLink phone={r.parent.altPhone} />}</p>
+          {r.registeredPhone && r.registeredPhone !== r.parent.phone && <p className="text-xs text-amber-700 flex flex-wrap items-center gap-1">{t('withdrawals.registeredPhone')} <PhoneLink phone={r.registeredPhone} /></p>}
+          <p className="text-xs text-slate-500">{t('withdraw.parentId')}: <span dir="ltr">{r.parent.nationalId}</span> · {t('withdraw.contactTime')}: {t(`withdraw.contactTimes.${r.contactTime}`, '')}</p>
+          {siblings.length > 0 && <p className="text-xs text-indigo-700">{t('withdrawals.siblings')}: {siblings.map((s) => s.student.name).join('، ')}</p>}
+        </div>
+        <div className={section}>
+          <p className="font-bold text-slate-800 text-sm">{t('withdrawals.reasons')}</p>
+          <div className="flex flex-wrap gap-1">{(r.reasons || []).map((k) => <Pill key={k} className="bg-slate-50 border-slate-200 text-slate-700">{W_REASON_AR[k]}</Pill>)}</div>
+          {r.reasonNote && <p className="text-sm text-slate-700">{r.reasonNote}</p>}
+          <p className="text-xs text-slate-500">{t('withdraw.newSchool')}: {r.newSchool || '—'}</p>
+          <p className="text-xs text-slate-500">{t('withdraw.expectedDate')}: <span dir="ltr">{r.expectedDate}</span>{r.lastDay && <> · {t('withdraw.lastDay')}: <span dir="ltr">{r.lastDay}</span></>}</p>
+          <p className="text-xs flex flex-wrap gap-3">
+            {r.letter?.fileUrl ? <a href={r.letter.fileUrl} target="_blank" rel="noreferrer" className="text-primary inline-flex items-center gap-1"><Paperclip className="w-3.5 h-3.5" />{t('withdrawals.letter')}</a> : <span className="text-amber-700">{t('withdrawals.noLetter')}</span>}
+            {r.signatureUrl && <a href={r.signatureUrl} target="_blank" rel="noreferrer" className="text-primary inline-flex items-center gap-1"><FileText className="w-3.5 h-3.5" />{t('withdrawals.signature')}</a>}
+          </p>
+        </div>
+      </div>
+
+      <div className={section}>
+        <p className="font-bold text-slate-800 text-sm">{t('withdrawals.assigned')}: <span className="font-normal">{r.assignedToNames.join('، ') || '—'}</span></p>
+        {r.meeting && <p className="text-sm text-indigo-700 flex items-center gap-1.5"><CalendarClock className="w-4 h-4" />{t('withdrawals.meetingAt')} <span dir="ltr">{dt(r.meeting.at)}</span>{r.meeting.note ? ` — ${r.meeting.note}` : ''} <span className="text-slate-400">({r.meeting.byName})</span></p>}
+        {r.contacts.length === 0 ? <p className="text-sm text-rose-600">{t('withdrawals.noContactYet')}</p> : (
+          <ul className="space-y-1.5">
+            {r.contacts.map((c) => (
+              <li key={c.at} className="text-sm bg-slate-50 rounded-xl p-2.5">
+                <p className="text-xs text-slate-500 flex items-center gap-1.5">{c.type === 'MEETING' ? <Handshake className="w-3.5 h-3.5" /> : <Phone className="w-3.5 h-3.5" />}{t(`withdrawals.contactTypes.${c.type}`)} · <span dir="ltr">{dt(c.at)}</span> · {c.byName}</p>
+                <p className="text-slate-800 whitespace-pre-wrap">{c.result}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+        {r.decision && <p className="text-sm"><b>{t('withdrawals.decisionLabel')}:</b> {t(`withdrawals.decisions.${r.decision.type}`)}{r.decision.followUpAt ? <> — <span dir="ltr">{dt(r.decision.followUpAt)}</span></> : ''} <span className="text-slate-400">({r.decision.byName}, <span dir="ltr">{dt(r.decision.at)}</span>)</span>{(r.decision.requests || r.decision.note) && <span className="block text-slate-700 whitespace-pre-wrap">{r.decision.requests || r.decision.note}</span>}</p>}
+        {r.exec && <p className="text-sm text-violet-800"><b>{t('withdrawals.exec.title')}:</b> {t(`withdrawals.exec.decisions.${r.exec.decision}`)} — {r.exec.note} <span className="text-slate-400">({r.exec.byName})</span></p>}
+        {r.file && <p className="text-sm text-teal-700"><b>{t('withdrawals.fileReady')}</b> <span dir="ltr">{dt(r.file.readyAt)}</span> — {r.file.preparedByName}{r.file.note ? ` · ${r.file.note}` : ''}</p>}
+        {r.handover && <p className="text-sm text-slate-700"><b>{t('withdrawals.handedTo')}</b> {r.handover.receiverName} · <span dir="ltr">{dt(r.handover.at)}</span> · {r.handover.byName}{r.handover.signature?.fileUrl && <a href={r.handover.signature.fileUrl} target="_blank" rel="noreferrer" className="text-primary ms-2">{t('withdrawals.signature')}</a>}</p>}
+        {r.cancel && <p className="text-sm text-slate-500">{t('withdrawals.cancelled')}: {r.cancel.reason} ({r.cancel.byName})</p>}
+        {Object.entries(r.wa || {}).length > 0 && <p className="text-[11px] text-slate-400">{Object.entries(r.wa).map(([k, v]) => `${t(`withdrawals.wa.${k}`)}: ${t(`withdrawals.waState.${v.status}`, v.status)}`).join(' · ')}</p>}
+      </div>
+
+      {can.contact && (
+        <div className="grid md:grid-cols-2 gap-3">
+          <div className={section}>
+            <p className="font-bold text-slate-800 text-sm">{t('withdrawals.logContact')}</p>
+            <div className="grid grid-cols-2 gap-2">{['CALL', 'MEETING'].map((k) => <button key={k} type="button" onClick={() => setContact((c) => ({ ...c, type: k }))} className={`py-2 rounded-xl text-sm border ${contact.type === k ? 'bg-primary text-white border-primary' : 'bg-white border-slate-300'}`}>{t(`withdrawals.contactTypes.${k}`)}</button>)}</div>
+            <textarea rows={3} value={contact.result} onChange={(e) => setContact((c) => ({ ...c, result: e.target.value }))} placeholder={t('withdrawals.resultPh')} className={inputCls} />
+            <button type="button" disabled={!!busy || !contact.result.trim()} onClick={async () => { if (await act('contact', { action: 'contact', ...contact })()) setContact({ type: 'CALL', result: '' }); }} className={btn.primary}>{spin('contact')}{t('withdrawals.saveResult')}</button>
+          </div>
+          <div className={section}>
+            <p className="font-bold text-slate-800 text-sm">{t('withdrawals.setMeeting')}</p>
+            <input type="datetime-local" value={meeting.at} onChange={(e) => setMeeting((m) => ({ ...m, at: e.target.value }))} className={inputCls} dir="ltr" />
+            <input value={meeting.note} onChange={(e) => setMeeting((m) => ({ ...m, note: e.target.value }))} placeholder={t('withdrawals.meetingNotePh')} className={inputCls} />
+            <button type="button" disabled={!!busy || !meeting.at} onClick={act('meeting', { action: 'meeting', at: ts(meeting.at), note: meeting.note })} className={btn.ghost}>{spin('meeting')}<CalendarClock className="w-4 h-4" />{t('withdrawals.saveMeeting')}</button>
+          </div>
+        </div>
+      )}
+
+      {['NEW', 'THINKING'].includes(r.status) && (r.can && (can.contact || can.decide)) && (
+        <div className={section}>
+          <p className="font-bold text-slate-800 text-sm">{t('withdrawals.decideTitle')}</p>
+          {!can.decide ? <p className="text-sm text-amber-700">{t('withdrawals.decideAfterContact')}</p> : (
+            <>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                {[['APPROVE', CheckCircle2, 'bg-emerald-50 border-emerald-400 text-emerald-800 ring-2 ring-emerald-200'], ['THINK', PauseCircle, 'bg-amber-50 border-amber-400 text-amber-800 ring-2 ring-amber-200'], ['EXEC', Crown, 'bg-violet-50 border-violet-400 text-violet-800 ring-2 ring-violet-200'], ['RETAIN', UserCheck, 'bg-sky-50 border-sky-400 text-sky-800 ring-2 ring-sky-200']].map(([k, Icon, on]) => (
+                  <button key={k} type="button" onClick={() => setDec((d) => ({ ...d, decision: k }))} className={`p-2.5 rounded-xl text-sm border flex flex-col items-center gap-1 text-center ${dec.decision === k ? on : 'bg-white border-slate-200 text-slate-700'}`}><Icon className="w-5 h-5" />{t(`withdrawals.decisions.${k}`)}</button>
+                ))}
+              </div>
+              {dec.decision === 'THINK' && <Field label={t('withdrawals.followUpAt')} required><input type="datetime-local" value={dec.followUpAt} onChange={(e) => setDec((d) => ({ ...d, followUpAt: e.target.value }))} className={inputCls} dir="ltr" /></Field>}
+              {dec.decision === 'EXEC' && <Field label={t('withdrawals.exec.requests')} required hint={t('withdrawals.exec.requestsHint')}><textarea rows={4} value={dec.requests} onChange={(e) => setDec((d) => ({ ...d, requests: e.target.value }))} className={inputCls} /></Field>}
+              {dec.decision && dec.decision !== 'EXEC' && <Field label={t(dec.decision === 'RETAIN' ? 'withdrawals.retainNote' : 'withdrawals.decisionNote')} required={dec.decision === 'RETAIN'}><textarea rows={2} value={dec.note} onChange={(e) => setDec((d) => ({ ...d, note: e.target.value }))} className={inputCls} /></Field>}
+              {dec.decision === 'APPROVE' && <p className="text-xs text-slate-500">{t('withdrawals.approveHint')}</p>}
+              <button type="button" disabled={!!busy || !dec.decision} onClick={act('decide', { action: 'decide', decision: dec.decision, note: dec.note, requests: dec.requests, followUpAt: ts(dec.followUpAt) })} className={btn.primary}>{spin('decide')}{t('withdrawals.saveDecision')}</button>
+            </>
+          )}
+        </div>
+      )}
+
+      {can.exec && (
+        <div className={`${section} border-violet-200 bg-violet-50/40`}>
+          <p className="font-bold text-violet-900 text-sm flex items-center gap-1.5"><Crown className="w-4 h-4" />{t('withdrawals.exec.title')}</p>
+          <p className="text-sm whitespace-pre-wrap text-slate-800 bg-white rounded-xl p-2.5 border border-violet-100">{r.decision?.requests}</p>
+          <div className="grid grid-cols-3 gap-2">{['RETAIN', 'APPROVE', 'THINK'].map((k) => <button key={k} type="button" onClick={() => setExec((x) => ({ ...x, decision: k }))} className={`py-2 rounded-xl text-sm border ${exec.decision === k ? 'bg-violet-700 text-white border-violet-700' : 'bg-white border-slate-300'}`}>{t(`withdrawals.exec.decisions.${k}`)}</button>)}</div>
+          {exec.decision === 'THINK' && <input type="datetime-local" value={exec.followUpAt} onChange={(e) => setExec((x) => ({ ...x, followUpAt: e.target.value }))} className={inputCls} dir="ltr" />}
+          <textarea rows={2} value={exec.note} onChange={(e) => setExec((x) => ({ ...x, note: e.target.value }))} placeholder={t('withdrawals.exec.notePh')} className={inputCls} />
+          <button type="button" disabled={!!busy || !exec.decision || !exec.note.trim()} onClick={act('exec', { action: 'exec', decision: exec.decision, note: exec.note, followUpAt: ts(exec.followUpAt) })} className={btn.primary}>{spin('exec')}{t('withdrawals.exec.save')}</button>
+        </div>
+      )}
+
+      {can.prepare && (
+        <div className={`${section} border-teal-200`}>
+          <p className="font-bold text-teal-900 text-sm flex items-center gap-1.5"><FolderCheck className="w-4 h-4" />{t('withdrawals.prepareTitle')}</p>
+          <p className="text-xs text-slate-500">{t('withdrawals.prepareHint')}</p>
+          <input value={prepNote} onChange={(e) => setPrepNote(e.target.value)} placeholder={t('withdrawals.prepareNotePh')} className={inputCls} />
+          <button type="button" disabled={!!busy} onClick={act('prepared', { action: 'prepared', note: prepNote })} className={btn.primary}>{spin('prepared')}{t('withdrawals.fileIsReady')}</button>
+        </div>
+      )}
+
+      {can.handover && (
+        <div className={`${section} border-slate-300`}>
+          <p className="font-bold text-slate-900 text-sm flex items-center gap-1.5"><Handshake className="w-4 h-4" />{t('withdrawals.handoverTitle')}</p>
+          <div className="grid md:grid-cols-3 gap-2">
+            <Field label={t('withdrawals.receiverName')} required><input value={hand.receiverName} onChange={(e) => setHand((h) => ({ ...h, receiverName: e.target.value }))} className={inputCls} /></Field>
+            <Field label={t('withdraw.relation')}><select value={hand.relation} onChange={(e) => setHand((h) => ({ ...h, relation: e.target.value }))} className={inputCls}>{W_RELATIONS.map((k) => <option key={k} value={k}>{t(`withdraw.relations.${k}`)}</option>)}</select></Field>
+            <Field label={t('withdrawals.receiverId')}><input inputMode="numeric" dir="ltr" value={hand.receiverId} onChange={(e) => setHand((h) => ({ ...h, receiverId: e.target.value }))} className={inputCls} /></Field>
+          </div>
+          {r.letter ? <p className="text-sm text-emerald-700">✓ {t('withdrawals.letterAttached')}</p> : (
+            <div className="space-y-1">
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hand.hasLetter} onChange={(e) => setHand((h) => ({ ...h, hasLetter: e.target.checked }))} />{t('withdrawals.letterBrought')}</label>
+              <label className="flex items-center gap-2 text-sm text-primary cursor-pointer"><Paperclip className="w-4 h-4" />{handLetter ? handLetter.name : t('withdrawals.attachLetter')}<input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f && f.size > MAX_PUBLIC_FILE_BYTES) setError(t('tripConsent.fileTooBig')); else setHandLetter(f || null); }} /></label>
+            </div>
+          )}
+          <p className="text-xs text-slate-600 bg-slate-50 rounded-xl p-2.5">{t('withdrawals.receiptText', { name: r.student.name })}</p>
+          <SignaturePad ref={pad} height={130} />
+          <button type="button" disabled={!!busy || !hand.receiverName.trim() || !(hand.hasLetter || handLetter || r.letter)} onClick={async () => {
+            if (pad.current?.isEmpty()) { setError(t('withdraw.signRequired')); return; }
+            await act('handover', { action: 'handover', ...hand, hasLetter: hand.hasLetter || !!r.letter, letter: await fileOf(handLetter), signature: { mimeType: 'image/png', base64Data: pad.current.toPng() } })();
+          }} className={btn.primary}>{spin('handover')}{t('withdrawals.handoverSave')}</button>
+        </div>
+      )}
+
+      {can.cancel && (
+        <div className="flex flex-wrap items-end gap-2">
+          <input value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder={t('withdrawals.cancelPh')} className={`${inputCls} flex-1`} />
+          <button type="button" disabled={!!busy || !cancelReason.trim()} onClick={() => { if (window.confirm(t('withdrawals.cancelConfirm'))) act('cancel', { action: 'cancel', reason: cancelReason })(); }} className={btn.danger}>{spin('cancel')}<XCircle className="w-4 h-4" />{t('withdrawals.cancel')}</button>
+        </div>
+      )}
+
+      <details className="text-xs text-slate-500">
+        <summary className="cursor-pointer">{t('withdrawals.log')}</summary>
+        <ul className="mt-2 space-y-0.5">{r.log.map((l, i) => <li key={i}><span dir="ltr">{dt(l.at)}</span> — {t(`withdrawals.logActions.${l.action}`, l.action)}{l.byName ? ` · ${l.byName}` : ''}{l.note ? ` — ${l.note}` : ''}</li>)}</ul>
+      </details>
+    </Modal>
+  );
+}

@@ -25,6 +25,7 @@ export const DEFAULT_WA_API = {
     supportConsent: '', // empty: the consent request goes on the support / meeting template
     mntTechAssigned: '', // empty until approved: managers send the technician's link from their own WhatsApp
     procPurchaseOrder: '', // empty until approved: procurement shares the order's link from their own WhatsApp
+    withdrawalNotice: '', // empty: withdrawal messages go on the support / meeting notice template
   },
 };
 
