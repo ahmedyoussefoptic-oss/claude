@@ -15,7 +15,7 @@ import logo from '../assets/logo.png';
 import PageHero from '../components/common/PageHero';
 
 const inputCls = 'px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary';
-const mmss = (sec) => (sec == null || Number.isNaN(sec) ? '—' : `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`);
+const mmss = (sec) => { if (sec == null || Number.isNaN(sec)) return '—'; const s = Math.max(0, Math.round(sec)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const avg = (list) => (list.length ? list.reduce((s, v) => s + v, 0) / list.length : null);
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 const atMs = (c) => c.at?.toMillis?.() || 0;

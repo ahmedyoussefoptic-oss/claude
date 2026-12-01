@@ -16,7 +16,7 @@ import { readCallSheet, callRows } from '../../utils/callExcel';
 const call = (name, data) => httpsCallable(functions, name)(data).then((r) => r.data);
 const riyadhDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(d);
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
-const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const mmss = (sec) => { const s = Math.max(0, Math.round(sec || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const STATUS_STYLE = { ACTIVE: 'bg-emerald-50 text-emerald-700 border-emerald-200', PAUSED: 'bg-amber-50 text-amber-800 border-amber-200', CLOSED: 'bg-slate-100 text-slate-500 border-slate-200' };
 const TASK_STYLE = { PENDING: 'bg-sky-50 text-sky-700 border-sky-200', DONE: 'bg-emerald-50 text-emerald-700 border-emerald-200', FAILED: 'bg-rose-50 text-rose-700 border-rose-200' };
 

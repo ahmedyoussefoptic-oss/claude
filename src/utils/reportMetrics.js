@@ -87,7 +87,7 @@ export function timingByBranch(rows) {
       openDelayed: list.filter((r) => !r.resolved && r.delayMs > 0).length,
       escalated: list.filter((r) => r.escalated).length,
       openEscalated: list.filter((r) => r.escalated && !r.resolved).length,
-      ...timingStats(res, delays),
+      ...timingStats(res, delays, list.filter((r) => !r.resolved).map((r) => r.delayMs)),
     };
   }).sort((a, b) => b.delayedCount - a.delayedCount || b.escalated - a.escalated || b.total - a.total);
 }

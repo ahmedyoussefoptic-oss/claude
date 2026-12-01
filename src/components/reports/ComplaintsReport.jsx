@@ -233,7 +233,7 @@ export default function ComplaintsReport({
                     <td className={`${tdc} text-emerald-700`}>{num(b.resolved)}</td>
                     <td className={`${tdc} whitespace-nowrap`}>{dur(b.avgResolutionMs)}</td>
                     <td className={`${tdc} text-red-700 font-bold`}>{num(b.delayedCount)}</td>
-                    <td className={`${tdc} text-red-700`}>{pctOf(b.delayedCount, b.measuredCount)}</td>
+                    <td className={`${tdc} text-red-700`}>{pctOf(b.delayedCount, b.onTimeBase)}</td>
                     <td className={`${tdc} text-orange-700`}>{num(b.openDelayed)}</td>
                     <td className={`${tdc} text-orange-700 font-bold`}>{num(b.escalated)}</td>
                     <td className={`${tdc} text-orange-700`}>{num(b.openEscalated)}</td>
@@ -248,7 +248,7 @@ export default function ComplaintsReport({
                     <td className={`${tdc} text-emerald-700`}>{branchTotals.resolved}</td>
                     <td className={tdc}>{dur(m.avgResolutionMs)}</td>
                     <td className={`${tdc} text-red-700`}>{branchTotals.delayed}</td>
-                    <td className={`${tdc} text-red-700`}>{pctOf(allM.delayedCount, allM.measuredCount)}</td>
+                    <td className={`${tdc} text-red-700`}>{pctOf(allM.delayedCount, allM.onTimeBase)}</td>
                     <td className={`${tdc} text-orange-700`}>{branchTotals.openDelayed}</td>
                     <td className={`${tdc} text-orange-700`}>{branchTotals.escalated}</td>
                     <td className={`${tdc} text-orange-700`}>{branchTotals.openEscalated}</td>

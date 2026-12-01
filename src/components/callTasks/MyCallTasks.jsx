@@ -22,7 +22,7 @@ function NotePill({ c }) {
   const navigate = useNavigate();
   return <button type="button" onClick={(e) => { e.stopPropagation(); navigate(notePath(c)); }} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-xs bg-slate-50 text-primary border-slate-200 hover:bg-primary/5 font-mono" dir="ltr"><FileText className="w-3 h-3" />{c.no || c.id}</button>;
 }
-const mmss = (sec) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
+const mmss = (sec) => { const s = Math.max(0, Math.round(sec || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const logAction = (data) => httpsCallable(functions, 'logCallTaskAction')(data).catch(() => {});
 // The first day of a period in Riyadh: today, this week (from Sunday), this month.
 function periodStart(period, today) {

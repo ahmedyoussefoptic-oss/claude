@@ -60,7 +60,7 @@ export default function RequestDetails({ id, branchName, settings, onClose, onCh
   if (editing) return <RequestForm initial={r} settings={settings} onClose={() => setEditing(false)} onSaved={(x) => { setEditing(false); setR(x.request); onChanged?.(); }} />;
   const c = r.can;
   const vatRate = r.po?.vatRate ?? Number(settings?.vatRate ?? 15);
-  const orderSub = form.prices ? round2(r.items.reduce((n, it, i) => n + it.qty * (Number(form.prices[i]) || 0), 0)) : 0;
+  const orderSub = form.prices ? round2(r.items.reduce((n, it, i) => n + it.qty * round2(form.prices[i]), 0)) : 0;
   const actions = [
     c.approve && ['approve', Check, t('proc.approve')],
     c.approve && ['reject', X, t('proc.reject')],
@@ -234,7 +234,7 @@ export default function RequestDetails({ id, branchName, settings, onClose, onCh
                   </div>
                 ))}
               </div>
-              <p className="text-sm">{t('proc.subtotal')} <b dir="ltr">{money(orderSub)}</b> · {t('proc.vat', { n: vatRate })} · {t('proc.orderTotal')} <b dir="ltr">{money(orderSub * (1 + vatRate / 100))}</b> <span className="text-xs text-slate-500">({t('proc.approvedTotal')} <span dir="ltr">{money(r.estTotal)}</span>)</span></p>
+              <p className="text-sm">{t('proc.subtotal')} <b dir="ltr">{money(orderSub)}</b> · {t('proc.vat', { n: vatRate })} · {t('proc.orderTotal')} <b dir="ltr">{money(round2(orderSub + round2((orderSub * vatRate) / 100)))}</b> <span className="text-xs text-slate-500">({t('proc.approvedTotal')} <span dir="ltr">{money(r.estTotal)}</span>)</span></p>
               {notCheapest && <Field label={t('proc.quotes.choiceReason')} required><input value={form.choiceReason} onChange={(e) => setForm((p) => ({ ...p, choiceReason: e.target.value }))} placeholder={t('proc.quotes.choiceHint', { min: money(quoteMin) })} className={inputCls} /></Field>}
               {needQuotes && !quotesOk && <Field label={t('proc.quotes.soleSource')} hint={t('proc.quotes.soleHint')}><input value={form.soleSource} onChange={(e) => setForm((p) => ({ ...p, soleSource: e.target.value }))} className={inputCls} /></Field>}
               <div className="grid grid-cols-1 md:grid-cols-[180px_1fr] gap-2">

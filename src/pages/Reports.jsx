@@ -307,7 +307,8 @@ export default function Reports() {
   );
 
   const surveyStats = useMemo(() => {
-    const resolvedCount = results.filter((c) => c.status === 'SOLVED' || c.status === 'CLOSED').length;
+    // Rated complaints that were reopened since still count as answered.
+    const resolvedCount = results.filter((c) => c.status === 'SOLVED' || c.status === 'CLOSED' || typeof c.satisfactionRate === 'number').length;
     const distribution = [5, 4, 3, 2, 1].map((star) => ({
       star,
       count: surveyed.filter((c) => Math.round(c.satisfactionRate) === star).length,
@@ -593,7 +594,7 @@ export default function Reports() {
           [t('reports.avgResolutionTime')]: formatDuration(a.avgResolutionMs, t),
           [t('reports.timing.medianResolution')]: formatDuration(a.medianResolutionMs, t),
           [t('reports.timing.delayedCol')]: a.delayedCount,
-          [t('reports.timing.delayRate')]: a.measuredCount ? `${Math.round((100 * a.delayedCount) / a.measuredCount)}%` : '—',
+          [t('reports.timing.delayRate')]: a.onTimeBase ? `${Math.round((100 * a.delayedCount) / a.onTimeBase)}%` : '—',
           [t('reports.timing.openDelayedCol')]: a.openDelayed,
           [t('reports.timing.escalatedCol')]: a.escalated,
           [t('reports.timing.openEscalatedCol')]: a.openEscalated,

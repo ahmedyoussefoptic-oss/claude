@@ -41,6 +41,9 @@ export default function MntDashboard({ tickets, branchName, onFilter, now }) {
     const costed = scoped.filter((x) => x.cost?.total > 0 && Math.max(x.doneAt || 0, x.cost.at || 0) >= since);
     const sumBy = (key) => { const m = new Map(); costed.forEach((x) => { const k = key(x); if (k) m.set(k, (m.get(k) || 0) + x.cost.total); }); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
     const pm = scoped.filter((x) => x.source === 'PM' && x.createdAt >= since);
+    // Per branch / technician: the period's tickets plus older ones still open
+    // or finished in the period (so their «done» adds up to the headline).
+    const active = [...period, ...scoped.filter((x) => x.createdAt < since && x.status !== 'CANCELLED' && (MNT_OPEN.includes(x.status) || x.doneAt >= since))];
     return {
       open: open.length, unassigned: open.filter((x) => x.status === 'NEW').length, late: open.filter((x) => isOverdue(x, now)).length,
       urgent: open.filter((x) => x.priority === 'URGENT').length, done: done.length, created: period.length,
@@ -51,10 +54,10 @@ export default function MntDashboard({ tickets, branchName, onFilter, now }) {
       byAsset: [...group(period.filter((x) => x.source !== 'PM'), (x) => x.assetName)].map(([k, l]) => ({ k, n: l.length })).sort((a, b) => b.n - a.n).slice(0, 10),
       scoped,
       rating: rated.length ? (rated.reduce((n, x) => n + x.rating, 0) / rated.length).toFixed(1) : null, ratedN: rated.length,
-      byBranch: [...group([...period, ...open.filter((x) => x.createdAt < since)], (x) => x.branch)].map(([k, l]) => ({ k, ...line(l) })).sort((a, b) => b.open - a.open || b.total - a.total),
+      byBranch: [...group(active, (x) => x.branch)].map(([k, l]) => ({ k, ...line(l) })).sort((a, b) => b.open - a.open || b.total - a.total),
       byCat: MNT_CATEGORIES.map((c) => ({ k: c, ...line(period.filter((x) => x.category === c)) })).filter((r) => r.total),
       byPlace: [...group(period, (x) => (x.place ? `${x.branch}|${x.place}` : ''))].map(([k, l]) => ({ k, n: l.length })).sort((a, b) => b.n - a.n).slice(0, 10),
-      byTech: [...group([...period, ...open.filter((x) => x.createdAt < since)], (x) => x.techName)].map(([k, l]) => ({ k, ...line(l) })).sort((a, b) => b.open - a.open || b.done - a.done),
+      byTech: [...group(active, (x) => x.techName)].map(([k, l]) => ({ k, ...line(l) })).sort((a, b) => b.open - a.open || b.done - a.done),
     };
   }, [tickets, days, branch, now]);
   const maxCat = Math.max(1, ...s.byCat.map((r) => r.total));
