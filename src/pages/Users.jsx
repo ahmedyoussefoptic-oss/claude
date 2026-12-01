@@ -13,6 +13,7 @@ import { STAGES } from '../config/complaintTypes';
 import NotificationPrefsEditor from '../components/common/NotificationPrefsEditor';
 import { Users as UsersIcon, Plus, Loader2, Mail, Lock, Phone, Briefcase, User as UserIcon, Pencil, Trash2, KeyRound, X, SlidersHorizontal, RotateCcw, FileDown } from 'lucide-react';
 import PageHero from '../components/common/PageHero';
+import PhoneLink from '../components/common/PhoneLink';
 
 // Specialist departments — the same ids as complaint categories (auto-
 // assignment matches them); FINANCE pairs with a category coded FINANCE.
@@ -880,7 +881,7 @@ export default function Users() {
                     </td>
                     <td className="px-6 py-4 text-sm text-slate-500" dir="ltr">
                       {u.email}
-                      {u.phone && <div>{u.phone}</div>}
+                      {u.phone && <div><PhoneLink phone={u.phone} /></div>}
                     </td>
                     <td className="px-6 py-4 text-sm">
                       {isOwner(u) ? (

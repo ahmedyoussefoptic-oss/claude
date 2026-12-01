@@ -4,6 +4,7 @@ import { X, FileText, Loader2 } from 'lucide-react';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../../config/firebase';
 import { useComplaintTypes, useSubTypes } from '../../hooks/useOrgData';
+import PhoneLink from '../common/PhoneLink';
 
 const selectCls = 'w-full border border-slate-200 rounded-xl px-4 py-2.5 focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none text-sm bg-white';
 
@@ -57,7 +58,7 @@ export default function TicketConvertModal({ ticket, onClose, onConverted, fixed
 
           <div className="text-sm bg-slate-50 border border-slate-100 rounded-xl p-3 space-y-1">
             <p><span className="text-slate-500">{t('common.student')}:</span> <span className="font-medium text-slate-900">{ticket.studentName}</span> <span className="text-slate-500">{[ticket.stage, ticket.grade].filter(Boolean).join(' — ')}</span></p>
-            <p><span className="text-slate-500">{t('common.parent')}:</span> <span className="font-medium text-slate-900">{ticket.parentName}</span> <span dir="ltr" className="text-slate-500">{ticket.parentPhone}</span></p>
+            <p><span className="text-slate-500">{t('common.parent')}:</span> <span className="font-medium text-slate-900">{ticket.parentName}</span> <PhoneLink phone={ticket.parentPhone} className="text-slate-500" /></p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

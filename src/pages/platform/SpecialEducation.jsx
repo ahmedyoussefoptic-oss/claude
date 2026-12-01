@@ -8,6 +8,7 @@ import { useBranches } from '../../hooks/useOrgData';
 import { Modal, Tile, Field, Pill, btn, inputCls } from '../../components/platform/ui';
 import { parseSpedTemplate, fillSpedTemplate, SPED_COLUMNS, SPED_MAX_ROWS } from '../../utils/spedTemplate';
 import PageHero from '../../components/common/PageHero';
+import PhoneLink from '../../components/common/PhoneLink';
 
 const ms = (v) => v?.toMillis?.() || 0;
 const fmt = (v) => (v ? new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(ms(v)) : '');
@@ -193,7 +194,7 @@ export default function SpecialEducation() {
                         <td className="px-3 py-2 font-medium text-slate-900">{e.studentName}{!e.inRoster && <span className="block text-[11px] text-amber-600">{t('platform.sped.notInRosterShort')}</span>}</td>
                         <td className="px-3 py-2 font-mono" dir="ltr">{e.studentId}</td>
                         <td className="px-3 py-2">{e.guardianName}<span className="block text-[11px] text-slate-400">{e.relation}</span></td>
-                        <td className="px-3 py-2 font-mono" dir="ltr">{e.phone}</td>
+                        <td className="px-3 py-2 font-mono"><PhoneLink phone={e.phone} /></td>
                         <td className="px-3 py-2 whitespace-nowrap">{e.grade}</td>
                         <td className="px-3 py-2 whitespace-nowrap">{e.inclusionType}</td>
                         <td className="px-3 py-2">{e.disability}</td>

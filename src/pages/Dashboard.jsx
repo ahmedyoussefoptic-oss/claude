@@ -18,6 +18,8 @@ import PublicLinkModal from '../components/common/PublicLinkModal';
 import { canAccessTechSupport, canSeeModule, scopeConstraints } from '../utils/scope';
 import { isComplaintOverdue, complaintHasType, complaintTypesOf } from '../config/complaintTypes';
 import { useSlaSettings, businessMs } from '../utils/businessTime';
+import { canSeePlatform } from '../config/adminPermissions';
+import NewCustomersDashboard from '../components/dashboard/NewCustomersDashboard';
 
 // Generic branch-scoped live-count hook shared by the tech-support and
 // lost-found KPI cards below — same scoping rule as the complaints query.
@@ -357,6 +359,8 @@ export default function Dashboard() {
           />
         </div>
       </div>
+
+      {canSeePlatform(userData) && <NewCustomersDashboard />}
 
       {canSeeVisits && <div>
         <h2 className="text-sm font-bold text-slate-400 uppercase tracking-wide mb-3">{t('dashboard.branchVisitsTitle')}</h2>

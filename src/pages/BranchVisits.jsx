@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
-import { Armchair, Handshake, Clock, CalendarDays, CalendarPlus, Phone, Loader2, CheckCircle2, HeartHandshake, Building2, UserCog, Pencil, UserPlus } from 'lucide-react';
+import { Armchair, Handshake, Clock, CalendarDays, CalendarPlus, Loader2, CheckCircle2, HeartHandshake, Building2, UserCog, Pencil, UserPlus } from 'lucide-react';
 import { httpsCallable } from 'firebase/functions';
 import { format } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
@@ -19,6 +19,7 @@ import VisitDeclineDialog from '../components/visits/VisitDeclineDialog';
 import VisitRequestsPanel from '../components/visits/VisitRequestsPanel';
 import PageHero from '../components/common/PageHero';
 import LeadVisitRow, { LEAD_OPEN } from '../components/visits/LeadVisitRow';
+import PhoneLink from '../components/common/PhoneLink';
 
 const isToday = (ts) => {
   if (!ts?.toDate) return false;
@@ -331,7 +332,7 @@ export default function BranchVisits() {
                   <div className="flex-1 min-w-0">
                     <p className="font-bold text-slate-900">
                       {v.parentName}
-                      {v.parentPhone && <a href={`tel:${v.parentPhone}`} onClick={(e) => e.stopPropagation()} className="text-sm font-normal text-slate-500 mr-2 inline-flex items-center gap-1" dir="ltr"><Phone className="w-3.5 h-3.5" />{v.parentPhone}</a>}
+                      {v.parentPhone && <PhoneLink phone={v.parentPhone} className="text-sm font-normal text-slate-500 mr-2" />}
                     </p>
                     <p className="text-sm text-slate-600 mt-0.5">
                       {t('branchVisits.studentLine', { student: v.studentName, grade: [v.stage, v.grade].filter(Boolean).join(' — '), branch: branchName(v.branch) })}

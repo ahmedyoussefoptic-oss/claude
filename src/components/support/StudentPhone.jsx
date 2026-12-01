@@ -1,14 +1,7 @@
-import { Phone } from 'lucide-react';
-import { localPhone } from '../../config/support';
+import PhoneLink from '../common/PhoneLink';
 
-// The parent's mobile as written locally (9665… → 05…), tappable to call.
-
+// A student's parent phone (05…) with a call button that opens the dialer.
 export default function StudentPhone({ phone, className = '' }) {
   if (!phone) return null;
-  const n = localPhone(phone);
-  return (
-    <a href={`tel:${n}`} onClick={(e) => e.stopPropagation()} dir="ltr" className={`inline-flex items-center gap-1 text-xs text-slate-600 hover:text-primary ${className}`}>
-      <Phone className="w-3 h-3" />{n}
-    </a>
-  );
+  return <span className={`text-xs text-slate-600 ${className}`}><PhoneLink phone={phone} /></span>;
 }

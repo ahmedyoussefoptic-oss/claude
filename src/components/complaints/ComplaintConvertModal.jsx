@@ -7,6 +7,7 @@ import { useProblemTypes, usePlatforms } from '../../hooks/useOrgData';
 import { RELATIONS, classOptionsForStage } from '../../config/techSupport';
 import { isParentRelated } from '../../config/techSupport';
 import ParentNationalIdField from '../techSupport/ParentNationalIdField';
+import PhoneLink from '../common/PhoneLink';
 
 const selectCls = 'w-full border border-slate-200 rounded-xl px-4 py-2.5 focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none text-sm bg-white';
 
@@ -65,7 +66,7 @@ export default function ComplaintConvertModal({ complaint, onClose, onConverted 
 
           <div className="text-sm bg-slate-50 border border-slate-100 rounded-xl p-3 space-y-1">
             <p><span className="text-slate-500">{t('common.student')}:</span> <span className="font-medium text-slate-900">{complaint.studentName}</span></p>
-            <p><span className="text-slate-500">{t('common.parent')}:</span> <span className="font-medium text-slate-900">{complaint.parentName}</span> <span dir="ltr" className="text-slate-500">{complaint.parentPhone}</span></p>
+            <p><span className="text-slate-500">{t('common.parent')}:</span> <span className="font-medium text-slate-900">{complaint.parentName}</span> <PhoneLink phone={complaint.parentPhone} className="text-slate-500" /></p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAdminPermissions, adminCan } from '../../config/adminPermissions';
-import { X, Clock, CheckCircle2, User, Phone, MapPin, Loader2, Trash2, UserPlus, MessageCircle, MessageSquare, ShieldCheck, Link2, Share2, Pencil, Paperclip, Plus, FileText, Wallet } from 'lucide-react';
+import { X, Clock, CheckCircle2, User, MapPin, Loader2, Trash2, UserPlus, MessageCircle, MessageSquare, ShieldCheck, Link2, Share2, Pencil, Paperclip, Plus, FileText, Wallet } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, updateDoc, deleteDoc, deleteField } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
@@ -25,6 +25,7 @@ import TechSupportEditForm from './TechSupportEditForm';
 import RecordViewers from '../common/RecordViewers';
 import { format } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
+import PhoneLink from '../common/PhoneLink';
 
 export default function TechSupportDetails({ ticket, onClose }) {
   return (
@@ -591,9 +592,7 @@ function TechSupportDetailsInner({ ticket, onClose }) {
               <div>
                 <p className="text-xs text-slate-500 mb-0.5">{t('techSupportDetails.parentGuardian')} ({t(`techSupportForm.relations.${ticket.relation}`, ticket.relation)})</p>
                 <p className="font-medium text-slate-900">{ticket.parentName}</p>
-                <p className="text-sm text-slate-500 mt-1 flex items-center gap-1" dir="ltr">
-                  <Phone className="w-3.5 h-3.5" /> {ticket.parentPhone}
-                </p>
+                <p className="text-sm text-slate-500 mt-1"><PhoneLink phone={ticket.parentPhone} /></p>
               </div>
             </div>
             <div className="bg-white p-4 rounded-xl border border-slate-100 flex items-start gap-3 shadow-sm">

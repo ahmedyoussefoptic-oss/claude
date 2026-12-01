@@ -32,6 +32,7 @@ import { classOptionsForStage } from '../config/techSupport';
 import PageHero from '../components/common/PageHero';
 import MeetingsSummaryReport, { addMeetingsSheets } from '../components/reports/MeetingsSummaryReport';
 import MeetingsAccessReport, { addAccessSheets } from '../components/reports/MeetingsAccessReport';
+import PhoneLink from '../components/common/PhoneLink';
 
 // Excel sheet names are capped at 31 chars and can't contain \ / ? * [ ] : —
 // our translated labels are short enough in practice, but trim defensively.
@@ -1272,7 +1273,7 @@ export default function Reports() {
                     <td className="py-2 text-slate-600 max-w-xs truncate">{c.parentFeedback || '—'}</td>
                     <td className="py-2 text-slate-600">{c.studentName || '—'}</td>
                     <td className="py-2 text-slate-600" dir="ltr">{c.studentId || '—'}</td>
-                    <td className="py-2 text-slate-600" dir="ltr">{c.parentPhone || '—'}</td>
+                    <td className="py-2 text-slate-600"><PhoneLink phone={c.parentPhone} fallback="—" /></td>
                     <td className="py-2 text-slate-600" dir="ltr">{stageClassLabel(c) || '—'}</td>
                   </tr>
                 ))}

@@ -20,6 +20,7 @@ import ErrorBoundary from '../common/ErrorBoundary';
 import LostFoundEditForm from './LostFoundEditForm';
 import { format } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
+import PhoneLink from '../common/PhoneLink';
 
 export default function LostFoundDetails({ item, onClose }) {
   return (
@@ -406,7 +407,7 @@ function LostFoundDetailsInner({ item, onClose }) {
               <div>
                 <p className="text-xs text-slate-500 mb-0.5">{t('lostFoundDetails.contact')}</p>
                 <p className="font-medium text-slate-900">{item.reporterName}</p>
-                <p className="text-sm text-slate-500 mt-1" dir="ltr">{item.reporterPhone}</p>
+                <p className="text-sm text-slate-500 mt-1"><PhoneLink phone={item.reporterPhone} /></p>
               </div>
             </div>
           )}

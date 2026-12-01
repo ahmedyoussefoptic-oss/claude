@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { httpsCallable } from 'firebase/functions';
 import { collection, addDoc, doc, updateDoc, Timestamp } from 'firebase/firestore';
-import { Loader2, Phone, MessageCircle, FileText, Wrench, PackageSearch, Bus, DoorOpen, ShieldCheck, Plus, Trash2, RotateCcw, PhoneOutgoing } from 'lucide-react';
+import { Loader2, MessageCircle, FileText, Wrench, PackageSearch, Bus, DoorOpen, ShieldCheck, Plus, Trash2, RotateCcw, PhoneOutgoing } from 'lucide-react';
 import { format } from 'date-fns';
 import { db, functions } from '../../config/firebase';
 import useAuthStore from '../../stores/useAuthStore';
 import { waLink } from '../../utils/whatsapp';
 import { PICKUP_RELATIONS, REENROLL_STYLES, rosterGrade } from '../../config/platform';
 import { Modal, Field, Pill, inputCls, btn } from './ui';
+import PhoneLink from '../common/PhoneLink';
 
 const day = (ms) => (ms ? format(new Date(ms), 'yyyy-MM-dd') : '—');
 
@@ -57,7 +58,7 @@ export default function Student360({ studentId, branchName, onClose }) {
       title={s?.name || t('platform.student')}
       subtitle={s && <span className="flex flex-wrap items-center gap-3">
         <span dir="ltr">{s.nationalId}</span><span>{branchName(s.branch) || s.branchName}</span><span dir="ltr">{rosterGrade(s)} {s.className}</span><span>{s.stageName}</span>
-        {s.mobile && <a href={`tel:${s.mobile}`} className="flex items-center gap-1 hover:text-primary" dir="ltr"><Phone className="w-4 h-4" />{s.mobile}</a>}
+        {s.mobile && <PhoneLink phone={s.mobile} />}
         {s.mobile && <a href={waLink(s.mobile, '')} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-emerald-700"><MessageCircle className="w-4 h-4" />WhatsApp</a>}
       </span>}
       onClose={onClose} size="max-w-5xl"

@@ -13,6 +13,7 @@ import { waLink } from '../../utils/whatsapp';
 import { printPage, escapeHtml } from '../../utils/printPage';
 import ComplaintForm from '../complaints/ComplaintForm';
 import { inputCls, btn, Pill } from '../platform/ui';
+import PhoneLink from '../common/PhoneLink';
 
 const riyadhDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(d);
 const ms = (ts) => ts?.toMillis?.() || 0;
@@ -120,7 +121,7 @@ function TaskCard({ task, campaign, open, onToggle, onComplaint }) {
           </p>
           <p className="text-sm text-slate-500 truncate">{campaign?.title || task.campaignTitle} · {branches.find((b) => b.id === task.branch)?.name || task.branch}</p>
         </div>
-        <span className="text-sm font-mono text-slate-700" dir="ltr">{task.phone}</span>
+        <PhoneLink phone={task.phone} numberClassName="font-mono" className="text-sm text-slate-700" />
         {open ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
       </button>
       {open && (
@@ -191,7 +192,7 @@ function DoneRow({ task, campaign }) {
     <li className="bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium text-slate-900">{task.studentName}</span>
-        <span className="text-xs text-slate-500" dir="ltr">{task.phone}</span>
+        <PhoneLink phone={task.phone} className="text-xs text-slate-500" />
         <Pill className={task.status === 'DONE' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}>{task.outcome || t(`callTasks.results.${task.result}`, task.result || '')}</Pill>
         {last?.verified === true && <span className="text-emerald-700 text-xs inline-flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5" />{mmss(last.talkSec || 0)}</span>}
         {task.waCount > 0 && <Pill className="bg-emerald-50 text-emerald-700 border-emerald-200"><MessageCircle className="w-3 h-3 ml-0.5" />{task.waCount}</Pill>}

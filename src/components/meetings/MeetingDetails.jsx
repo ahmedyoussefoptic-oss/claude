@@ -17,6 +17,7 @@ import MeetingForm from './MeetingForm';
 import MeetingReport from './MeetingReport';
 import MeetingSurveyPicker from '../surveys/MeetingSurveyPicker';
 import { EnteredBadge } from '../reports/MeetingsAccessReport';
+import PhoneLink from '../common/PhoneLink';
 
 function CopyBtn({ text, label }) {
   const [done, setDone] = useState(false);
@@ -441,7 +442,7 @@ export default function MeetingDetails({ id, onBack, onChanged }) {
                         {inv.walkIn && <span className="text-[11px] text-amber-700">{t('meetings.invites.walkIn')}</span>}
                         {inv.attendee && <p className="text-[11px] text-slate-600">{t('meetings.family.attendee', { name: inv.attendee.name, relation: t(`meetings.family.relations.${inv.attendee.relation}`) })}</p>}
                       </td>
-                      <td className="p-2 text-xs text-slate-500" dir="ltr">{inv.phone || '—'}</td>
+                      <td className="p-2 text-xs text-slate-500"><PhoneLink phone={inv.phone} fallback="—" /></td>
                       <td className={`p-2 text-xs ${WA_STATUS_STYLES[inv.wa.status] || ''}`} title={inv.wa.error}>{t(`meetings.wa.${inv.wa.status || 'pending'}`, inv.wa.status)}{inv.wa.count > 1 ? ` ×${inv.wa.count}` : ''}</td>
                       <td className="p-2">
                         <span className={`px-2 py-0.5 rounded-md text-xs border ${RESPONSE_STYLES[inv.response || '']}`}>{t(`meetings.response.${inv.response || 'NONE'}`)}</span>

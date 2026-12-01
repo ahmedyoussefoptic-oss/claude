@@ -13,6 +13,7 @@ import { waLink } from '../../utils/whatsapp';
 import { VISIT_TYPES, VISIT_ACTIVE, VISIT_STATUS_STYLES, INTEREST_LEVELS, LEAD_STAGES, usePlatformSettings } from '../../config/platform';
 import { Modal, Field, Pill, Tile, inputCls, btn } from './ui';
 import { leadOpen } from './leadUtils';
+import PhoneLink from '../common/PhoneLink';
 
 // Visit / school-tour appointments for new-customer files (leadVisits):
 // booking from the lead's file, a day view with its own indicators, and
@@ -206,7 +207,7 @@ export function VisitRow({ v, lead, tools, onOpenLead, showLead }) {
             {v.host && <span className="flex items-center gap-1"><User className="w-3.5 h-3.5" />{v.host}</span>}
             {showLead && v.students && <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{v.students}</span>}
             {showLead && v.assignedToName && <span>· {v.assignedToName}</span>}
-            {showLead && v.phone && <a href={`tel:+${v.phone}`} dir="ltr" className="hover:text-primary">0{String(v.phone).slice(3)}</a>}
+            {showLead && v.phone && <PhoneLink phone={v.phone} />}
           </p>
           {v.notes && <p className="text-xs text-slate-600">{v.notes}</p>}
           <p className="text-[11px] text-slate-400 flex flex-wrap gap-x-3">

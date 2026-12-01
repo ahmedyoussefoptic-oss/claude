@@ -13,6 +13,7 @@ import { isOwner } from '../config/adminPermissions';
 import { readBevatelReport, BevatelReportError } from '../utils/bevatelReport';
 import logo from '../assets/logo.png';
 import PageHero from '../components/common/PageHero';
+import PhoneLink from '../components/common/PhoneLink';
 
 const inputCls = 'px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary';
 const mmss = (sec) => { if (sec == null || Number.isNaN(sec)) return '—'; const s = Math.max(0, Math.round(sec)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -273,7 +274,7 @@ export default function Calls() {
                     {a.notReturned.slice(0, 100).map((c) => (
                       <tr key={c.id} className="border-b border-slate-50">
                         <td className="py-2 whitespace-nowrap" dir="ltr">{format(c.at.toDate(), 'MM-dd HH:mm')}</td>
-                        <td><a href={`tel:${c.phone}`} className="text-primary font-medium" dir="ltr">{c.phone}</a></td>
+                        <td><PhoneLink phone={c.phone} numberClassName="text-primary font-medium" /></td>
                         <td className="text-slate-700">{who(c.phone) || <span className="text-slate-400">—</span>}</td>
                         <td className="text-slate-600">{branchName(c.branch)}{c.queueName ? <span className="text-xs text-slate-400"> · {c.queueName}</span> : null}</td>
                         <td>{c.attempts > 1 ? <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 text-xs">{c.attempts}×</span> : '1'}</td>
@@ -380,7 +381,7 @@ export default function Calls() {
               <ul className="divide-y divide-slate-100">
                 {a.repeat.slice(0, 50).map((r) => (
                   <li key={r.phone} className="py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                    <a href={`tel:${r.phone}`} className="text-primary font-medium" dir="ltr">{r.phone}</a>
+                    <PhoneLink phone={r.phone} numberClassName="text-primary font-medium" />
                     <span className="text-slate-700">{who(r.phone)}</span>
                     <span className="text-slate-500">{branchName(r.branch)}</span>
                     <span className="ms-auto text-slate-600">{t('calls.repeatCount', { count: r.count, missed: r.missed })}</span>

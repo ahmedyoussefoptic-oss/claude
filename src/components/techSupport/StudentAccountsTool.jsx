@@ -3,12 +3,13 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { httpsCallable } from 'firebase/functions';
-import { KeyRound, Search, Loader2, X, Eye, EyeOff, Copy, Check, Send, MessageCircle, CheckCircle2, AlertTriangle, Phone } from 'lucide-react';
+import { KeyRound, Search, Loader2, X, Eye, EyeOff, Copy, Check, Send, MessageCircle, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { format } from 'date-fns';
 import { functions } from '../../config/firebase';
 import { useBranches, useProblemTypes } from '../../hooks/useOrgData';
 import { waLink } from '../../utils/whatsapp';
 import { searchStudents, studentDisplayName } from '../../utils/students';
+import PhoneLink from '../common/PhoneLink';
 
 // Tech support → «حسابات الطلاب»: type a student ID (or name / parent
 // mobile) → the student's roster data and both logins (Classera + MIS
@@ -141,7 +142,7 @@ export default function StudentAccountsTool({ onClose }) {
                 <div><p className="text-xs text-slate-500">{t('studentAccounts.nationalId')}</p><p className="font-mono" dir="ltr">{s.nationalId}</p></div>
                 <div><p className="text-xs text-slate-500">{t('common.branch')}</p><p>{branchName(s.branch) || s.branchName}</p></div>
                 <div><p className="text-xs text-slate-500">{t('studentAccounts.gradeClass')}</p><p dir="ltr" className="text-start">{[s.stageName, s.gradeName, s.className].filter(Boolean).join(' · ')}</p></div>
-                <div><p className="text-xs text-slate-500">{t('studentAccounts.parentMobile')}</p>{s.mobile ? <a href={`tel:${s.mobile}`} className="flex items-center gap-1 text-primary" dir="ltr"><Phone className="w-3.5 h-3.5" />{s.mobile}</a> : <p className="text-amber-600">{t('studentAccounts.noMobile')}</p>}</div>
+                <div><p className="text-xs text-slate-500">{t('studentAccounts.parentMobile')}</p>{s.mobile ? <PhoneLink phone={s.mobile} className="text-primary" /> : <p className="text-amber-600">{t('studentAccounts.noMobile')}</p>}</div>
               </div>
               {!data.hasAccounts ? <p className="text-sm text-amber-700 bg-amber-50 rounded-xl p-3">{t('studentAccounts.noAccounts')}</p> : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -182,7 +183,7 @@ export default function StudentAccountsTool({ onClose }) {
                   <p className="text-xs font-bold text-slate-600">{t('studentAccounts.sendTo')}</p>
                   <label className={`flex items-center gap-2 ${s.mobile ? '' : 'opacity-50'}`}>
                     <input type="radio" disabled={!s.mobile} checked={target.mode === 'registered'} onChange={() => setTarget((x) => ({ ...x, mode: 'registered' }))} />
-                    {t('studentAccounts.toRegistered')} <span dir="ltr" className="font-mono text-slate-600">{s.mobile || '—'}</span>
+                    {t('studentAccounts.toRegistered')} <PhoneLink phone={s.mobile} fallback="—" numberClassName="font-mono" className="text-slate-600" />
                   </label>
                   <label className="flex items-center gap-2">
                     <input type="radio" checked={target.mode === 'other'} onChange={() => setTarget((x) => ({ ...x, mode: 'other' }))} />

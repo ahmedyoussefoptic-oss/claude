@@ -15,6 +15,7 @@ import StudentSupport from '../support/StudentSupport';
 import { searchStudents, lookupStudentById, buildStudentRecord, studentDisplayName, normalizeStudentId } from '../../utils/students';
 import { studentKey } from '../../utils/studentKey';
 import { Modal, Field, inputCls } from '../platform/ui';
+import PhoneLink from '../common/PhoneLink';
 
 const STATUS_NS = { complaint: 'complaint', tech: 'techSupport', lostFound: 'lostFound' };
 const STAGE_NAMES = ['أمريكي', 'بريطاني', 'تربية خاصة', 'رياض أطفال'];
@@ -123,7 +124,7 @@ export default function StudentSmartSearch({ records, branchName }) {
                       <td className="px-3 py-2.5 text-slate-600" dir="ltr">{s.nationalId}</td>
                       <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">{branchName(s.branch) || s.branchName || '—'}</td>
                       <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">{[s.gradeName, s.className].filter(Boolean).join(' · ') || '—'}</td>
-                      <td className="px-3 py-2.5 text-slate-600" dir="ltr">{s.mobile || '—'}</td>
+                      <td className="px-3 py-2.5 text-slate-600"><PhoneLink phone={s.mobile} fallback="—" /></td>
                       <td className="px-3 py-2.5 text-slate-600" dir="ltr">{s.parentNationalId || '—'}</td>
                       <td className="px-3 py-2.5 text-left"><span className="text-xs text-primary whitespace-nowrap">{t('studentRecords.smart.openFile')}</span></td>
                     </tr>

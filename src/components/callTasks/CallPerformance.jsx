@@ -7,6 +7,7 @@ import { Loader2, FileDown, ChevronDown, AlertTriangle, Clock, Phone, CheckCircl
 import { functions } from '../../config/firebase';
 import { printPage, escapeHtml } from '../../utils/printPage';
 import { Tile, inputCls, btn } from '../platform/ui';
+import PhoneLink from '../common/PhoneLink';
 
 // Where a note filed from a call opens (the finance section for a financial one).
 export const notePath = (n) => `${n.finance ? '/finance' : '/complaints'}?openId=${encodeURIComponent(n.id)}`;
@@ -295,7 +296,7 @@ function AgentDetails({ agent: a }) {
               <li key={`${k}-${x.id}`} className="py-1.5 flex flex-wrap items-center gap-x-2">
                 <span className={`px-1.5 rounded border ${k === 'late' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>{k === 'late' ? <AlertTriangle className="w-3 h-3 inline" /> : <Clock className="w-3 h-3 inline" />} {t(`callTasks.perf.kind.${k}`)}</span>
                 <b className="text-slate-800">{x.studentName}</b>
-                <span className="text-slate-500" dir="ltr">{x.phone}</span>
+                <PhoneLink phone={x.phone} className="text-slate-500" />
                 <span className="text-slate-400">{x.campaign}</span>
                 <span className="text-slate-500 ms-auto" dir="ltr">{x.dueAt ? format(new Date(x.dueAt), 'MM-dd HH:mm') : x.dueDay}</span>
                 {x.attempts > 0 && <span className="text-slate-400"><PhoneMissed className="w-3 h-3 inline" /> {x.attempts}</span>}
@@ -315,7 +316,7 @@ function AgentDetails({ agent: a }) {
                   : <span className="font-mono text-slate-500" dir="ltr">{n.no}</span>}
                 {n.finance && <span className="px-1.5 rounded border bg-emerald-50 text-emerald-700 border-emerald-200">{t('callTasks.perf.financeNote')}</span>}
                 <b className="text-slate-800">{n.studentName}</b>
-                <span className="text-slate-500" dir="ltr">{n.phone}</span>
+                <PhoneLink phone={n.phone} className="text-slate-500" />
                 <span className="text-slate-400">{n.campaign}</span>
                 <span className="text-slate-500 ms-auto" dir="ltr">{n.at ? format(new Date(n.at), 'yyyy-MM-dd HH:mm') : ''}</span>
               </li>

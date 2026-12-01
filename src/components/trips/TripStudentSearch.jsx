@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { httpsCallable } from 'firebase/functions';
-import { Search, Loader2, X, ExternalLink, FileText, Paperclip, HeartPulse, Phone, Bus, UserPlus } from 'lucide-react';
+import { Search, Loader2, X, ExternalLink, FileText, Paperclip, HeartPulse, Bus, UserPlus } from 'lucide-react';
 import { functions } from '../../config/firebase';
 import useAuthStore from '../../stores/useAuthStore';
 import { searchStudents, studentDisplayName } from '../../utils/students';
@@ -10,6 +10,7 @@ import { printTripInvoice } from '../../utils/tripInvoice';
 import { useWhatsAppApi } from '../../hooks/useWhatsAppApi';
 import SendTripLink from './SendTripLink';
 import ManualConsentDialog from './ManualConsentDialog';
+import PhoneLink from '../common/PhoneLink';
 
 const call = (name, data) => httpsCallable(functions, name)(data).then((r) => r.data);
 
@@ -100,7 +101,7 @@ export default function TripStudentSearch({ branchName, onOpenTrip }) {
             <p className="text-sm text-slate-600" dir="ltr">{student.nationalId}</p>
             {student.branch && <p className="text-sm text-slate-600">{branchName(student.branch)}</p>}
             {student.gradeName && <p className="text-sm text-slate-600" dir="ltr">{student.gradeName} {student.className}</p>}
-            {student.mobile && <p className="text-sm text-slate-600 flex items-center gap-1"><Phone className="w-3.5 h-3.5" /><span dir="ltr">{student.mobile}</span></p>}
+            {student.mobile && <p className="text-sm text-slate-600"><PhoneLink phone={student.mobile} /></p>}
           </div>
           {error && <p className="text-sm text-rose-600">{error}</p>}
           {!trips && !error && <div className="py-6 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>}
@@ -136,7 +137,7 @@ export default function TripStudentSearch({ branchName, onOpenTrip }) {
               <div className="space-y-1">
                 {tr.healthNotes && <p className="text-xs text-rose-600 flex items-center gap-1"><HeartPulse className="w-3.5 h-3.5" />{tr.healthNotes}</p>}
                 {kv(t('trips.sheet.parentPhone'), tr.parentPhone)}
-                {kv(t('trips.emergencyPhone'), tr.emergencyPhone)}
+                {kv(t('trips.emergencyPhone'), tr.emergencyPhone && <PhoneLink phone={tr.emergencyPhone} />)}
                 {tr.boarded != null && kv(t('trips.col.boarded'), tr.boarded ? t('trips.present') : t('trips.absent'))}
                 {tr.returned != null && kv(t('trips.col.returned'), tr.returned ? t('trips.present') : t('trips.absent'))}
                 {(tr.incidents || []).map((x, i) => <p key={i} className="text-xs text-amber-800 bg-amber-50 rounded px-2 py-0.5">{x.note} — {x.byName}</p>)}

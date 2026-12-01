@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { collection, addDoc, doc, updateDoc, onSnapshot, query, orderBy, Timestamp, increment } from 'firebase/firestore';
-import { Phone, MessageCircle, Pencil, Loader2, ChevronLeft, PauseCircle, XCircle, ListOrdered, RotateCcw, CheckCircle2, AlertTriangle, Paperclip, Upload, CalendarPlus } from 'lucide-react';
+import { MessageCircle, Pencil, Loader2, ChevronLeft, PauseCircle, XCircle, ListOrdered, RotateCcw, CheckCircle2, AlertTriangle, Paperclip, Upload, CalendarPlus } from 'lucide-react';
 import { format, formatDistanceToNow } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
 import { db } from '../../config/firebase';
@@ -17,6 +17,7 @@ import { Modal, Field, Pill, inputCls, btn } from './ui';
 import LeadForm from './LeadForm';
 import { LeadVisitsSection, VisitForm } from './LeadVisits';
 import { leadOpen, stageOverdue, followUpOverdue, tsMs } from './leadUtils';
+import PhoneLink from '../common/PhoneLink';
 
 const dtLocal = (ms) => format(new Date(ms), "yyyy-MM-dd'T'HH:mm");
 
@@ -117,7 +118,7 @@ export default function LeadDetails({ lead, onClose }) {
     <Modal
       title={<span className="flex flex-wrap items-center gap-2">{lead.parentName}<span className="text-xs font-mono font-normal text-slate-400" dir="ltr">{lead.code}</span>{lead.sideStatus && <Pill className={`${SIDE_STYLES[lead.sideStatus]} border-transparent`}>{t(`platform.leads.side.${lead.sideStatus}`)}</Pill>}</span>}
       subtitle={<span className="flex flex-wrap items-center gap-3">
-        <a href={`tel:+${lead.phone}`} className="flex items-center gap-1 hover:text-primary" dir="ltr"><Phone className="w-4 h-4" />0{String(lead.phone).slice(3)}</a>
+        <PhoneLink phone={lead.phone} />{lead.altPhone && <PhoneLink phone={lead.altPhone} />}
         <a href={waLink(lead.phone, msg)} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-emerald-700"><MessageCircle className="w-4 h-4" />WhatsApp</a>
         <span>{branchName(lead.branch)} · {t(`platform.leads.sources.${lead.source}`, lead.source)}{lead.assignedToName && ` · ${lead.assignedToName}`}</span>
       </span>}

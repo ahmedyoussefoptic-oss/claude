@@ -47,7 +47,8 @@
     "back": "Back",
     "darkMode": "Dark mode",
     "lightMode": "Light mode",
-    "refresh": "Refresh"
+    "refresh": "Refresh",
+    "callNumber": "Call {{phone}}"
   },
   "nav": {
     "dashboard": "Dashboard",
@@ -161,7 +162,51 @@
     "unassignedSub": "Open feedback with no one assigned",
     "unassignedTech": "Unassigned tech tickets",
     "unassignedPill": "{{count}} unassigned",
-    "allAssigned": "Every complaint has an owner"
+    "allAssigned": "Every complaint has an owner",
+    "leads": {
+      "title": "New customers",
+      "subtitle": "New enrolment files: follow-ups, visits and which customer-service agent follows each file",
+      "openAll": "Open new customers",
+      "open": "Open files",
+      "newToday": "New today",
+      "newWeekSub": "Last 7 days: {{n}}",
+      "dueToday": "Follow-ups today",
+      "overdue": "Overdue",
+      "visitsToday": "Visits today",
+      "visitsSub": "Attended {{a}} · left {{r}}",
+      "unassigned": "No agent",
+      "noContact": "Not contacted",
+      "noContactSub": "No call or message yet",
+      "enrolledMonth": "Enrolled this month",
+      "remindersTitle": "Today's reminders",
+      "remindersHint": "Follow-ups due today and overdue ones from earlier days — open the file to log the follow-up",
+      "noReminders": "No follow-ups today — every file is on schedule",
+      "lateTag": "Overdue",
+      "visitsTitle": "Visit appointments",
+      "visitsHint": "Today and the next six days",
+      "noVisits": "No visits scheduled this week",
+      "reminded": "Reminder sent",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "todayN": "today {{n}}",
+      "staffTitle": "Who follows up",
+      "staffHint": "Each agent's files, follow-ups and visits (by the agent on the file)",
+      "noStaff": "No files yet",
+      "unassignedName": "No agent",
+      "stagesTitle": "Open files by stage",
+      "sideNote": "plus {{n}} postponed or waitlisted",
+      "col": {
+        "agent": "Agent",
+        "open": "Open",
+        "dueToday": "Due today",
+        "overdue": "Overdue",
+        "visits": "Visits (week)",
+        "noContact": "Not contacted",
+        "newWeek": "New (7 days)",
+        "enrolled": "Enrolled (month)",
+        "lastContact": "Last contact"
+      }
+    }
   },
   "statuses": {
     "complaint": {

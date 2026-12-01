@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAdminPermissions, adminCan } from '../../config/adminPermissions';
 import { useNavigate } from 'react-router-dom';
-import { X, Send, Paperclip, Clock, CheckCircle2, Circle, User, Phone, MapPin, Loader2, AlertCircle, Printer, UserPlus, MessageCircle, MessageSquare, Trash2, Star, Link2, Mic, Square, Share2, Pencil, Wrench, Armchair, Handshake, Wallet, Hammer } from 'lucide-react';
+import { X, Send, Paperclip, Clock, CheckCircle2, Circle, User, MapPin, Loader2, AlertCircle, Printer, UserPlus, MessageCircle, MessageSquare, Trash2, Star, Link2, Mic, Square, Share2, Pencil, Wrench, Armchair, Handshake, Wallet, Hammer } from 'lucide-react';
 import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db, functions } from '../../config/firebase';
 import { httpsCallable } from 'firebase/functions';
@@ -29,6 +29,7 @@ import AppointmentPanel from '../appointments/AppointmentPanel';
 import { complaintStatusLabel, complaintTypesOf } from '../../config/complaintTypes';
 import { format, formatDistanceToNow } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
+import PhoneLink from '../common/PhoneLink';
 
 const FLOW_STEP_KEYS = [
   { key: 'RECEIVED', match: () => true },
@@ -840,9 +841,7 @@ function ComplaintDetailsInner({ complaint, onClose }) {
               <div>
                 <p className="text-xs text-slate-500 mb-0.5">{t('common.parent')}</p>
                 <p className="font-medium text-slate-900">{complaint.parentName}</p>
-                <p className="text-sm text-slate-500 mt-1 flex items-center gap-1" dir="ltr">
-                  <Phone className="w-3.5 h-3.5" /> {complaint.parentPhone}
-                </p>
+                <p className="text-sm text-slate-500 mt-1"><PhoneLink phone={complaint.parentPhone} /></p>
               </div>
             </div>
 

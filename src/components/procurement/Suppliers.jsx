@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Plus, Loader2, Pencil, Trash2, Building2, Star, AlertTriangle } from 'lucide-react';
 import { Modal, Field, Pill, inputCls, btn } from '../platform/ui';
 import { callProc, money, PROC_CATEGORIES } from '../../config/procurement';
+import PhoneLink from '../common/PhoneLink';
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(new Date());
 const in30 = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(new Date(Date.now() + 30 * 86400e3));
@@ -42,7 +43,7 @@ export default function Suppliers() {
                   {s.rating > 0 && <span className="text-xs text-amber-700 flex items-center gap-0.5"><Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />{s.rating} ({s.ratingCount})</span>}
                 </div>
                 <p className="text-xs text-slate-500">{t('proc.vatNumber')}: <span dir="ltr">{s.vatNumber || '—'}</span> · {t('proc.crNumber')}: <span dir="ltr">{s.crNumber || '—'}</span></p>
-                {(s.contactName || s.phone) && <p className="text-xs text-slate-600">{s.contactName} <span dir="ltr">{s.phone}</span></p>}
+                {(s.contactName || s.phone) && <p className="text-xs text-slate-600">{s.contactName} <PhoneLink phone={s.phone} /></p>}
                 <div className="flex flex-wrap gap-1">{s.categories.map((c) => <Pill key={c} className="bg-slate-50 text-slate-600 border-slate-200">{t(`proc.categories.${c}`)}</Pill>)}</div>
                 {(expired || soon) && <p className={`text-xs flex items-center gap-1 ${expired ? 'text-rose-700' : 'text-amber-700'}`}><AlertTriangle className="w-3.5 h-3.5" />{t(expired ? 'proc.sup.crExpired' : 'proc.sup.crSoon', { date: `\u2066${s.crExpiry}\u2069` })}</p>}
                 <div className="flex items-center gap-2 text-xs text-slate-500">

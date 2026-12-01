@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { complaintTypesOf, complaintTypesLabel, isFinancePrimary } from '../config/complaintTypes';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Search, Loader2, X, FileText, Wrench, PackageSearch, Repeat, FileSpreadsheet, ChevronLeft, User, Phone, GraduationCap, BookOpenCheck } from 'lucide-react';
+import { Search, Loader2, X, FileText, Wrench, PackageSearch, Repeat, FileSpreadsheet, ChevronLeft, User, GraduationCap, BookOpenCheck } from 'lucide-react';
 import useAuthStore from '../stores/useAuthStore';
 import { useBranches, useComplaintTypes, useProblemTypes } from '../hooks/useOrgData';
 import { useBranchScopedCollection } from '../hooks/useBranchScopedCollection';
@@ -25,6 +25,7 @@ import { format } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
 import PageHero from '../components/common/PageHero';
 import { useNavy } from '../stores/useDesignStore';
+import PhoneLink from '../components/common/PhoneLink';
 
 const COMPLAINT_STATUS_BADGE = {
   RECEIVED: 'bg-blue-100 text-blue-800 border-blue-200',
@@ -327,7 +328,7 @@ export default function StudentRecords() {
                   <div>
                     <p className="text-xs text-slate-500 mb-0.5">{t('common.parent')}</p>
                     <p className="font-medium text-slate-900">{selected.parentName || '—'}</p>
-                    {selected.parentPhone && <p className="text-sm text-slate-500 mt-1 flex items-center gap-1" dir="ltr"><Phone className="w-3.5 h-3.5" /> {selected.parentPhone}</p>}
+                    {selected.parentPhone && <p className="text-sm text-slate-500 mt-1"><PhoneLink phone={selected.parentPhone} /></p>}
                   </div>
                 </div>
                 <div className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm text-center">

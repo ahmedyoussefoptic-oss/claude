@@ -7,6 +7,7 @@ import { useBranches, useComplaintTypes } from '../hooks/useOrgData';
 import { format } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
 import PageHero from '../components/common/PageHero';
+import PhoneLink from '../components/common/PhoneLink';
 
 const asDate = (v) => (v?.toDate ? v.toDate() : v instanceof Date ? v : null);
 
@@ -202,7 +203,7 @@ export default function DeletedComplaints() {
                 <div className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm">
                   <p className="text-xs text-slate-500 mb-0.5">{selected.type === 'LOST_FOUND' ? t('lostFoundDetails.contact') : t('common.parent')}</p>
                   <p className="font-medium text-slate-900">{secondaryName(selected)}</p>
-                  <p className="text-sm text-slate-500 mt-1" dir="ltr">{selected.record?.parentPhone || selected.record?.reporterPhone}</p>
+                  <p className="text-sm text-slate-500 mt-1"><PhoneLink phone={selected.record?.parentPhone || selected.record?.reporterPhone} /></p>
                 </div>
                 <div className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm">
                   <p className="text-xs text-slate-500 mb-0.5">{t('deletedComplaints.branchAndStudent')}</p>

@@ -4,6 +4,7 @@ import { Plus, Pencil, Trash2, Loader2, Link2, MessageCircle, KeyRound, Copy } f
 import { callSupport } from '../../config/support';
 import { waLink } from '../../utils/whatsapp';
 import { Modal, Field, inputCls, btn } from '../platform/ui';
+import PhoneLink from '../common/PhoneLink';
 
 // The supervisors who take attendance: each has a link and a PIN (sent to
 // them once); the attendance page shows only their groups.
@@ -32,7 +33,7 @@ export default function SupportSupervisors({ data, branchName, reload }) {
             <div key={s.id} className="p-4 flex flex-wrap items-center gap-3">
               <div className="flex-1 min-w-48">
                 <p className="font-medium text-slate-900">{s.name}</p>
-                <p className="text-xs text-slate-500">{[branchName(s.branch), s.phone && <span key="p" dir="ltr">{s.phone}</span>].filter(Boolean).reduce((acc, x, i) => (i ? [...acc, ' · ', x] : [x]), [])}</p>
+                <p className="text-xs text-slate-500">{[branchName(s.branch), s.phone && <PhoneLink key="p" phone={s.phone} />].filter(Boolean).reduce((acc, x, i) => (i ? [...acc, ' · ', x] : [x]), [])}</p>
                 <p className="text-xs text-slate-600 mt-1">{groupsOf(s.id).length ? groupsOf(s.id).map((g) => g.name).join('، ') : <span className="text-amber-700">{t('support.sup.noGroups')}</span>}</p>
               </div>
               <div className="text-sm flex items-center gap-1.5"><KeyRound className="w-4 h-4 text-slate-400" /><span className="font-mono font-bold tracking-widest" dir="ltr">{s.pin}</span></div>

@@ -16,6 +16,7 @@ import JoinLinksMenu from '../../components/platform/JoinLinksMenu';
 import { LeadVisitsDay, dayKeyOf } from '../../components/platform/LeadVisits';
 import { leadOpen, stageOverdue, followUpOverdue, tsMs } from '../../components/platform/leadUtils';
 import PageHero from '../../components/common/PageHero';
+import PhoneLink from '../../components/common/PhoneLink';
 
 // العملاء الجدد — every enquiry about enrolling becomes a file that moves
 // through nine stages until the student is enrolled (or is closed with a
@@ -162,7 +163,7 @@ export default function Leads() {
                     {shown.map((l) => (
                       <tr key={l.id} onClick={() => setOpenId(l.id)} className={`cursor-pointer hover:bg-slate-50 ${isLate(l) ? 'bg-rose-50/40' : ''}`}>
                         <td className="px-3 py-2 font-mono text-xs text-slate-500" dir="ltr">{l.code}</td>
-                        <td className="px-3 py-2"><p className="font-medium text-slate-900">{l.parentName}</p><p className="text-xs text-slate-400" dir="ltr">0{String(l.phone).slice(3)}</p></td>
+                        <td className="px-3 py-2"><p className="font-medium text-slate-900">{l.parentName}</p><p className="text-xs text-slate-400"><PhoneLink phone={l.phone} /></p></td>
                         <td className="px-3 py-2 text-slate-600">{(l.students || []).map((s) => `${s.name || ''} ${s.grade || ''}`.trim()).join('، ')}</td>
                         <td className="px-3 py-2 text-slate-600">{branchName(l.branch)}</td>
                         <td className="px-3 py-2"><span className="inline-flex items-center gap-1.5 text-xs"><span className={`w-2 h-2 rounded-full ${STAGE_COLORS[l.stage]}`} />{t(`platform.leads.stages.${l.stage}`)}</span>{l.sideStatus && <Pill className={`${SIDE_STYLES[l.sideStatus]} border-transparent mr-1`}>{t(`platform.leads.side.${l.sideStatus}`)}</Pill>}</td>

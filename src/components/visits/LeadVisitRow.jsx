@@ -4,19 +4,19 @@ import { Link } from 'react-router-dom';
 import { httpsCallable } from 'firebase/functions';
 import { format } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
-import { UserPlus, Armchair, Handshake, UserX, CheckCircle2, DoorOpen, Loader2, Phone, FolderOpen, MapPin, User, CalendarClock } from 'lucide-react';
+import { UserPlus, Armchair, Handshake, UserX, CheckCircle2, DoorOpen, Loader2, FolderOpen, MapPin, User, CalendarClock } from 'lucide-react';
 import { functions } from '../../config/firebase';
 import useAuthStore from '../../stores/useAuthStore';
 import { formatMinutes } from '../../utils/duration';
 import { INTEREST_LEVELS } from '../../config/platform';
 import StaffPicker from './StaffPicker';
+import PhoneLink from '../common/PhoneLink';
 
 // A new-registration visit (leadVisits) on «زيارات الفروع», as returned by
 // listBranchLeadVisits: the family's appointment, arrival, who received
 // them, or that they did not come (leadVisitAction).
 export const LEAD_OPEN = ['REQUESTED', 'SCHEDULED', 'CONFIRMED'];
 const minutesBetween = (a, b) => Math.max(0, Math.round((b - a) / 60000));
-const localPhone = (p) => (String(p || '').startsWith('966') ? `0${String(p).slice(3)}` : String(p || ''));
 const call = (data) => httpsCallable(functions, 'leadVisitAction')(data);
 
 function ReceiveDialog({ v, platform, onClose, onDone }) {
@@ -113,7 +113,7 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, o
         <p className="font-bold text-slate-900 flex flex-wrap items-center gap-2">
           {v.parentName}
           <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-600 text-white">{t('branchVisits.lead.badge')}</span>
-          {v.phone && <a href={`tel:${localPhone(v.phone)}`} className="text-sm font-normal text-slate-500 inline-flex items-center gap-1" dir="ltr"><Phone className="w-3.5 h-3.5" />{localPhone(v.phone)}</a>}
+          {v.phone && <PhoneLink phone={v.phone} className="text-sm font-normal text-slate-500" />}
         </p>
         <p className="text-sm text-slate-600">{t('branchVisits.lead.studentsLine', { students: v.students || '—', branch: branchName(v.branch) })}</p>
         <p className="text-sm text-slate-500 flex flex-wrap gap-x-3 gap-y-0.5">

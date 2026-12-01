@@ -25,6 +25,7 @@ import {
   TRIP_STATUS_STYLES, ENROLLMENT_STATUSES, ENROLLMENT_STATUS_STYLES, TRIP_RATINGS, TRIP_GENDER_STYLES,
   enrollmentStatus, tripPermissions, tripConflicts, tripLink, dayToDate, TRIP_BANK_LETTER_URL, tripTime, TRIP_COLLECT_METHODS,
 } from '../../config/trips';
+import PhoneLink from '../common/PhoneLink';
 
 const call = (name, data) => httpsCallable(functions, name)(data).then((r) => r.data);
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -788,8 +789,8 @@ function TripDetailsInner({ tripId, listed, allTrips, onClose, onEdit, onChanged
                         {r.e?.healthNotes && <p className="text-xs text-rose-600 flex items-center gap-1"><HeartPulse className="w-3.5 h-3.5" />{r.e.healthNotes}</p>}
                         <p className="text-xs text-slate-500 flex flex-wrap gap-x-3">
                           {boardBranch === 'ALL' && <span>{branchName(r.branch)}</span>}
-                          {parentPhoneOf(r) && <span>{t('trips.sheet.parentPhone')}: <a href={`tel:${parentPhoneOf(r)}`} className="text-primary" dir="ltr">{parentPhoneOf(r)}</a></span>}
-                          {r.e?.emergencyPhone && <span>{t('trips.emergencyPhone')}: <a href={`tel:${r.e.emergencyPhone}`} className="text-primary" dir="ltr">{r.e.emergencyPhone}</a></span>}
+                          {parentPhoneOf(r) && <span>{t('trips.sheet.parentPhone')}: <PhoneLink phone={parentPhoneOf(r)} numberClassName="text-primary" /></span>}
+                          {r.e?.emergencyPhone && <span>{t('trips.emergencyPhone')}: <PhoneLink phone={r.e.emergencyPhone} numberClassName="text-primary" /></span>}
                         </p>
                         {(r.e?.incidents || []).map((x, i) => (
                           <p key={i} className="text-xs text-amber-800 bg-amber-50 rounded-md px-2 py-1 mt-1">{x.note} <span className="text-amber-600">— {x.byName}{x.at?.toDate ? ` · ${format(x.at.toDate(), 'p', { locale: dateLocale })}` : ''}</span></p>

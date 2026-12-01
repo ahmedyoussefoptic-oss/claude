@@ -9,6 +9,7 @@ import { REENROLL_INTENTS, REENROLL_STYLES, REENROLL_REASONS, usePlatformSetting
 import { Tile, btn } from '../../components/platform/ui';
 import Student360 from '../../components/platform/Student360';
 import PageHero from '../../components/common/PageHero';
+import PhoneLink from '../../components/common/PhoneLink';
 
 const PAGE = 100;
 const GRADE_ORDER = ['KG1', 'KG2', 'KG3', 'G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'G8', 'G9', 'G10', 'G11', 'G12', 'SEN'];
@@ -167,7 +168,7 @@ export default function CurrentStudents() {
                         <td className="px-3 py-2 text-slate-600">{branchName(branchOf(s)) || s.branchName}</td>
                         <td className="px-3 py-2 text-slate-600" dir="ltr">{rosterGrade(s)} <span className="text-xs text-slate-400">{s.className}</span></td>
                         <td className="px-3 py-2 text-slate-600">{s.stageName}</td>
-                        <td className="px-3 py-2 text-slate-500" dir="ltr">{s.mobile}</td>
+                        <td className="px-3 py-2 text-slate-500"><PhoneLink phone={s.mobile} /></td>
                         {tab === 'reenroll' && <>
                           <td className="px-3 py-2">
                             <select value={intentOf(s)} disabled={saving === s.nationalId} onChange={(e) => saveIntent(s, { intent: e.target.value, ...(e.target.value === 'RETURNING' ? { reason: '' } : {}) })} className={`px-2 py-1 rounded-lg text-xs border ${REENROLL_STYLES[intentOf(s)]}`}>
