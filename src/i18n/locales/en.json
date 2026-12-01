@@ -5818,7 +5818,8 @@
       "off": "WhatsApp off for the cycle",
       "none": "No WhatsApp",
       "pending": "Sending",
-      "waiting": "Waiting for attendance to close"
+      "waiting": "Waiting for attendance to close",
+      "excused": "Excused — no message"
     },
     "dash": {
       "class": "Class",

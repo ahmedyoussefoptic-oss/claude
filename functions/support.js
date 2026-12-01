@@ -1158,7 +1158,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
         if (before !== after) {
           if (before) patch[`att.${before}`] = FieldValue.increment(-1);
           if (after) patch[`att.${after}`] = FieldValue.increment(1);
-          if (after === "A") patch["att.lastAbsent"] = day;
+          if (after === "A" || after === "E") patch["att.lastAbsent"] = day;
         }
         if (before !== after || (m?.note || "") !== (was?.note || "")) patch[`hist.${day}`] = m ? { s: m.s, note: m.note, g: gRef.id } : FieldValue.delete();
         if (Object.keys(patch).length) tx.update(cRef.collection("students").doc(e.studentId), patch);
@@ -1168,9 +1168,10 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     // a class marked after that is handled now.
     let notified = 0;
     let pendingNotice = "";
-    if (day === riyadhDay() && Object.values(marks).some((m) => m.s === "A")) {
+    // An excused absence gets no message or call, but counts toward the repeated-absence alert.
+    if (day === riyadhDay() && Object.values(marks).some((m) => m.s === "A" || m.s === "E")) {
       if (riyadhTime() >= closeTimeOf(c)) notified = (await processAbsences(cRef, c, day, [sRef.id])).sent;
-      else if (c.absentWa !== false || c.absentCall !== false) pendingNotice = closeTimeOf(c);
+      else if ((c.absentWa !== false || c.absentCall !== false) && Object.values(marks).some((m) => m.s === "A")) pendingNotice = closeTimeOf(c);
     }
     return { saved: Object.keys(marks).length, notified, pendingNotice };
   }
@@ -1422,7 +1423,8 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
   // One class day's absences not handled yet (or only the given classes):
   // the parent's WhatsApp, a call for the call team, and — when a student's
   // absences reach the cycle's limit (3 by default, again at each multiple) —
-  // a notice to those who follow the student. Each absence is handled once
+  // a notice to those who follow the student. An excused absence gets no
+  // message or call but counts toward that limit. Each absence is handled once
   // (sessions/{id}.notified.{studentId}).
   async function processAbsences(cRef, c, day, only = null) {
     const refs = only ? only.map((id) => cRef.collection("sessions").doc(id))
@@ -1433,9 +1435,9 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       const claimed = await db.runTransaction(async (tx) => {
         const x = (await tx.get(sRef)).data();
         if (!x) return [];
-        const ids = Object.entries(x.marks || {}).filter(([sid, m]) => m.s === "A" && !x.notified?.[sid]).map(([sid]) => sid);
-        if (ids.length) tx.update(sRef, Object.fromEntries(ids.map((sid) => [`notified.${sid}`, { at: Timestamp.now(), wa: "pending", call: "" }])));
-        return ids.map((sid) => ({ sRef, sid, groupId: x.groupId }));
+        const ids = Object.entries(x.marks || {}).filter(([sid, m]) => (m.s === "A" && (!x.notified?.[sid] || x.notified[sid].wa === "excused")) || (m.s === "E" && !x.notified?.[sid])).map(([sid, m]) => [sid, m.s]);
+        if (ids.length) tx.update(sRef, Object.fromEntries(ids.map(([sid, mark]) => [`notified.${sid}`, { at: Timestamp.now(), wa: mark === "E" ? "excused" : "pending", call: "" }])));
+        return ids.map(([sid, mark]) => ({ sRef, sid, groupId: x.groupId, excused: mark === "E" }));
       });
       todo.push(...claimed);
     }
@@ -1446,15 +1448,17 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       db.getAll(...[...new Set(todo.map((x) => x.groupId))].map((g) => cRef.collection("groups").doc(g))),
     ]);
     const gName = Object.fromEntries(groups.filter((g) => g.exists).map((g) => [g.id, g.data().name]));
-    const rows = todo.map((x, i) => (enr[i].exists ? { ...x, e: enr[i].data() } : null)).filter((x) => x && x.e.status === "CONSENTED");
+    const all = todo.map((x, i) => (enr[i].exists ? { ...x, e: enr[i].data() } : null)).filter((x) => x && x.e.status === "CONSENTED");
+    const rows = all.filter((x) => !x.excused);
+    const timesText = (e) => { const n = (e.att?.A || 0) + (e.att?.E || 0); return n ? `${n}${e.att?.E ? ` (منها ${e.att.E} بعذر)` : ""}` : ""; };
     const waOk = {};
-    if (c.absentWa !== false) {
+    if (c.absentWa !== false && rows.length) {
       const settings = await waSettings();
       if (settings) res.sent = (await sendMany(settings, cRef, c, rows.map((x) => x.e), "absent", () => ({ day: dayLabel(day) }), (e, ok) => { waOk[e.studentId] = ok ? "sent" : "failed"; })).sent;
     }
     let callIds = [];
     if (c.absentCall !== false) {
-      callIds = await addCalls(cRef, c, rows.map((x) => ({ e: x.e, kind: "ABSENT", day, detail: `${dayLabel(day)}${gName[x.groupId] ? ` — ${gName[x.groupId]}` : ""}${x.e.att?.A ? ` — مرات الغياب: ${x.e.att.A}` : ""}` }))).catch((err) => { console.error("support absence calls", err); return []; });
+      callIds = await addCalls(cRef, c, rows.map((x) => ({ e: x.e, kind: "ABSENT", day, detail: `${dayLabel(day)}${gName[x.groupId] ? ` — ${gName[x.groupId]}` : ""}${timesText(x.e) ? ` — مرات الغياب: ${timesText(x.e)}` : ""}` }))).catch((err) => { console.error("support absence calls", err); return []; });
       res.calls = callIds.length;
     }
     const now = Timestamp.now();
@@ -1463,12 +1467,13 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       const callId = `sup_${cRef.id}_${x.sid}_ABSENT_${day}`;
       batch.update(x.sRef, { [`notified.${x.sid}`]: { at: now, wa: waOk[x.sid] || (c.absentWa === false ? "off" : "none"), call: callIds.includes(callId) ? callId : "" } });
     });
-    // Repeated absence.
+    all.filter((x) => x.excused).forEach((x) => batch.update(x.sRef, { [`notified.${x.sid}`]: { at: now, wa: "excused", call: "" } }));
+    // Repeated absence: excused absences count too.
     const limit = Number.isInteger(c.absentAlertAt) ? c.absentAlertAt : 3;
     const alerts = [];
     if (limit > 0) {
-      rows.forEach((x) => {
-        const n = x.e.att?.A || 0;
+      all.forEach((x) => {
+        const n = (x.e.att?.A || 0) + (x.e.att?.E || 0);
         const level = Math.floor(n / limit);
         if (level >= 1 && level > (x.e.absenceAlert?.level || 0)) {
           alerts.push(x.e);
@@ -1479,7 +1484,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     await batch.commit();
     for (const e of alerts) {
       const to = await followersOf(c, e.branch);
-      await notifyUsers(to, { title: "تكرار غياب في برامج الدعم", body: `${e.name} (${e.grade || ""}) غاب ${e.att.A} مرات عن ${typeName(e.type)} — ${c.title}.`, complaintId: cRef.id, type: "SUPPORT_ABSENCE" }).catch(() => {});
+      await notifyUsers(to, { title: "تكرار غياب في برامج الدعم", body: `${e.name} (${e.grade || ""}) غاب ${(e.att?.A || 0) + (e.att?.E || 0)} مرات${e.att?.E ? ` (منها ${e.att.E} بعذر)` : ""} عن ${typeName(e.type)} — ${c.title}.`, complaintId: cRef.id, type: "SUPPORT_ABSENCE" }).catch(() => {});
     }
     res.alerts = alerts.length;
     return res;
