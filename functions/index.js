@@ -236,6 +236,8 @@ exports.createStaffUser = onCall(async (request) => {
       procOfficer: !!perms?.procOfficer,
       procFinance: !!perms?.procFinance,
       procReceive: !!perms?.procReceive,
+      withdrawFiles: !!perms?.withdrawFiles,
+      withdrawExec: !!perms?.withdrawExec,
       // Trip edit / delete / students / payments (unset = role-based default).
       ...Object.fromEntries(["tripEdit", "tripDelete", "tripStudents", "tripPayments", "tripAccounts"].filter((k) => typeof perms?.[k] === "boolean").map((k) => [k, perms[k]])),
     },
@@ -263,6 +265,8 @@ exports.createStaffUser = onCall(async (request) => {
     active: active !== false,
     createdAt: Timestamp.now(),
     createdBy: request.auth.uid,
+    customRoleId: typeof request.data?.customRoleId === "string" && request.data.customRoleId ? request.data.customRoleId.slice(0, 40) : null,
+    customRoleName: typeof request.data?.customRoleName === "string" && request.data.customRoleName ? request.data.customRoleName.slice(0, 80) : null,
   });
 
   return { uid: userRecord.uid };

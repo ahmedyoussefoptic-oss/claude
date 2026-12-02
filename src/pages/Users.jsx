@@ -11,9 +11,11 @@ import { userBranches, MODULE_KEYS, canSeeModule } from '../utils/scope';
 import ModuleAccessEditor, { moduleOverrides } from '../components/users/ModuleAccessEditor';
 import { STAGES } from '../config/complaintTypes';
 import NotificationPrefsEditor from '../components/common/NotificationPrefsEditor';
-import { Users as UsersIcon, Plus, Loader2, Mail, Lock, Phone, Briefcase, User as UserIcon, Pencil, Trash2, KeyRound, X, SlidersHorizontal, RotateCcw, FileDown } from 'lucide-react';
+import { Users as UsersIcon, Plus, Loader2, Mail, Lock, Phone, Briefcase, User as UserIcon, Pencil, Trash2, KeyRound, X, SlidersHorizontal, RotateCcw, FileDown, ShieldCheck } from 'lucide-react';
 import PageHero from '../components/common/PageHero';
 import PhoneLink from '../components/common/PhoneLink';
+import CustomRolesManager, { CustomRolePicker } from '../components/users/CustomRoles';
+import { useCustomRoles } from '../config/customRoles';
 
 // Specialist departments — the same ids as complaint categories (auto-
 // assignment matches them); FINANCE pairs with a category coded FINANCE.
@@ -60,6 +62,7 @@ const emptyForm = {
   notificationChannels: {},
   stages: [],
   curricula: [],
+  customRoleId: '',
 };
 
 // Trip permissions as the role allowed them before they could be set per
@@ -102,6 +105,10 @@ export default function Users() {
   const [roleFilter, setRoleFilter] = useState('');
   const [deptFilter, setDeptFilter] = useState('');
   const [curriculumFilter, setCurriculumFilter] = useState('');
+  const customRoles = useCustomRoles();
+  const [rolesOpen, setRolesOpen] = useState(false);
+  const customRoleOf = (u) => customRoles.find((r) => r.id === u.customRoleId);
+  const canManageRoles = adminCan(me, caps, 'users');
 
   useEffect(() => {
     const unsubscribe = onSnapshot(collection(db, 'users'), (snapshot) => {
@@ -151,6 +158,7 @@ export default function Users() {
       notificationChannels: u.notificationChannels || {},
       stages: Array.isArray(u.stages) ? u.stages : [],
       curricula: Array.isArray(u.curricula) ? u.curricula : [],
+      customRoleId: u.customRoleId || '',
     });
     setError(null);
     setShowForm(true);
@@ -209,6 +217,8 @@ export default function Users() {
           notificationChannels: form.notificationChannels,
           stages: form.stages,
           curricula: form.curricula,
+          customRoleId: form.customRoleId || null,
+          customRoleName: customRoles.find((r) => r.id === form.customRoleId)?.name || null,
         });
       } else {
         // Delegates to a Cloud Function (Admin SDK) so creating a new staff
@@ -241,6 +251,8 @@ export default function Users() {
           notificationChannels: form.notificationChannels,
           stages: form.stages,
           curricula: form.curricula,
+          customRoleId: form.customRoleId || null,
+          customRoleName: customRoles.find((r) => r.id === form.customRoleId)?.name || null,
         });
       }
       setShowForm(false);
@@ -322,6 +334,13 @@ export default function Users() {
           >
             <FileDown className="w-5 h-5" />
             {t('users.exportLogins.button')}
+          </button>
+          <button
+            onClick={() => setRolesOpen(true)}
+            className="flex items-center gap-2 bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-xl hover:bg-slate-50 transition-colors"
+          >
+            <ShieldCheck className="w-5 h-5" />
+            {t('users.customRoles.button')}
           </button>
           <button
             onClick={openAddForm}
@@ -452,6 +471,7 @@ export default function Users() {
               </div>
             )}
             </div>
+            <CustomRolePicker form={form} setForm={setForm} roles={customRoles} users={users} editingId={editingId} canManage={canManageRoles} />
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1.5">{t('users.roleLabel')}</label>
               <select
@@ -891,6 +911,7 @@ export default function Users() {
                           {roleName(u.role)}
                         </span>
                       )}
+                      {customRoleOf(u) && <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-violet-100 text-violet-700 mr-1 mt-1">🏷️ {customRoleOf(u).name}</span>}
                       {u.isPrincipal && (
                         <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-700 mr-1 mt-1">
                           🏫 {t('users.principalTag')}
@@ -1032,6 +1053,7 @@ export default function Users() {
           </div>
         </div>
       )}
+      {rolesOpen && <CustomRolesManager roles={customRoles} users={users} canManage={canManageRoles} roleName={roleName} onClose={() => setRolesOpen(false)} />}
     </div>
   );
 }

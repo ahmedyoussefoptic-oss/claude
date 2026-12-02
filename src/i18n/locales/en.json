@@ -1088,7 +1088,30 @@
     "perm_procFinance": "Procurement finance approver (approvals, invoices, payments)",
     "perm_procReceive": "Storekeeper (records receipts in their branches)",
     "perm_withdrawFiles": "Prepare withdrawal files",
-    "perm_withdrawExec": "CEO decision on withdrawals"
+    "perm_withdrawExec": "CEO decision on withdrawals",
+    "customRoles": {
+      "button": "Custom roles",
+      "title": "Custom roles",
+      "howTo": "To create a role: open a user, set their sections and permissions, then «Save current permissions as a new role». Then pick the role for any staff member to fill their permissions at once.",
+      "label": "Custom role",
+      "none": "No custom role",
+      "pickHint": "Picking a role fills the base role, sections and permissions below; you can adjust them for this user before saving.",
+      "adminHint": "System admins have every permission, so they don't get custom roles.",
+      "saveNew": "Save current permissions as a new role",
+      "update": "Update «{{name}}» with these permissions",
+      "namePrompt": "Role name (e.g. Files supervisor)",
+      "exists": "A role with this name exists.",
+      "saved": "Role «{{name}}» saved.",
+      "updateConfirm": "Update «{{name}}» with this form's permissions and apply them to {{n}} other users who have it?",
+      "updated": "Role updated and applied to {{n}} users.",
+      "empty": "No custom roles yet.",
+      "base": "Base role: {{role}}",
+      "holders": "{{n}} users",
+      "rename": "Rename",
+      "delete": "Delete",
+      "deleteConfirm": "Delete «{{name}}»? Its {{n}} users keep their current permissions without the role name.",
+      "manageOnly": "Creating and editing roles is for admins allowed to manage users."
+    }
   },
   "settings": {
     "pageSubtitle": "Edit the branches, departments, and classifications used across the system's lists",
