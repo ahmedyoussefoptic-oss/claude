@@ -18,8 +18,18 @@ import LeadForm from './LeadForm';
 import { LeadVisitsSection, VisitForm } from './LeadVisits';
 import { leadOpen, stageOverdue, followUpOverdue, tsMs } from './leadUtils';
 import PhoneLink from '../common/PhoneLink';
+import AcademicMeeting, { academicReady, useAcademicStaff } from '../visits/AcademicMeeting';
 
 const dtLocal = (ms) => format(new Date(ms), "yyyy-MM-dd'T'HH:mm");
+const IDX = (s) => LEAD_STAGES.indexOf(s);
+// The usual next stage. Fees may be paid before the documents come in:
+// paid first → documents next; documents after paying → enrolment.
+const nextStageOf = (l) => {
+  const h = l.stageHistory || {};
+  if (l.stage === 'PAYMENT' && !h.DOCUMENTS) return 'DOCUMENTS';
+  if (l.stage === 'DOCUMENTS' && h.PAYMENT) return 'ENROLLED';
+  return LEAD_STAGES[IDX(l.stage) + 1];
+};
 
 // One prospective family's file: stage progress, the next step with what it
 // needs, side statuses, follow-up log and timeline.
@@ -39,7 +49,13 @@ export default function LeadDetails({ lead, onClose }) {
   const [error, setError] = useState(null);
   const [panel, setPanel] = useState(null); // 'advance' | 'side' | null
   const [booking, setBooking] = useState(false);
-  const nextStage = LEAD_STAGES[LEAD_STAGES.indexOf(lead.stage) + 1];
+  const nextStage = nextStageOf(lead);
+  const [target, setTarget] = useState(nextStage);
+  const academicStaff = useAcademicStaff(lead.branch);
+  const [academic, setAcademic] = useState({ id: '', note: '' });
+  // Reaching «visited» (or beyond it) without a recorded academic meeting needs one.
+  const needsAcademic = !lead.academicMet && IDX(lead.stage) < IDX('VISITED') && IDX(target) >= IDX('VISITED');
+  const openAdvance = (s) => { setTarget(s); setError(null); setPanel('advance'); };
   const open = leadOpen(lead);
   const defaultFollow = dtLocal(Math.max(Date.now() + 86400e3, tsMs(lead.nextFollowUp)));
   const [adv, setAdv] = useState({ visitAt: '', interest: lead.interest || '', testAt: '', testResult: '', academicNumber: '', amount: '', receipt: null, followUp: defaultFollow, note: '' });
@@ -69,22 +85,27 @@ export default function LeadDetails({ lead, onClose }) {
   const advance = async () => {
     const need = {
       VISIT_BOOKED: adv.visitAt, VISITED: adv.interest, TEST: adv.testAt, RESULT: adv.testResult, ENROLLED: adv.academicNumber.trim(),
-    }[nextStage];
-    if (need === '' || (nextStage !== 'ENROLLED' && !adv.followUp)) { setError(t('platform.leads.advanceMissing')); return; }
+    }[target];
+    if (need === '' || (target !== 'ENROLLED' && !adv.followUp)) { setError(t('platform.leads.advanceMissing')); return; }
+    if (needsAcademic && !academicReady(academic)) { setError(t('academicMeet.required')); return; }
+    const manual = target !== nextStage;
+    const met = needsAcademic ? { id: academic.id, name: academicStaff.find((u) => u.id === academic.id)?.name || '', note: academic.note.trim(), at: Timestamp.now(), byName: userData?.name || '', byId: user.uid } : null;
     const now = Timestamp.now();
     let receipt = null;
     if (adv.receipt) receipt = await uploadStaffFile('leads', lead.code, adv.receipt);
     const patch = {
-      stage: nextStage, stageEnteredAt: now, [`stageHistory.${nextStage}`]: now, sideStatus: null, sideReason: '',
-      ...(nextStage !== 'ENROLLED' ? { nextFollowUp: Timestamp.fromDate(new Date(adv.followUp)) } : { nextFollowUp: null, enrolledAt: now, academicNumber: adv.academicNumber.trim() }),
-      ...(nextStage === 'VISIT_BOOKED' ? { visitAt: Timestamp.fromDate(new Date(adv.visitAt)) } : {}),
-      ...(nextStage === 'VISITED' ? { interest: adv.interest } : {}),
-      ...(nextStage === 'TEST' ? { testAt: Timestamp.fromDate(new Date(adv.testAt)) } : {}),
-      ...(nextStage === 'RESULT' ? { testResult: adv.testResult } : {}),
+      stage: target, stageEnteredAt: now, [`stageHistory.${target}`]: now, sideStatus: null, sideReason: '',
+      ...(target !== 'ENROLLED' ? { nextFollowUp: Timestamp.fromDate(new Date(adv.followUp)), ...(lead.stage === 'ENROLLED' ? { enrolledAt: null } : {}) } : { nextFollowUp: null, enrolledAt: now, academicNumber: adv.academicNumber.trim() }),
+      ...(target === 'VISIT_BOOKED' ? { visitAt: Timestamp.fromDate(new Date(adv.visitAt)) } : {}),
+      ...(target === 'VISITED' ? { interest: adv.interest, visitedAt: now } : {}),
+      ...(target === 'TEST' ? { testAt: Timestamp.fromDate(new Date(adv.testAt)) } : {}),
+      ...(target === 'RESULT' ? { testResult: adv.testResult } : {}),
+      ...(met ? { academicMet: met, ...(lead.visitedAt ? {} : { visitedAt: now }) } : {}),
       ...(receipt ? { paymentReceipt: receipt } : {}),
       ...(adv.amount ? { paidAmount: Number(adv.amount) || 0 } : {}),
     };
-    await write(patch, { type: 'STAGE', stage: nextStage, text: [t(`platform.leads.stages.${nextStage}`), adv.note.trim()].filter(Boolean).join(' — ') });
+    const text = [t(`platform.leads.stages.${target}`), manual ? t('platform.leads.manualTag') : '', met ? `${t('academicMeet.line', { name: met.name })}: ${met.note}` : '', adv.note.trim()].filter(Boolean).join(' — ');
+    await write(patch, { type: 'STAGE', stage: target, text });
   };
 
   const setSideStatus = async () => {
@@ -130,7 +151,7 @@ export default function LeadDetails({ lead, onClose }) {
       <div className="flex items-center gap-1 overflow-x-auto pb-1">
         {LEAD_STAGES.map((s, i) => (
           <div key={s} className="flex items-center gap-1 shrink-0">
-            <span className={`px-2 py-1 rounded-lg text-[11px] font-medium ${i < stageIdx ? 'bg-emerald-100 text-emerald-700' : i === stageIdx ? `${STAGE_COLORS[s]} text-white` : 'bg-slate-100 text-slate-400'}`}>{i + 1}. {t(`platform.leads.stages.${s}`)}</span>
+            <span className={`px-2 py-1 rounded-lg text-[11px] font-medium ${i < stageIdx && !(s === 'DOCUMENTS' && lead.stage === 'PAYMENT' && !(lead.stageHistory || {}).DOCUMENTS) ? 'bg-emerald-100 text-emerald-700' : i === stageIdx ? `${STAGE_COLORS[s]} text-white` : 'bg-slate-100 text-slate-400'}`}>{i + 1}. {t(`platform.leads.stages.${s}`)}</span>
             {i < LEAD_STAGES.length - 1 && <ChevronLeft className="w-3 h-3 text-slate-300" />}
           </div>
         ))}
@@ -142,10 +163,13 @@ export default function LeadDetails({ lead, onClose }) {
         {lead.noAnswerCount > 0 && <span className="text-slate-500">{t('platform.leads.noAnswerCount', { n: lead.noAnswerCount })}</span>}
         {lead.stageEnteredAt && <span className="text-slate-400">{t('platform.leads.inStageSince', { ago: formatDistanceToNow(lead.stageEnteredAt.toDate(), { locale: dateLocale }) })}</span>}
       </div>
+      {lead.academicMet && <p className="text-sm text-indigo-800 bg-indigo-50 border border-indigo-100 rounded-xl px-3 py-2">{t('academicMeet.line', { name: lead.academicMet.name })}: {lead.academicMet.note}</p>}
 
       <div className="flex flex-wrap gap-2">
         <button onClick={() => setEditing(true)} className={btn.ghost}><Pencil className="w-4 h-4" />{t('common.edit')}</button>
-        {open && !lead.sideStatus && nextStage && <button onClick={() => (nextStage === 'VISIT_BOOKED' ? setBooking(true) : setPanel(panel === 'advance' ? null : 'advance'))} className={btn.primary}><CheckCircle2 className="w-4 h-4" />{t('platform.leads.moveTo', { stage: t(`platform.leads.stages.${nextStage}`) })}</button>}
+        {open && !lead.sideStatus && nextStage === 'DOCUMENTS' && !(lead.stageHistory || {}).PAYMENT && <button onClick={() => openAdvance('PAYMENT')} className={btn.ghost}><CheckCircle2 className="w-4 h-4" />{t('platform.leads.payFirst')}</button>}
+        {open && !lead.sideStatus && <button onClick={() => (panel === 'advance' && target !== nextStage ? setPanel(null) : openAdvance(nextStage || LEAD_STAGES[0]))} className={btn.ghost}><ListOrdered className="w-4 h-4" />{t('platform.leads.setStage')}</button>}
+        {open && !lead.sideStatus && nextStage && <button onClick={() => (nextStage === 'VISIT_BOOKED' ? setBooking(true) : panel === 'advance' ? setPanel(null) : openAdvance(nextStage))} className={btn.primary}><CheckCircle2 className="w-4 h-4" />{t('platform.leads.moveTo', { stage: t(`platform.leads.stages.${nextStage}`) })}</button>}
         <button onClick={() => setBooking(true)} className={btn.ghost}><CalendarPlus className="w-4 h-4" />{t('platform.visits.book')}</button>
         {open && <button onClick={() => setPanel(panel === 'side' ? null : 'side')} className={btn.ghost}><PauseCircle className="w-4 h-4" />{t('platform.leads.setSide')}</button>}
         {lead.sideStatus && <button disabled={busy} onClick={() => write({ sideStatus: null, sideReason: '', nextFollowUp: Timestamp.fromMillis(Date.now() + 86400e3) }, { type: 'SIDE', side: 'RESUMED', text: t('platform.leads.resumed') })} className={btn.ghost}><RotateCcw className="w-4 h-4" />{t('platform.leads.resume')}</button>}
@@ -154,18 +178,25 @@ export default function LeadDetails({ lead, onClose }) {
 
       {panel === 'advance' && (
         <div className="border border-primary/20 bg-primary/5 rounded-2xl p-4 space-y-3">
-          <p className="text-sm font-bold text-slate-800">{t('platform.leads.moveTo', { stage: t(`platform.leads.stages.${nextStage}`) })}</p>
-          <p className="text-xs text-slate-500">{t(`platform.leads.stageHint.${nextStage}`)}</p>
+          <div className="flex flex-wrap items-end gap-3">
+            <Field label={t('platform.leads.targetStage')}>
+              <select value={target} onChange={(e) => setTarget(e.target.value)} className={inputCls}>
+                {LEAD_STAGES.filter((s) => s !== lead.stage).map((s) => <option key={s} value={s}>{IDX(s) + 1}. {t(`platform.leads.stages.${s}`)}{s === nextStage ? ` — ${t('platform.leads.usualNext')}` : ''}</option>)}
+              </select>
+            </Field>
+            {target !== nextStage && <p className="text-xs text-amber-700 pb-2">{t('platform.leads.manualHint')}</p>}
+          </div>
+          <p className="text-xs text-slate-500">{t(`platform.leads.stageHint.${target}`)}</p>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {nextStage === 'VISIT_BOOKED' && <Field label={t('platform.leads.visitAt')} required><input type="datetime-local" value={adv.visitAt} onChange={(e) => setAdv((a) => ({ ...a, visitAt: e.target.value }))} className={inputCls} dir="ltr" /></Field>}
-            {nextStage === 'VISITED' && <Field label={t('platform.leads.form.interest')} required><select value={adv.interest} onChange={(e) => setAdv((a) => ({ ...a, interest: e.target.value }))} className={inputCls}><option value="">—</option>{INTEREST_LEVELS.map((x) => <option key={x} value={x}>{t(`platform.leads.interest.${x}`)}</option>)}</select></Field>}
-            {nextStage === 'TEST' && <Field label={t('platform.leads.testAt')} required><input type="datetime-local" value={adv.testAt} onChange={(e) => setAdv((a) => ({ ...a, testAt: e.target.value }))} className={inputCls} dir="ltr" /></Field>}
-            {nextStage === 'RESULT' && <Field label={t('platform.leads.testResult')} required><select value={adv.testResult} onChange={(e) => setAdv((a) => ({ ...a, testResult: e.target.value }))} className={inputCls}><option value="">—</option>{TEST_RESULTS.map((x) => <option key={x} value={x}>{t(`platform.leads.results.${x}`)}</option>)}</select></Field>}
-            {nextStage === 'ENROLLED' && <>
+            {target === 'VISIT_BOOKED' && <Field label={t('platform.leads.visitAt')} required><input type="datetime-local" value={adv.visitAt} onChange={(e) => setAdv((a) => ({ ...a, visitAt: e.target.value }))} className={inputCls} dir="ltr" /></Field>}
+            {target === 'VISITED' && <Field label={t('platform.leads.form.interest')} required><select value={adv.interest} onChange={(e) => setAdv((a) => ({ ...a, interest: e.target.value }))} className={inputCls}><option value="">—</option>{INTEREST_LEVELS.map((x) => <option key={x} value={x}>{t(`platform.leads.interest.${x}`)}</option>)}</select></Field>}
+            {target === 'TEST' && <Field label={t('platform.leads.testAt')} required><input type="datetime-local" value={adv.testAt} onChange={(e) => setAdv((a) => ({ ...a, testAt: e.target.value }))} className={inputCls} dir="ltr" /></Field>}
+            {target === 'RESULT' && <Field label={t('platform.leads.testResult')} required><select value={adv.testResult} onChange={(e) => setAdv((a) => ({ ...a, testResult: e.target.value }))} className={inputCls}><option value="">—</option>{TEST_RESULTS.map((x) => <option key={x} value={x}>{t(`platform.leads.results.${x}`)}</option>)}</select></Field>}
+            {target === 'ENROLLED' && <>
               <Field label={t('platform.leads.academicNumber')} required><input value={adv.academicNumber} onChange={(e) => setAdv((a) => ({ ...a, academicNumber: e.target.value }))} className={inputCls} dir="ltr" /></Field>
               <Field label={t('platform.leads.paidAmount')}><input type="number" value={adv.amount} onChange={(e) => setAdv((a) => ({ ...a, amount: e.target.value }))} className={inputCls} /></Field>
             </>}
-            {['PAYMENT', 'ENROLLED'].includes(nextStage) && (
+            {['PAYMENT', 'ENROLLED'].includes(target) && (
               <Field label={t('platform.leads.receipt')}>
                 <label className="flex items-center gap-2 px-3 py-2 border-2 border-dashed border-slate-200 rounded-xl text-sm text-slate-600 cursor-pointer bg-white">
                   <Upload className="w-4 h-4" />{adv.receipt ? adv.receipt.name : t('platform.chooseFile')}
@@ -173,7 +204,8 @@ export default function LeadDetails({ lead, onClose }) {
                 </label>
               </Field>
             )}
-            {nextStage !== 'ENROLLED' && <Field label={t('platform.leads.nextFollowUp')} required><input type="datetime-local" value={adv.followUp} onChange={(e) => setAdv((a) => ({ ...a, followUp: e.target.value }))} className={inputCls} dir="ltr" /></Field>}
+            {target !== 'ENROLLED' && <Field label={t('platform.leads.nextFollowUp')} required><input type="datetime-local" value={adv.followUp} onChange={(e) => setAdv((a) => ({ ...a, followUp: e.target.value }))} className={inputCls} dir="ltr" /></Field>}
+            {needsAcademic && <div className="md:col-span-3"><AcademicMeeting branch={lead.branch} value={academic} onChange={setAcademic} /></div>}
             <Field label={t('platform.notes')} className="md:col-span-3"><input value={adv.note} onChange={(e) => setAdv((a) => ({ ...a, note: e.target.value }))} className={inputCls} /></Field>
           </div>
           <div className="flex justify-end gap-2"><button onClick={() => setPanel(null)} className={btn.ghost}>{t('common.cancel')}</button><button disabled={busy} onClick={advance} className={btn.primary}>{busy && <Loader2 className="w-4 h-4 animate-spin" />}{t('common.confirm')}</button></div>

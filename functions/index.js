@@ -5389,7 +5389,8 @@ exports.decideVisitRequest = onCall({ secrets: WA_SECRETS }, async (request) => 
   const log = (text) => leadRef.collection("activity").add({ type: "VISIT", text, byName: actorName, byId: request.auth.uid, at: now });
 
   if (action === "cancel" || action === "attended" || action === "noShow") {
-    await applyLeadVisitOutcome(visitRef, { ...visit, appointmentId: apptRef.id }, { attended: "ATTENDED", noShow: "NO_SHOW", cancel: "CANCELLED" }[action], { uid: request.auth.uid, name: actorName }, { reason });
+    const academic = action === "attended" ? await academicMeeting(request.data?.academic, visit.branch, { uid: request.auth.uid, name: actorName }) : null;
+    await applyLeadVisitOutcome(visitRef, { ...visit, appointmentId: apptRef.id }, { attended: "ATTENDED", noShow: "NO_SHOW", cancel: "CANCELLED" }[action], { uid: request.auth.uid, name: actorName }, { reason, academic });
     return { ok: true };
   }
   let start = appt.start;
@@ -5443,12 +5444,28 @@ const LEAD_VISIT_LOG = {
 const seesVisits = (u) => u.role === "ADMIN" || u.role === "RECEPTIONIST" || (u.tripsAccess !== "tripsOnly" && (typeof u.modules?.visits === "boolean" ? u.modules.visits : true));
 const coversBranch = (u, branch) => u.role === "ADMIN" || u.access === "all" || (u.branches || []).includes(branch) || u.branch === branch;
 
-async function applyLeadVisitOutcome(visitRef, visit, status, actor, { reason = "", interest = "", metBy = null, note = "" } = {}) {
+// The academic affairs staff member who met a visiting family (department
+// ACADEMIC, of the visit's branch — or of any branch when it has none) and
+// their notes; both required. Mirrors useAcademicStaff in AcademicMeeting.jsx.
+async function academicMeeting(raw, branch, actor) {
+  const id = typeof raw?.id === "string" ? raw.id : "";
+  const note = str(raw?.note, 1000);
+  if (!id) throw new HttpsError("invalid-argument", "اختر من قابل الأسرة من الشؤون الأكاديمية في الفرع.");
+  if (note.length < 3) throw new HttpsError("invalid-argument", "اكتب ملاحظات الشؤون الأكاديمية عن المقابلة.");
+  const users = await loadActiveUsers();
+  const academic = users.filter((x) => x.department === "ACADEMIC");
+  const inBranch = academic.filter((x) => x.access === "all" || (x.branches || []).includes(branch) || x.branch === branch);
+  const m = (inBranch.length ? inBranch : academic).find((x) => x.id === id);
+  if (!m) throw new HttpsError("invalid-argument", "الموظف المختار ليس من الشؤون الأكاديمية في هذا الفرع.");
+  return { id, name: m.name || "", note, at: Timestamp.now(), byName: actor.name || "", byId: actor.uid || null };
+}
+
+async function applyLeadVisitOutcome(visitRef, visit, status, actor, { reason = "", interest = "", metBy = null, note = "", academic = null } = {}) {
   const now = Timestamp.now();
   const upd = { status, statusAt: now, statusByName: actor.name, updatedAt: now };
   if (status === "ARRIVED") Object.assign(upd, { arrivedAt: now, arrivedByName: actor.name });
   if (status === "ATTENDED") {
-    Object.assign(upd, { metAt: now, ...(metBy ? { metByIds: metBy.map((m) => m.id), metByName: metBy.map((m) => m.name).join("، ") } : {}), ...(interest ? { interest } : {}) });
+    Object.assign(upd, { metAt: now, ...(metBy ? { metByIds: metBy.map((m) => m.id), metByName: metBy.map((m) => m.name).join("، ") } : {}), ...(interest ? { interest } : {}), ...(academic ? { academicMet: academic } : {}) });
     if (note) upd.receptionNote = note;
   }
   if (status === "CANCELLED" && reason) upd.cancelReason = reason;
@@ -5466,6 +5483,7 @@ async function applyLeadVisitOutcome(visitRef, visit, status, actor, { reason = 
     if (status === "ATTENDED") {
       patch.visitedAt = now;
       if (interest) patch.interest = interest;
+      if (academic) patch.academicMet = academic;
       if (open && LEAD_STAGE_ORDER.indexOf(lead.stage) < LEAD_STAGE_ORDER.indexOf("VISITED")) {
         Object.assign(patch, { stage: "VISITED", stageEnteredAt: now, "stageHistory.VISITED": now, sideStatus: null, sideReason: "" });
         if (!(lead.stageHistory || {}).VISIT_BOOKED) patch["stageHistory.VISIT_BOOKED"] = now;
@@ -5477,7 +5495,7 @@ async function applyLeadVisitOutcome(visitRef, visit, status, actor, { reason = 
     if (Object.keys(patch).length) await leadRef.update({ ...patch, updatedAt: now });
   }
   const when = visit.at?.toMillis ? formatRiyadh(visit.at.toMillis()) : "";
-  const extra = status === "ATTENDED" && upd.metByName ? ` — استقبلها: ${upd.metByName}` : status === "CANCELLED" && reason ? `: ${reason}` : "";
+  const extra = status === "ATTENDED" ? `${upd.metByName ? ` — استقبلها: ${upd.metByName}` : ""}${academic ? ` — الشؤون الأكاديمية: ${academic.name}: ${academic.note}` : ""}` : status === "CANCELLED" && reason ? `: ${reason}` : "";
   await leadRef.collection("activity").add({ type: "VISIT", text: `${LEAD_VISIT_LOG[status] || status} (${LEAD_VISIT_TYPES[visit.type] || ""} — ${when})${extra}${note ? ` — ${note}` : ""}`, byName: actor.name, byId: actor.uid || null, at: now });
 }
 
@@ -5497,7 +5515,7 @@ exports.listBranchLeadVisits = onCall(async (request) => {
         id: v.id, leadId: platform ? v.leadId : null, leadCode: v.leadCode || "", type: v.type, at: ms(v.at), dayKey: v.dayKey, branch: v.branch,
         status: v.status, parentName: v.parentName || "", phone: v.phone || "", students: v.students || "", host: v.host || "", notes: v.notes || "",
         source: v.source || "", assignedToName: v.assignedToName || "", arrivedAt: ms(v.arrivedAt), arrivedByName: v.arrivedByName || "",
-        metAt: ms(v.metAt), metByName: v.metByName || "", statusByName: v.statusByName || "", confirmedByName: v.confirmedByName || "", hasSlot: !!v.appointmentId,
+        metAt: ms(v.metAt), metByName: v.metByName || "", academicMet: v.academicMet ? { name: v.academicMet.name || "", note: v.academicMet.note || "" } : null, statusByName: v.statusByName || "", confirmedByName: v.confirmedByName || "", hasSlot: !!v.appointmentId,
       })),
   };
 });
@@ -5538,12 +5556,15 @@ exports.leadVisitAction = onCall(async (request) => {
   if (["ARRIVED", "ATTENDED"].includes(status) && visit.at?.toMillis() > Date.now() + 12 * 3600e3) throw new HttpsError("failed-precondition", "موعد هذه الزيارة لم يحن بعد.");
 
   let metBy = null;
+  let academic = null;
   if (status === "ATTENDED") {
     const ids = [...new Set((Array.isArray(request.data?.metByIds) ? request.data.metByIds : []).filter((x) => typeof x === "string" && x))].slice(0, 8);
     if (ids.length) metBy = await resolveVisitStaff(ids, { branch: visit.branch, assignedTo: [] }, u.role === "RECEPTIONIST" ? null : { id: request.auth.uid, name: u.name });
+    // The family must meet someone from the branch's academic affairs, who writes notes.
+    academic = await academicMeeting(request.data?.academic, visit.branch, actor);
   }
   const interest = platform && ["HIGH", "MEDIUM", "LOW"].includes(request.data?.interest) ? request.data.interest : "";
-  await applyLeadVisitOutcome(visitRef, visit, status, actor, { reason: str(request.data?.reason, 300), interest, metBy, note: str(request.data?.note, 300) });
+  await applyLeadVisitOutcome(visitRef, visit, status, actor, { reason: str(request.data?.reason, 300), interest, metBy, note: str(request.data?.note, 300), academic });
 
   if (status === "ARRIVED") {
     const [users, lead] = await Promise.all([loadActiveUsers(), visit.leadId ? db.collection("leads").doc(visit.leadId).get() : null]);

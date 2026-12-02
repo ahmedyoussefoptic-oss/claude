@@ -33,7 +33,7 @@ export default function WithdrawalRequest() {
   const [track, setTrack] = useState(null);
   const [adding, setAdding] = useState(false);
   const [moreId, setMoreId] = useState('');
-  const [form, setForm] = useState({ name: '', relation: 'FATHER', nationalId: '', phone: '', altPhone: '', reasons: [], reasonNote: '', newSchool: '', expectedDate: '', lastDay: '', contactTime: 'ANY' });
+  const [form, setForm] = useState({ name: '', relation: 'FATHER', nationalId: '', phone: '', altPhone: '', reasons: [], reasonNote: '', newSchool: '', expectedDate: '', contactTime: 'ANY' });
   const [acks, setAcks] = useState({});
   const [letter, setLetter] = useState(null);
   const [signed, setSigned] = useState(false);
@@ -75,7 +75,7 @@ export default function WithdrawalRequest() {
       const r = await callW('withdrawalSubmit', {
         students: students.map((s) => s.id),
         parent: { name: form.name, relation: form.relation, nationalId: digits(form.nationalId), phone: digits(form.phone), altPhone: digits(form.altPhone) },
-        reasons: form.reasons, reasonNote: form.reasonNote, newSchool: form.newSchool, expectedDate: form.expectedDate, lastDay: form.lastDay, contactTime: form.contactTime,
+        reasons: form.reasons, reasonNote: form.reasonNote, newSchool: form.newSchool, expectedDate: form.expectedDate, contactTime: form.contactTime,
         ack: Object.fromEntries(ACKS.map((k) => [k, true])),
         signature: { mimeType: 'image/png', base64Data: pad.current.toPng() },
         letter: letter ? { fileName: letter.name, mimeType: letter.type || 'application/octet-stream', base64Data: await fileToBase64(letter) } : null,
@@ -182,10 +182,7 @@ export default function WithdrawalRequest() {
               </div>
               <div><Label required={form.reasons.includes('OTHER')}>{t('withdraw.reasonNote')}</Label><textarea rows={2} value={form.reasonNote} onChange={set('reasonNote')} className={inputCls} /></div>
               <div><Label required>{t('withdraw.newSchool')}</Label><input required value={form.newSchool} onChange={set('newSchool')} placeholder={t('withdraw.newSchoolPh')} className={inputCls} /></div>
-              <div className="grid grid-cols-2 gap-3">
-                <div><Label required>{t('withdraw.expectedDate')}</Label><input required type="date" min={today()} value={form.expectedDate} onChange={set('expectedDate')} className={inputCls} dir="ltr" /></div>
-                <div><Label>{t('withdraw.lastDay')}</Label><input type="date" value={form.lastDay} onChange={set('lastDay')} className={inputCls} dir="ltr" /></div>
-              </div>
+              <div><Label required>{t('withdraw.expectedDate')}</Label><input required type="date" min={today()} value={form.expectedDate} onChange={set('expectedDate')} className={inputCls} dir="ltr" /></div>
               <div>
                 <Label>{t('withdraw.contactTime')}</Label>
                 <div className="grid grid-cols-3 gap-2">{W_CONTACT_TIMES.map((k) => <button type="button" key={k} onClick={() => setForm((f) => ({ ...f, contactTime: k }))} className={`py-2 rounded-xl text-sm border ${form.contactTime === k ? 'bg-primary text-white border-primary' : 'bg-white text-slate-700 border-slate-300'}`}>{t(`withdraw.contactTimes.${k}`)}</button>)}</div>

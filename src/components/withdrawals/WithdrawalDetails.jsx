@@ -19,7 +19,7 @@ const fileOf = async (f) => (f ? { fileName: f.name, mimeType: f.type || 'applic
 export const printRequest = (r, siblings = []) => openPrint(withdrawalFormHtml({
   code: r.code, createdAt: r.createdAt, branchName: r.branchName, academicYear: r.academicYear, source: 'LINK', parent: r.parent,
   students: [r, ...siblings].map((x) => ({ code: x.code, name: x.student.name, id: x.student.id, gradeName: x.student.gradeName, className: x.student.className, section: x.student.section })),
-  reasons: r.reasons, reasonNote: r.reasonNote, newSchool: r.newSchool, expectedDate: r.expectedDate, lastDay: r.lastDay, contactTime: r.contactTime, signatureUrl: r.signatureUrl, signedAt: r.signedAt,
+  reasons: r.reasons, reasonNote: r.reasonNote, newSchool: r.newSchool, expectedDate: r.expectedDate, contactTime: r.contactTime, signatureUrl: r.signatureUrl, signedAt: r.signedAt,
 }, { logoUrl: logoUrl(), office: r }));
 
 // One request: the parent's form, every contact and decision, and what the
@@ -86,7 +86,7 @@ export default function WithdrawalDetails({ request: r, all = [], onClose, onCha
           <div className="flex flex-wrap gap-1">{(r.reasons || []).map((k) => <Pill key={k} className="bg-slate-50 border-slate-200 text-slate-700">{W_REASON_AR[k]}</Pill>)}</div>
           {r.reasonNote && <p className="text-sm text-slate-700">{r.reasonNote}</p>}
           <p className="text-xs text-slate-500">{t('withdraw.newSchool')}: {r.newSchool || '—'}</p>
-          <p className="text-xs text-slate-500">{t('withdraw.expectedDate')}: <span dir="ltr">{r.expectedDate}</span>{r.lastDay && <> · {t('withdraw.lastDay')}: <span dir="ltr">{r.lastDay}</span></>}</p>
+          <p className="text-xs text-slate-500">{t('withdraw.expectedDate')}: <span dir="ltr">{r.expectedDate}</span></p>
           <p className="text-xs flex flex-wrap gap-3">
             {r.letter?.fileUrl ? <a href={r.letter.fileUrl} target="_blank" rel="noreferrer" className="text-primary inline-flex items-center gap-1"><Paperclip className="w-3.5 h-3.5" />{t('withdrawals.letter')}</a> : <span className="text-amber-700">{t('withdrawals.noLetter')}</span>}
             {r.signatureUrl && <a href={r.signatureUrl} target="_blank" rel="noreferrer" className="text-primary inline-flex items-center gap-1"><FileText className="w-3.5 h-3.5" />{t('withdrawals.signature')}</a>}

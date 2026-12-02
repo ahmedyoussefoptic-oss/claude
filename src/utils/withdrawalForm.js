@@ -88,7 +88,7 @@ ${students.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${ltr(
 <table class="t"><tr><th>سبب السحب</th><td colspan="3"><div class="reasons">${Object.entries(W_REASON_AR).map(([k, v]) => `<span>${box(reasons.has(k))}${esc(v)}</span>`).join('')}</div></td></tr>
 <tr><th>توضيح السبب</th><td colspan="3">${esc(f.reasonNote || '—')}</td></tr>
 <tr><th>المدرسة المنتقل إليها</th><td colspan="3">${esc(f.newSchool || '—')}</td></tr>
-<tr><th>التاريخ المتوقع للسحب</th><td>${ltr(isoDay(f.expectedDate))}</td><th>آخر يوم حضور</th><td>${f.lastDay ? ltr(isoDay(f.lastDay)) : '—'}</td></tr></table></div>
+<tr><th>التاريخ المتوقع للسحب</th><td colspan="3">${ltr(isoDay(f.expectedDate))}</td></tr></table></div>
 <div class="sec"><h4>رابعاً: إقرار ولي الأمر</h4>
 <div class="decl"><ol>${W_ACK_TEXTS.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>
 <div class="sigrow"><div><small>اسم ولي الأمر</small>${esc(p.name)}</div>
@@ -148,5 +148,5 @@ export const EXAMPLE_FORM = {
     { code: 'WD-2026-10002', name: 'اسم الطالبة الثانية', id: '1000000002', gradeName: 'Grade 2', className: 'B', section: 'AMERICAN' },
   ],
   reasons: ['RELOCATION'], reasonNote: 'انتقال عمل ولي الأمر إلى مدينة أخرى.', newSchool: 'اسم المدرسة الجديدة — المدينة',
-  expectedDate: '2026-12-15', lastDay: '2026-12-14', contactTime: 'EVENING', signatureUrl: `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 40"><path d="M6 30 C 20 6, 30 6, 34 26 S 52 34, 60 14 S 78 8, 84 24 S 104 32, 118 12 S 140 20, 154 18" fill="none" stroke="#1f3c64" stroke-width="2"/></svg>')}`, signedAt: Date.UTC(2026, 11, 1, 7, 14),
+  expectedDate: '2026-12-15', contactTime: 'EVENING', signatureUrl: `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 40"><path d="M6 30 C 20 6, 30 6, 34 26 S 52 34, 60 14 S 78 8, 84 24 S 104 32, 118 12 S 140 20, 154 18" fill="none" stroke="#1f3c64" stroke-width="2"/></svg>')}`, signedAt: Date.UTC(2026, 11, 1, 7, 14),
 };

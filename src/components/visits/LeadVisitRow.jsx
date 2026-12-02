@@ -11,6 +11,7 @@ import { formatMinutes } from '../../utils/duration';
 import { INTEREST_LEVELS } from '../../config/platform';
 import StaffPicker from './StaffPicker';
 import PhoneLink from '../common/PhoneLink';
+import AcademicMeeting, { academicReady } from './AcademicMeeting';
 
 // A new-registration visit (leadVisits) on «زيارات الفروع», as returned by
 // listBranchLeadVisits: the family's appointment, arrival, who received
@@ -25,13 +26,14 @@ function ReceiveDialog({ v, platform, onClose, onDone }) {
   const [ids, setIds] = useState(() => (userData?.role === 'RECEPTIONIST' || !user?.uid ? [] : [user.uid]));
   const [note, setNote] = useState('');
   const [interest, setInterest] = useState('');
+  const [academic, setAcademic] = useState({ id: '', note: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
-      await call({ visitId: v.id, action: 'attended', metByIds: ids, note, interest });
+      await call({ visitId: v.id, action: 'attended', metByIds: ids, note, interest, academic });
       onDone();
     } catch (err) {
       setError(err.message);
@@ -44,6 +46,7 @@ function ReceiveDialog({ v, platform, onClose, onDone }) {
         <h3 className="font-bold text-slate-900 flex items-center gap-2"><Handshake className="w-5 h-5 text-teal-600" />{t('branchVisits.lead.receiveTitle')}</h3>
         <p className="text-sm text-slate-600">{v.parentName} — {v.students}</p>
         <StaffPicker visit={{ branch: v.branch, assignedTo: [] }} value={ids} onChange={setIds} label={t('branchVisits.lead.receivedBy')} />
+        <AcademicMeeting branch={v.branch} value={academic} onChange={setAcademic} />
         {platform && (
           <div>
             <label className="block text-xs text-slate-600 mb-1">{t('branchVisits.lead.interest')}</label>
@@ -61,7 +64,7 @@ function ReceiveDialog({ v, platform, onClose, onDone }) {
         {error && <p className="text-sm text-red-600">{error}</p>}
         <div className="flex justify-end gap-2">
           <button onClick={onClose} className="px-4 py-2 text-sm rounded-xl border border-slate-300 bg-white">{t('common.cancel')}</button>
-          <button disabled={busy || !ids.length} onClick={save} className="px-5 py-2 text-sm rounded-xl bg-teal-600 text-white font-medium flex items-center gap-2 disabled:opacity-50">
+          <button disabled={busy || !ids.length || !academicReady(academic)} onClick={save} className="px-5 py-2 text-sm rounded-xl bg-teal-600 text-white font-medium flex items-center gap-2 disabled:opacity-50">
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}{t('branchVisits.lead.receive')}
           </button>
         </div>
@@ -124,6 +127,7 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, o
         </p>
         {v.notes && <p className="text-xs text-slate-500">{v.notes}</p>}
         {v.status === 'ATTENDED' && v.metByName && <p className="text-sm font-medium text-teal-700 mt-1">{t('branchVisits.lead.receivedBy')}: {v.metByName}</p>}
+        {v.academicMet && <p className="text-xs text-indigo-800 mt-0.5">{t('academicMeet.line', { name: v.academicMet.name })}: {v.academicMet.note}</p>}
       </div>
       <div className="md:text-left shrink-0 space-y-1">
         <span className={`inline-block px-2.5 py-1 rounded-md text-xs font-medium border ${pill}`}>{t(`branchVisits.lead.status.${v.status}`, v.status)}</span>

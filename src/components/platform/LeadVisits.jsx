@@ -13,6 +13,7 @@ import { waLink } from '../../utils/whatsapp';
 import { VISIT_TYPES, VISIT_ACTIVE, VISIT_STATUS_STYLES, INTEREST_LEVELS, LEAD_STAGES, usePlatformSettings } from '../../config/platform';
 import { Modal, Field, Pill, Tile, inputCls, btn } from './ui';
 import { leadOpen } from './leadUtils';
+import AcademicMeeting, { academicReady } from '../visits/AcademicMeeting';
 import PhoneLink from '../common/PhoneLink';
 
 // Visit / school-tour appointments for new-customer files (leadVisits):
@@ -53,9 +54,9 @@ export function useVisitTools() {
   // Through leadVisitAction, so the visit, its reserved slot (public-link
   // requests) and the lead's stage / follow-up always move together — the
   // same path the branch visits page uses.
-  const setStatus = async (v, status, _lead, interest) => {
+  const setStatus = async (v, status, _lead, interest, academic = null) => {
     const action = { CONFIRMED: 'confirmed', ATTENDED: 'attended', NO_SHOW: 'noShow', CANCELLED: 'cancel' }[status];
-    await httpsCallable(functions, 'leadVisitAction')({ visitId: v.id, action, interest: interest || '' });
+    await httpsCallable(functions, 'leadVisitAction')({ visitId: v.id, action, interest: interest || '', ...(academic ? { academic } : {}) });
   };
 
   return { t, dateLocale, apiReady, branches, branchName, when, typeLabel, message, logText, logLead, sendApi, markManual, setStatus, userData };
@@ -173,6 +174,7 @@ export function VisitRow({ v, lead, tools, onOpenLead, showLead }) {
   const [error, setError] = useState(null);
   const [attending, setAttending] = useState(false);
   const [interest, setInterest] = useState(lead?.interest || '');
+  const [academic, setAcademic] = useState({ id: '', note: '' });
   const [editing, setEditing] = useState(false);
   const active = VISIT_ACTIVE.includes(v.status);
   const arrived = v.status === 'ARRIVED';
@@ -218,6 +220,7 @@ export function VisitRow({ v, lead, tools, onOpenLead, showLead }) {
             {v.rescheduledCount > 0 && <span>{t('platform.visits.rescheduled', { n: v.rescheduledCount })}</span>}
             {v.arrivedAt?.toDate && <span className="text-rose-700">{t('platform.visits.arrivedAt', { time: `\u2066${format(v.arrivedAt.toDate(), 'h:mm a', { locale: dateLocale })}\u2069`, interpolation: { escapeValue: false }, name: v.arrivedByName || '' })}</span>}
             {v.metByName && <span className="text-emerald-700">{t('platform.visits.metByLine', { name: v.metByName })}</span>}
+            {v.academicMet && <span className="text-indigo-700">{t('academicMeet.line', { name: v.academicMet.name })}: {v.academicMet.note}</span>}
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5 md:justify-end md:max-w-[340px]">
@@ -236,10 +239,11 @@ export function VisitRow({ v, lead, tools, onOpenLead, showLead }) {
       </div>
       {attending && (
         <div className="mt-3 flex flex-wrap items-end gap-2 bg-emerald-50 border border-emerald-100 rounded-xl p-3">
+          <div className="w-full"><AcademicMeeting branch={v.branch} value={academic} onChange={setAcademic} /></div>
           <Field label={t('platform.visits.interestAsk')}>
             <select value={interest} onChange={(e) => setInterest(e.target.value)} className={inputCls}><option value="">—</option>{INTEREST_LEVELS.map((x) => <option key={x} value={x}>{t(`platform.leads.interest.${x}`)}</option>)}</select>
           </Field>
-          <button disabled={!!busy} onClick={run('attend', async () => { await tools.setStatus(v, 'ATTENDED', lead, interest); setAttending(false); })} className={btn.primary}>{busy === 'attend' && <Loader2 className="w-4 h-4 animate-spin" />}{t('platform.visits.attendedSave')}</button>
+          <button disabled={!!busy || !academicReady(academic)} onClick={run('attend', async () => { await tools.setStatus(v, 'ATTENDED', lead, interest, academic); setAttending(false); })} className={btn.primary}>{busy === 'attend' && <Loader2 className="w-4 h-4 animate-spin" />}{t('platform.visits.attendedSave')}</button>
         </div>
       )}
       {error && <p className="text-xs text-red-600 mt-2">{error}</p>}

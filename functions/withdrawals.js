@@ -148,7 +148,7 @@ module.exports = function withdrawalsModule(d) {
     code: x.code, createdAt: ms(x.createdAt), branch: x.student.branch, branchName: x.branchName || "", academicYear: x.academicYear || "",
     parent: { ...x.parent, nationalId: masked ? mask(x.parent.nationalId) : x.parent.nationalId, phone: masked ? mask(x.parent.phone) : x.parent.phone, altPhone: masked ? mask(x.parent.altPhone) : x.parent.altPhone },
     students: [x, ...siblings].map((y) => ({ code: y.code, name: y.student.name, id: masked ? mask(y.student.id) : y.student.id, gradeName: y.student.gradeName, className: y.student.className, section: y.student.section, branchName: y.branchName || "" })),
-    reasons: x.reasons, reasonNote: x.reasonNote, newSchool: x.newSchool, expectedDate: x.expectedDate, lastDay: x.lastDay, contactTime: x.contactTime,
+    reasons: x.reasons, reasonNote: x.reasonNote, newSchool: x.newSchool, expectedDate: x.expectedDate, contactTime: x.contactTime,
     signatureUrl: x.signature?.fileUrl || "", signedAt: ms(x.signedAt), source: x.source || "LINK",
   });
 
@@ -195,7 +195,6 @@ module.exports = function withdrawalsModule(d) {
     const newSchool = str(dd.newSchool, 200);
     if (newSchool.length < 3) throw new HttpsError("invalid-argument", "اكتب اسم المدرسة المنتقل إليها.");
     if (!dayRe.test(dd.expectedDate || "")) throw new HttpsError("invalid-argument", "حدد التاريخ المتوقع للسحب.");
-    const lastDay = dayRe.test(dd.lastDay || "") ? dd.lastDay : "";
     const ack = dd.ack || {};
     if (!["data", "contact", "letter", "handover"].every((k) => ack[k] === true)) throw new HttpsError("invalid-argument", "وافق على الإقرارات.");
     const sig = dd.signature;
@@ -218,7 +217,7 @@ module.exports = function withdrawalsModule(d) {
     const now = Timestamp.now();
     const year = new Date().getMonth() >= 7 ? `${new Date().getFullYear()}/${new Date().getFullYear() + 1}` : `${new Date().getFullYear() - 1}/${new Date().getFullYear()}`;
     const base = {
-      parent, reasons, reasonNote, newSchool, expectedDate: dd.expectedDate, lastDay,
+      parent, reasons, reasonNote, newSchool, expectedDate: dd.expectedDate,
       contactTime: CONTACT_TIMES.includes(dd.contactTime) ? dd.contactTime : "ANY", signature, signedAt: now, ack, letter, source: "LINK",
       academicYear: year, status: "NEW", contacts: [], createdAt: now, updatedAt: now,
     };
@@ -249,7 +248,7 @@ module.exports = function withdrawalsModule(d) {
   // --- staff ------------------------------------------------------------------
   const reqOut = (id, x, u) => ({
     id, code: x.code, status: x.status, student: x.student, branchName: x.branchName || "", parent: x.parent, registeredPhone: x.registeredPhone || "",
-    reasons: x.reasons, reasonNote: x.reasonNote, newSchool: x.newSchool, expectedDate: x.expectedDate, lastDay: x.lastDay, contactTime: x.contactTime,
+    reasons: x.reasons, reasonNote: x.reasonNote, newSchool: x.newSchool, expectedDate: x.expectedDate, contactTime: x.contactTime,
     letter: x.letter || null, signatureUrl: x.signature?.fileUrl || "", signedAt: ms(x.signedAt), academicYear: x.academicYear || "", siblings: x.siblings || [],
     assignedTo: x.assignedTo || [], assignedToNames: x.assignedToNames || [], createdAt: ms(x.createdAt), updatedAt: ms(x.updatedAt),
     contacts: (x.contacts || []).map((c) => ({ ...c, at: ms(c.at) })),

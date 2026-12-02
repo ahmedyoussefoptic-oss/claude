@@ -3039,7 +3039,13 @@
         "hint": "One link per branch: the branch is fixed on the parent's form and recorded on the file.",
         "copy": "Copy link",
         "qr": "Download QR code"
-      }
+      },
+      "setStage": "Set stage manually",
+      "targetStage": "Stage",
+      "usualNext": "usual next",
+      "manualHint": "Manual stage change (e.g. visited and took the test the same day).",
+      "manualTag": "(manual)",
+      "payFirst": "Fees paid before documents"
     },
     "students": {
       "title": "Current students",
@@ -6897,7 +6903,6 @@
     "reasonNote": "Details",
     "newSchool": "New school",
     "expectedDate": "Expected withdrawal date",
-    "lastDay": "Last day at school",
     "contactTime": "Best time to contact you",
     "contactTimes": {
       "MORNING": "Morning",
@@ -7100,5 +7105,15 @@
   "signature": {
     "hint": "Sign here with your finger or mouse",
     "clear": "Clear signature"
+  },
+  "academicMeet": {
+    "title": "Academic affairs meeting (required on the visit)",
+    "who": "Who from academic affairs met the family",
+    "choose": "Choose…",
+    "none": "No academic affairs staff — add them on the Users page",
+    "note": "Academic affairs notes",
+    "notePh": "The student's level, suitable grade, what was discussed…",
+    "required": "Choose who from academic affairs met the family and write their notes.",
+    "line": "Academic affairs ({{name}})"
   }
 }
