@@ -192,6 +192,8 @@ module.exports = function withdrawalsModule(d) {
     if (!reasons.length) throw new HttpsError("invalid-argument", "اختر سبب السحب.");
     const reasonNote = str(dd.reasonNote, 1000);
     if (reasons.includes("OTHER") && !reasonNote) throw new HttpsError("invalid-argument", "وضّح السبب «أخرى».");
+    const newSchool = str(dd.newSchool, 200);
+    if (newSchool.length < 3) throw new HttpsError("invalid-argument", "اكتب اسم المدرسة المنتقل إليها.");
     if (!dayRe.test(dd.expectedDate || "")) throw new HttpsError("invalid-argument", "حدد التاريخ المتوقع للسحب.");
     const lastDay = dayRe.test(dd.lastDay || "") ? dd.lastDay : "";
     const ack = dd.ack || {};
@@ -216,7 +218,7 @@ module.exports = function withdrawalsModule(d) {
     const now = Timestamp.now();
     const year = new Date().getMonth() >= 7 ? `${new Date().getFullYear()}/${new Date().getFullYear() + 1}` : `${new Date().getFullYear() - 1}/${new Date().getFullYear()}`;
     const base = {
-      parent, reasons, reasonNote, newSchool: str(dd.newSchool, 200), expectedDate: dd.expectedDate, lastDay,
+      parent, reasons, reasonNote, newSchool, expectedDate: dd.expectedDate, lastDay,
       contactTime: CONTACT_TIMES.includes(dd.contactTime) ? dd.contactTime : "ANY", signature, signedAt: now, ack, letter, source: "LINK",
       academicYear: year, status: "NEW", contacts: [], createdAt: now, updatedAt: now,
     };

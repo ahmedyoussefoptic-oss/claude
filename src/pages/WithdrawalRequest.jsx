@@ -68,6 +68,7 @@ export default function WithdrawalRequest() {
   const submit = (e) => {
     e.preventDefault();
     if (!form.reasons.length) { setError(t('withdraw.reasonRequired')); return; }
+    if (!form.newSchool.trim()) { setError(t('withdraw.newSchoolRequired')); return; }
     if (!ACKS.every((k) => acks[k])) { setError(t('withdraw.ackRequired')); return; }
     if (pad.current?.isEmpty()) { setError(t('withdraw.signRequired')); return; }
     run(async () => {
@@ -180,7 +181,7 @@ export default function WithdrawalRequest() {
                 </div>
               </div>
               <div><Label required={form.reasons.includes('OTHER')}>{t('withdraw.reasonNote')}</Label><textarea rows={2} value={form.reasonNote} onChange={set('reasonNote')} className={inputCls} /></div>
-              <div><Label>{t('withdraw.newSchool')}</Label><input value={form.newSchool} onChange={set('newSchool')} className={inputCls} /></div>
+              <div><Label required>{t('withdraw.newSchool')}</Label><input required value={form.newSchool} onChange={set('newSchool')} placeholder={t('withdraw.newSchoolPh')} className={inputCls} /></div>
               <div className="grid grid-cols-2 gap-3">
                 <div><Label required>{t('withdraw.expectedDate')}</Label><input required type="date" min={today()} value={form.expectedDate} onChange={set('expectedDate')} className={inputCls} dir="ltr" /></div>
                 <div><Label>{t('withdraw.lastDay')}</Label><input type="date" value={form.lastDay} onChange={set('lastDay')} className={inputCls} dir="ltr" /></div>

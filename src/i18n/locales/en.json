@@ -6837,7 +6837,7 @@
     "continue": "Continue",
     "needTitle": "What you need",
     "need1": "The student's national ID.",
-    "need2": "The reason and the new school (if any).",
+    "need2": "The reason and the new school's name.",
     "need3": "Your signature on screen at the end.",
     "need4": "The new school's acceptance letter, brought when collecting the file (or attached now).",
     "studentsTitle": "Students to withdraw",
@@ -6908,7 +6908,9 @@
         "APPROVED": "Approved — the student's file is being prepared.",
         "READY": "The file is ready to collect. Please bring the acceptance letter."
       }
-    }
+    },
+    "newSchoolPh": "School name and city",
+    "newSchoolRequired": "Enter the new school's name."
   },
   "withdrawals": {
     "title": "Withdrawal requests",
