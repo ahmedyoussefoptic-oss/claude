@@ -16,7 +16,7 @@ import StudentSurveys from '../components/surveys/StudentSurveys';
 import StudentSupport from '../components/support/StudentSupport';
 import StudentWithdrawals from '../components/withdrawals/StudentWithdrawals';
 import { canSeeWithdrawals } from '../config/withdrawals';
-import { callSupport, STATUS_STYLE as SUPPORT_STATUS_STYLE, attRate } from '../config/support';
+import { callSupport, STATUS_STYLE as SUPPORT_STATUS_STYLE, attRate, typeLabel } from '../config/support';
 import { canSeeAttendance } from '../config/adminPermissions';
 import StudentSmartSearch from '../components/students/StudentSmartSearch';
 import { canAccessTechSupport, canSeeTrips, canSeeModule } from '../utils/scope';
@@ -121,8 +121,8 @@ export default function StudentRecords() {
         return {
           kind: 'support', id: `${x.cycleId}_${x.studentId}`, cycleId: x.cycleId, date: x.at ? new Date(x.at) : null, status: x.status, branch: x.branch,
           studentId: String(x.studentId || '').trim(), studentName: (x.name || '').trim(), stage: '', grade: `${x.grade || ''} ${x.className || ''}`.trim(),
-          assignedToNames: [], number: rate != null ? `${rate}%` : '—', category: t(`support.types.${x.type}`), title: x.cycle,
-          subject: [t(`support.types.${x.type}`), (x.subjects || []).join('، ')].filter(Boolean).join(' — '), parentName: '', parentPhone: x.phone || '',
+          assignedToNames: [], number: rate != null ? `${rate}%` : '—', category: typeLabel(x.type), title: x.cycle,
+          subject: [typeLabel(x.type), (x.subjects || []).join('، ')].filter(Boolean).join(' — '), parentName: '', parentPhone: x.phone || '',
         };
       }),
     ].filter((r) => r.date);

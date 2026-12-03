@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { Loader2, FileDown, Printer, AlertTriangle, MessageCircle, Phone, FileText, Users, CheckCircle2, XCircle, FileSignature, Clock, ClipboardList, BellRing, Check, X, Wand2, ArrowLeftRight, Trash2, RotateCcw } from 'lucide-react';
-import { callSupport, riyadhDay, attRate, absentCount, absentText, time12, TYPE_STYLE, STATUS_STYLE, localPhone, otherType, hasClasses } from '../../config/support';
+import { Loader2, FileDown, Printer, AlertTriangle, MessageCircle, Phone, FileText, Users, CheckCircle2, XCircle, FileSignature, Clock, ClipboardList, BellRing, Check, X, Wand2, Trash2, RotateCcw, Search } from 'lucide-react';
+import { callSupport, riyadhDay, attRate, absentCount, absentText, time12, STATUS_STYLE, localPhone, hasClasses, studentMatches, typeLabel, typeStyle } from '../../config/support';
 import { printPage, escapeHtml as esc } from '../../utils/printPage';
 import ComplaintForm from '../complaints/ComplaintForm';
 import { AutoGroupsModal } from './SupportGroups';
 import { Tile, Pill, btn } from '../platform/ui';
 import StudentPhone from './StudentPhone';
+import TypeSwitch from './TypeSwitch';
+import { NameEn } from './StudentName';
 
 const MARK_SIGN = { P: '✓', L: 'م', A: 'غ', E: 'ع' };
 const day = (ms) => (ms ? new Date(ms + 3 * 3600e3).toISOString().slice(0, 10) : '');
@@ -25,6 +27,7 @@ export default function SupportDashboard({ data, branchName, groupName, reload }
   const c = data.cycle;
   const [att, setAtt] = useState(null);
   const [list, setList] = useState('');
+  const [q, setQ] = useState('');
   const [by, setBy] = useState('group');
   const [openOnly, setOpenOnly] = useState(false);
   const [noteFor, setNoteFor] = useState(null);
@@ -92,7 +95,7 @@ export default function SupportDashboard({ data, branchName, groupName, reload }
   // --- Excel ---------------------------------------------------------------
   const studentRow = (s) => ({
     [t('support.col.student')]: s.name, ID: s.studentId, [t('support.col.grade')]: s.grade, [t('support.dash.class')]: s.className, [t('support.dash.branch')]: branchName(s.branch), [t('support.col.phone')]: localPhone(s.phone),
-    [t('support.col.type')]: t(`support.types.${s.type}`), [t('support.col.subjects')]: s.subjects.join('، '), [t('support.col.reason')]: s.reason, [t('support.col.status')]: t(`support.status.${s.status}`),
+    [t('support.col.type')]: typeLabel(s.type), [t('support.col.subjects')]: s.subjects.join('، '), [t('support.col.reason')]: s.reason, [t('support.col.status')]: t(`support.status.${s.status}`),
     [t('support.dash.statusDay')]: statusDay(s), [t('support.col.nominatedBy')]: s.nominatedByName,
     [t('support.col.answer')]: s.consent ? `${t('support.status.CONSENTED')} — ${s.consent.name}` : s.decline ? `${t('support.status.DECLINED')} — ${s.decline.name}${s.decline.reason ? `: ${s.decline.reason}` : ''}` : '',
     [t('support.col.pledge')]: s.pledge ? `${s.pledge.name} ${day(s.pledge.at)}` : '', [t('support.col.group')]: groupName[s.groupId] || '',
@@ -155,7 +158,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
     const perRow = !g.curriculum && shared.length > 1;
     const meta = [groupCur && `${t('support.curriculum.label')}: ${t(`support.curriculum.${groupCur}`)}`, g.subject && `${t('support.groups.subject')}: ${g.subject}`, g.teacher && `${t('support.groups.teacher')}: ${g.teacher}`, g.room && `${t('support.groups.room')}: ${g.room}`,
       g.supervisorId && supName[g.supervisorId] && `${t('support.dash.supervisor')}: ${supName[g.supervisorId]}`, g.branch && branchName(g.branch), (g.grades || []).join('، ')].filter(Boolean).join(' · ');
-    return chunks.map((ds, ci) => `<div class="sheet"><h3>${esc(g.name)} — ${esc(t(`support.types.${g.type}`))}${chunks.length > 1 ? ` (${ci + 1}/${chunks.length})` : ''}</h3><div class="meta">${esc(meta)}</div>
+    return chunks.map((ds, ci) => `<div class="sheet"><h3>${esc(g.name)} — ${esc(typeLabel(g.type))}${chunks.length > 1 ? ` (${ci + 1}/${chunks.length})` : ''}</h3><div class="meta">${esc(meta)}</div>
 <table><thead><tr><th class="c">#</th><th>${esc(t('support.col.student'))}</th><th>${esc(t('support.col.grade'))}</th>${perRow ? `<th>${esc(t('support.curriculum.label'))}</th>` : ''}${ds.map((d) => `<th class="c" dir="ltr">${d.slice(5)}</th>`).join('')}<th class="c">${esc(t('support.marks.A'))}</th></tr></thead>
 <tbody>${members.map((s, i) => `<tr><td class="c">${i + 1}</td><td>${esc(s.name)}</td><td>${esc(`${s.grade} ${s.className}`)}</td>${perRow ? `<td>${esc(s.curriculum ? t(`support.curriculum.${s.curriculum}`) : '—')}</td>` : ''}${ds.map((d) => `<td class="c">${esc(MARK_SIGN[marks[d]?.[s.studentId]?.s] || '')}</td>`).join('')}<td class="c">${s.att.A || 0}</td></tr>`).join('')}</tbody></table>
 <div class="meta">${esc(t('support.dash.legend'))}</div><div class="sign"><span>${esc(t('support.dash.signSupervisor'))}: ..................</span><span>${esc(t('support.dash.signCoordinator'))}: ..................</span></div></div>`).join('');
@@ -164,7 +167,9 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
 
   if (!att) return <div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-primary" /></div>;
   const tile = (k, icon, tone, sub) => <Tile key={k} label={t(`support.dash.tile.${k}`)} value={lists[k].length} icon={icon} tone={tone} sub={sub} onClick={() => setList(list === k ? '' : k)} active={list === k} />;
-  const picked = list ? lists[list] : [];
+  // A search finds the student in any state (Arabic or English name, ID, class).
+  const picked = q.trim() ? students.filter((s) => studentMatches(s, q)) : list ? lists[list] : [];
+  const shownList = q.trim() ? 'search' : list;
   // Approve / reject from the list: one student, or every nominated one.
   // …and move between remedial / enrichment, or remove from the list.
   const canReview = c.canManage && picked.length > 0;
@@ -173,7 +178,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
     setActError(null);
     try { await callSupport('supportAction', { id: c.id, action, studentIds: ids, note, ...extra }); await reload(); } catch (err) { setActError(err.message); } finally { setBusy(''); }
   };
-  const switchOne = (s) => { const type = otherType(s.type); if (window.confirm(t('support.act.toTypeConfirm', { n: 1, type: t(`support.types.${type}`) }))) review('setType', [s.id], `setType:${s.id}`, '', { type }); };
+  const switchOne = (s, type) => { if (window.confirm(t('support.act.toTypeConfirm', { n: 1, type: typeLabel(type) }))) review('setType', [s.id], `setType:${s.id}`, '', { type }); };
   const undoOne = (s) => { const note = window.prompt(t('support.act.undoConsentConfirm', { n: 1 })); if (note !== null) review('undoConsent', [s.id], `undoConsent:${s.id}`, note); };
   const removeOne = (s) => { if (window.confirm(t('support.act.removeConfirm', { n: 1 }))) review('remove', [s.id], `remove:${s.id}`); };
   const rejectOne = (s) => { const note = window.prompt(t('support.act.rejectReason', { name: s.name })); if (note !== null) review('reject', [s.id], `reject:${s.id}`, note); };
@@ -205,10 +210,12 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
         </div>
       </section>
 
-      {list && (
+      <div className="relative max-w-md"><Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('support.searchStudent')} className="w-full ps-9 pe-3 py-2 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30" /></div>
+
+      {shownList && (
         <section className="bg-white rounded-2xl border border-primary/30 shadow-sm overflow-x-auto">
           <div className="flex items-center justify-between px-4 py-2 border-b border-slate-100">
-            <p className="font-bold text-slate-800 text-sm">{t(`support.dash.tile.${list}`)} ({picked.length})</p>
+            <p className="font-bold text-slate-800 text-sm">{shownList === 'search' ? t('support.searchResults') : t(`support.dash.tile.${list}`)} ({picked.length})</p>
             <div className="flex-1" />
             {c.canManage && nominatedHere.length > 0 && (
               <button type="button" disabled={!!busy} onClick={() => { if (window.confirm(t('support.act.approveAllConfirm', { n: nominatedHere.length }))) review('approve', nominatedHere.map((s) => s.id), 'approveAll'); }} className="me-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60 flex items-center gap-1">
@@ -230,9 +237,9 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
             <tbody className="divide-y divide-slate-100">
               {picked.map((s) => (
                 <tr key={s.id}>
-                  <td className="px-3 py-2">{s.name}<span className="block text-xs text-slate-400">{branchName(s.branch)}{s.nominatedByName ? ` · ${s.nominatedByName}` : ''}</span></td>
+                  <td className="px-3 py-2">{s.name}<NameEn s={s} /><span className="block text-xs text-slate-400">{branchName(s.branch)}{s.nominatedByName ? ` · ${s.nominatedByName}` : ''}</span></td>
                   <td className="px-3 py-2 text-xs">{s.grade} {s.className}</td>
-                  <td className="px-3 py-2"><Pill className={TYPE_STYLE[s.type]}>{t(`support.types.${s.type}`)}</Pill></td>
+                  <td className="px-3 py-2"><Pill className={typeStyle(s.type)}>{typeLabel(s.type)}</Pill></td>
                   <td className="px-3 py-2"><Pill className={STATUS_STYLE[s.status]}>{t(`support.status.${s.status}`)}</Pill></td>
                   <td className="px-3 py-2 text-xs" dir="ltr">{statusDay(s)}</td>
                   <td className="px-3 py-2 text-xs text-slate-600">{callsOf(s.studentId).map(callText).join(' · ')}</td>
@@ -247,7 +254,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
                       )}
                       <span className="flex gap-1 mt-1">
                         {s.status === 'CONSENTED' && <button type="button" disabled={!!busy} title={t('support.act.undoConsent')} onClick={() => undoOne(s)} className="p-1.5 rounded-lg border border-amber-200 text-amber-700 hover:bg-amber-50 disabled:opacity-60">{busy === `undoConsent:${s.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}</button>}
-                        {s.status !== 'WITHDRAWN' && <button type="button" disabled={!!busy} title={t('support.act.toType', { type: t(`support.types.${otherType(s.type)}`) })} onClick={() => switchOne(s)} className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-60">{busy === `setType:${s.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowLeftRight className="w-3.5 h-3.5" />}</button>}
+                        {s.status !== 'WITHDRAWN' && <TypeSwitch type={s.type} disabled={!!busy} busy={busy === `setType:${s.id}`} onPick={(to) => switchOne(s, to)} />}
                         {!hasClasses(s) && <button type="button" disabled={!!busy} title={t('support.act.remove')} onClick={() => removeOne(s)} className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-60">{busy === `remove:${s.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}</button>}
                       </span>
                     </td>
@@ -315,7 +322,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
               return (
                 <tr key={`${a.day}_${a.sid}`}>
                   <td className="px-3 py-2 text-xs whitespace-nowrap" dir="ltr">{a.day}</td>
-                  <td className="px-3 py-2">{s.name || a.sid}<StudentPhone phone={s.phone} className="block" />{a.note && <span className="block text-xs text-slate-500">{a.note}</span>}</td>
+                  <td className="px-3 py-2">{s.name || a.sid}<NameEn s={s} /><StudentPhone phone={s.phone} className="block" />{a.note && <span className="block text-xs text-slate-500">{a.note}</span>}</td>
                   <td className="px-3 py-2 text-xs">{groupName[a.groupId] || ''}</td>
                   <td className="px-3 py-2"><Pill className={wa === 'sent' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : wa === 'failed' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-slate-50 text-slate-500 border-slate-200'}>{t(`support.waState.${wa}`)}</Pill></td>
                   <td className="px-3 py-2 text-xs">{call ? <span className={call.status === 'PENDING' ? 'text-amber-700' : call.status === 'DONE' ? 'text-emerald-700' : 'text-rose-700'}>{callText(call)}{call.assignedName ? ` · ${call.assignedName}` : ''}{call.note ? ` — ${call.note}` : ''}</span> : <span className="text-slate-400">—</span>}</td>
@@ -333,7 +340,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
           <tbody className="divide-y divide-slate-100">
             {mostAbsent.map((s) => (
               <tr key={s.id}>
-                <td className="px-3 py-2">{s.name}<span className="block text-xs text-slate-400">{s.grade} {s.className} · {groupName[s.groupId] || ''}</span><StudentPhone phone={s.phone} /></td>
+                <td className="px-3 py-2">{s.name}<NameEn s={s} /><span className="block text-xs text-slate-400">{s.grade} {s.className} · {groupName[s.groupId] || ''}</span><StudentPhone phone={s.phone} /></td>
                 <td className="px-3 py-2 text-rose-700 font-bold whitespace-nowrap">{absentText(s.att, t)}</td>
                 <td className={`px-3 py-2 text-xs ${rateTone(attRate(s.att))}`}>{attRate(s.att)}%</td>
                 <td className="px-3 py-2 text-xs text-slate-400" dir="ltr">{s.att.lastAbsent || ''}</td>
@@ -354,7 +361,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
       {noteFor && (
         <ComplaintForm onClose={() => setNoteFor(null)}
           onCreated={async ({ id }) => { try { await callSupport('supportAction', { id: c.id, action: 'linkNote', studentIds: [noteFor.id], complaintDocId: id }); await reload(); } catch { /* the note itself is saved */ } }}
-          prefill={{ studentId: noteFor.studentId, details: t('support.dash.noteDetails', { program: t(`support.types.${noteFor.type}`), cycle: c.title, n: absentCount(noteFor.att), rate: attRate(noteFor.att) ?? 0, days: stats.absences.filter((a) => a.sid === noteFor.studentId).map((a) => a.day).join('، ') }) }} />
+          prefill={{ studentId: noteFor.studentId, details: t('support.dash.noteDetails', { program: typeLabel(noteFor.type), cycle: c.title, n: absentCount(noteFor.att), rate: attRate(noteFor.att) ?? 0, days: stats.absences.filter((a) => a.sid === noteFor.studentId).map((a) => a.day).join('، ') }) }} />
       )}
     </div>
   );

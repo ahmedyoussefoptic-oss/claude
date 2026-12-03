@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
 import { Loader2, BookOpenCheck, CheckCircle2, XCircle, FileSignature, AlertTriangle, Clock, CalendarDays } from 'lucide-react';
 import PublicHeader from '../components/common/PublicHeader';
-import { callSupport } from '../config/support';
+import { callSupport, typeLabel } from '../config/support';
 
 const card = 'w-full max-w-xl bg-white p-5 md:p-6 rounded-2xl shadow-sm border border-slate-200';
 const inputCls = 'w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary';
@@ -65,7 +65,7 @@ export default function SupportParent() {
                   <>
                     <div className={`${card} space-y-2 text-sm`}>
                       <p className="text-slate-500">{t('support.parent.student')}: <b className="text-slate-900">{view.student}</b></p>
-                      <p className="text-slate-700">{t('support.parent.nominated', { program: t(`support.types.${view.type}`) })}{view.subjects.length ? ` ${t('support.parent.inSubjects', { subjects: view.subjects.join('، ') })}` : ''}.</p>
+                      <p className="text-slate-700">{t('support.parent.nominated', { program: typeLabel(view.type) })}{view.subjects.length ? ` ${t('support.parent.inSubjects', { subjects: view.subjects.join('، ') })}` : ''}.</p>
                       <p className="flex items-center gap-1.5 text-slate-700"><Clock className="w-4 h-4 text-primary" />{view.when}</p>
                       <p className="flex items-center gap-1.5 text-slate-700"><CalendarDays className="w-4 h-4 text-primary" />{t('support.parent.period')} <span dir="ltr">{view.from} → {view.to}</span></p>
                       <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-6">{t('support.parent.transportNote')}</p>

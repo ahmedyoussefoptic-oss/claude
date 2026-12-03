@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { BookOpenCheck, Loader2, ChevronDown, Printer, FileText, Phone, MessageCircle, AlertTriangle, ExternalLink } from 'lucide-react';
-import { callSupport, STATUS_STYLE, TYPE_STYLE, MARK_STYLE, RATING_STYLE, FINAL_STYLE, attRate, absentCount, excusedText, roundLabel } from '../../config/support';
+import { callSupport, STATUS_STYLE, MARK_STYLE, RATING_STYLE, FINAL_STYLE, attRate, absentCount, excusedText, roundLabel, typeLabel, typeStyle } from '../../config/support';
 import { printPage, escapeHtml as esc } from '../../utils/printPage';
 import { Pill } from '../platform/ui';
 
@@ -32,11 +32,11 @@ export default function StudentSupport({ studentId, className = 'bg-white rounde
   const callText = (x) => `${t(`support.callKind.${x.kind}`)}${x.day ? ` (\u2066${x.day}\u2069)` : ''}: ${x.status === 'PENDING' ? `${t('callTasks.taskStatus.PENDING')}${x.attempts ? ` — ${t('support.student.attempts', { n: x.attempts })}` : ''}` : `${x.result ? t(`callTasks.results.${x.result}`) : t(`callTasks.taskStatus.${x.status}`)}${x.outcome ? ` — ${x.outcome}` : ''}`}${x.assignedName ? ` · ${x.assignedName}` : ''}${x.note ? ` · ${x.note}` : ''}`;
 
   const printPledge = (x) => printPage({
-    title: t('support.student.pledgeTitle'), subtitle: `${x.cycle} · ${t(`support.types.${x.type}`)}`, school: t('trips.print.school'), dir: i18n.dir(), lang: i18n.language,
+    title: t('support.student.pledgeTitle'), subtitle: `${x.cycle} · ${typeLabel(x.type)}`, school: t('trips.print.school'), dir: i18n.dir(), lang: i18n.language,
     css: '.box{border:1px solid #cbd5e1;border-radius:8px;padding:14px;margin-top:10px;line-height:2;font-size:11pt}table{width:100%;border-collapse:collapse;margin-top:12px}td{border:1px solid #cbd5e1;padding:6px 8px;font-size:10pt}td:first-child{background:#f8fafc;width:28%;font-weight:bold}',
     body: `<table>
 <tr><td>${esc(t('support.col.student'))}</td><td>${esc(x.name)} — ${esc(`${x.grade} ${x.className}`)}</td></tr>
-<tr><td>${esc(t('support.col.type'))}</td><td>${esc(t(`support.types.${x.type}`))}${x.subjects.length ? ` — ${esc(x.subjects.join('، '))}` : ''}</td></tr>
+<tr><td>${esc(t('support.col.type'))}</td><td>${esc(typeLabel(x.type))}${x.subjects.length ? ` — ${esc(x.subjects.join('، '))}` : ''}</td></tr>
 <tr><td>${esc(t('support.col.reason'))}</td><td>${esc(x.reason || '—')}</td></tr>
 ${x.decline ? `<tr><td>${esc(t('support.student.declinedOn'))}</td><td>${esc(x.decline.name)} · <span dir="ltr">${day(x.decline.at)}</span>${x.decline.reason ? ` — ${esc(x.decline.reason)}` : ''}</td></tr>` : ''}
 </table>
@@ -63,7 +63,7 @@ ${x.decline ? `<tr><td>${esc(t('support.student.declinedOn'))}</td><td>${esc(x.d
                 <button type="button" onClick={() => setOpen(isOpen ? '' : x.cycleId)} className="w-full text-start p-2.5 hover:bg-slate-50 rounded-lg">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-slate-900">{x.cycle}</span>
-                    <Pill className={TYPE_STYLE[x.type]}>{t(`support.types.${x.type}`)}</Pill>
+                    <Pill className={typeStyle(x.type)}>{typeLabel(x.type)}</Pill>
                     <Pill className={STATUS_STYLE[x.status]}>{t(`support.status.${x.status}`)}</Pill>
                     {rate != null && <span className={`text-xs ${rate < 75 ? 'text-rose-700 font-bold' : 'text-emerald-700'}`}>{t('support.student.attendance', { rate, absent: absentCount(x.att) })}{excusedText(x.att, t)}</span>}
                     {x.absenceAlert && <Pill className="bg-rose-50 text-rose-700 border-rose-200"><AlertTriangle className="w-3 h-3 me-1" />{t('support.student.alert')}</Pill>}

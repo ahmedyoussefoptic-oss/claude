@@ -5579,7 +5579,7 @@
     },
     "all": "All",
     "nominate": "Nominate students",
-    "search": "Search name or ID",
+    "search": "Search by name (Arabic or English) or ID",
     "allTypes": "All programmes",
     "allGrades": "All grades",
     "selectedN": "Selected: {{n}}",
@@ -5617,7 +5617,9 @@
       "removeKept": "{{n}} not removed: they have attendance — withdraw them instead.",
       "ungrouped": "{{n}} left their groups — add them to a group of their new kind.",
       "undoConsent": "Undo consent",
-      "undoConsentConfirm": "Put {{n}} student(s) back to «awaiting consent»? They leave their group (attendance stays) and the parent can answer again from the same link.\nReason (optional):"
+      "undoConsentConfirm": "Put {{n}} student(s) back to «awaiting consent»? They leave their group (attendance stays) and the parent can answer again from the same link.\nReason (optional):",
+      "toTypeAny": "Move to another programme",
+      "move": "Move"
     },
     "copied": "{{n}} links copied.",
     "noWa": "{{n}} students updated. WhatsApp messages are off for this — copy the links or send them with the WhatsApp button by each student.",
@@ -5999,7 +6001,7 @@
       "branch": "Branch",
       "grade": "Grade",
       "allClasses": "All classes",
-      "search": "Or search by student name",
+      "search": "Or search by student name (Arabic or English)",
       "pickClass": "Pick a grade to see its students.",
       "none": "No students.",
       "nominated": "Nominated — {{type}}",
@@ -6188,6 +6190,19 @@
       "noTeachersYet": "No teacher has recorded a class yet.",
       "tSubjects": "Subjects",
       "coverage": "Classes written per group (of the classes so far)"
+    },
+    "searchStudent": "Search a student by Arabic or English name, or ID…",
+    "searchResults": "Search results",
+    "progs": {
+      "button": "Programmes",
+      "title": "Programmes",
+      "hint": "Remedial and Enrichment are built in. Add other programmes (e.g. international test prep, reading) to use them in nominations and groups.",
+      "builtin": "Built in",
+      "nameAr": "Programme name in Arabic",
+      "nameEn": "English name (optional)",
+      "active": "Open for nomination",
+      "add": "Add programme",
+      "offNote": "A programme is never deleted; untick «Open for nomination» to hide it from new nominations — its students and groups stay as they are."
     }
   },
   "mnt": {

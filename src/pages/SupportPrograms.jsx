@@ -4,7 +4,8 @@ import { useSearchParams } from 'react-router-dom';
 import { BookOpenCheck, Plus, Loader2, CalendarDays, Clock, ArrowRight, Pencil, Lock, Unlock, Trash2, Users, UserCheck, ClipboardList, Layers, LayoutDashboard } from 'lucide-react';
 import PageHero from '../components/common/PageHero';
 import { useBranches } from '../hooks/useOrgData';
-import { callSupport, time12 } from '../config/support';
+import { callSupport, time12, allPrograms, typeLabel, typeStyle } from '../config/support';
+import ProgramsEditor from '../components/support/ProgramsEditor';
 import CycleEditor from '../components/support/CycleEditor';
 import SupportStudents from '../components/support/SupportStudents';
 import SupportGroups, { SupportProgramTypes } from '../components/support/SupportGroups';
@@ -27,6 +28,7 @@ export default function SupportPrograms() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [creating, setCreating] = useState(false);
+  const [programsOpen, setProgramsOpen] = useState(false);
 
   const load = useCallback(() => callSupport('supportList', {}).then(setData).catch((err) => setError(err.message)), []);
   useEffect(() => { load(); }, [load]);
@@ -44,7 +46,12 @@ export default function SupportPrograms() {
           { label: t('support.facts.students'), value: total, tone: 'amber' },
           { label: t('support.facts.consented'), value: list.reduce((n, c) => n + (c.counts.CONSENTED || 0), 0), tone: 'green' },
         ]}
-        actions={data?.canCreate && <button type="button" onClick={() => setCreating(true)} className="px-4 py-2 bg-primary text-white rounded-xl text-sm flex items-center gap-2"><Plus className="w-4 h-4" />{t('support.newCycle')}</button>}
+        actions={(data?.canCreate || data?.canPrograms) && (
+          <div className="flex flex-wrap gap-2">
+            {data.canPrograms && <button type="button" onClick={() => setProgramsOpen(true)} className="px-4 py-2 bg-white/90 border border-slate-200 text-slate-800 rounded-xl text-sm flex items-center gap-2"><Layers className="w-4 h-4" />{t('support.progs.button')}</button>}
+            {data.canCreate && <button type="button" onClick={() => setCreating(true)} className="px-4 py-2 bg-primary text-white rounded-xl text-sm flex items-center gap-2"><Plus className="w-4 h-4" />{t('support.newCycle')}</button>}
+          </div>
+        )}
       />
       {error ? <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-rose-600">{error}</div>
         : !data ? <div className="flex justify-center p-16"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
@@ -63,8 +70,7 @@ export default function SupportPrograms() {
                       <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-primary" />{weekdaysText(t, c.weekdays)} <span dir="ltr">{time12(c.startTime)}–{time12(c.endTime)}</span></span>
                     </div>
                     <div className="flex flex-wrap gap-1.5 mt-3 text-[11px]">
-                      <Pill className="bg-amber-50 text-amber-800 border-amber-200">{t('support.types.REMEDIAL')}: {c.counts.REMEDIAL || 0}</Pill>
-                      <Pill className="bg-sky-50 text-sky-700 border-sky-200">{t('support.types.ENRICHMENT')}: {c.counts.ENRICHMENT || 0}</Pill>
+                      {allPrograms().filter((p) => p.builtin || c.counts[p.id]).map((p) => <Pill key={p.id} className={typeStyle(p.id)}>{typeLabel(p.id)}: {c.counts[p.id] || 0}</Pill>)}
                       <Pill className="bg-emerald-50 text-emerald-700 border-emerald-200">{t('support.status.CONSENTED')}: {c.counts.CONSENTED || 0}</Pill>
                       {(c.counts.PENDING_CONSENT || 0) > 0 && <Pill className="bg-amber-50 text-amber-800 border-amber-200">{t('support.status.PENDING_CONSENT')}: {c.counts.PENDING_CONSENT}</Pill>}
                     </div>
@@ -72,6 +78,7 @@ export default function SupportPrograms() {
                 ))}
               </div>
             )}
+      {programsOpen && <ProgramsEditor onClose={() => setProgramsOpen(false)} onSaved={() => { setProgramsOpen(false); load(); }} />}
       {creating && <CycleEditor onClose={() => setCreating(false)} onSaved={(id) => { setCreating(false); setParams({ openId: id }); }} />}
     </div>
   );

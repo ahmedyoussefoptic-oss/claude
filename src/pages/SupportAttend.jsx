@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
 import { Loader2, KeyRound, ClipboardCheck, Check, Save } from 'lucide-react';
 import PublicHeader from '../components/common/PublicHeader';
-import { callSupport, MARKS, MARK_STYLE, time12 } from '../config/support';
+import { callSupport, MARKS, MARK_STYLE, time12, typeLabel } from '../config/support';
+import { NameEn } from '../components/support/StudentName';
 
 const card = 'w-full max-w-2xl bg-white p-4 md:p-5 rounded-2xl shadow-sm border border-slate-200';
 
@@ -77,7 +78,7 @@ export default function SupportAttend() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="font-bold text-slate-900">{g.name}</p>
-                      <p className="text-xs text-slate-500">{[t(`support.types.${g.type}`), g.subject, g.room, g.teacher].filter(Boolean).join(' · ')}</p>
+                      <p className="text-xs text-slate-500">{[typeLabel(g.type), g.subject, g.room, g.teacher].filter(Boolean).join(' · ')}</p>
                     </div>
                     <button type="button" onClick={() => allPresent(g)} className="text-xs px-3 py-1.5 rounded-lg border border-emerald-200 text-emerald-700 flex items-center gap-1"><Check className="w-3.5 h-3.5" />{t('support.attend.allPresent')}</button>
                   </div>
@@ -85,7 +86,7 @@ export default function SupportAttend() {
                     {g.students.map((s) => (
                       <li key={s.id} className="py-2 space-y-1.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-sm font-medium text-slate-900">{s.name} <span className="text-xs text-slate-400" dir="ltr">{s.grade} {s.className}</span></span>
+                          <span className="text-sm font-medium text-slate-900">{s.name} <span className="text-xs text-slate-400" dir="ltr">{s.grade} {s.className}</span><NameEn s={s} /></span>
                           <span className="flex gap-1">
                             {MARKS.map((k) => <button key={k} type="button" onClick={() => setMark(g.id, s.id, k)} className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold ${m[s.id]?.s === k ? MARK_STYLE[k].on : MARK_STYLE[k].off}`}>{t(`support.marks.${k}`)}</button>)}
                           </span>

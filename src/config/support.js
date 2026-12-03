@@ -1,8 +1,37 @@
 import { httpsCallable } from 'firebase/functions';
+import i18n from 'i18next';
 import { functions } from './firebase';
 
+// The programmes: تقوية / إثرائي and those the administration added (see
+// functions/support.js). Every answer of the support functions carries the
+// list, kept here for the labels and pickers.
+const BUILTIN = [
+  { id: 'REMEDIAL', nameAr: 'تقوية', nameEn: 'Remedial', color: 'amber', builtin: true, active: true },
+  { id: 'ENRICHMENT', nameAr: 'إثرائي', nameEn: 'Enrichment', color: 'sky', builtin: true, active: true },
+];
+let PROGRAMS = BUILTIN;
+export const PROGRAM_COLORS = ['violet', 'emerald', 'rose', 'teal', 'orange', 'fuchsia', 'lime', 'indigo', 'slate'];
+const COLOR_STYLE = {
+  amber: 'bg-amber-50 text-amber-800 border-amber-200', sky: 'bg-sky-50 text-sky-700 border-sky-200',
+  violet: 'bg-violet-50 text-violet-700 border-violet-200', emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200', rose: 'bg-rose-50 text-rose-700 border-rose-200',
+  teal: 'bg-teal-50 text-teal-700 border-teal-200', orange: 'bg-orange-50 text-orange-700 border-orange-200', fuchsia: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200',
+  lime: 'bg-lime-50 text-lime-700 border-lime-200', indigo: 'bg-indigo-50 text-indigo-700 border-indigo-200', slate: 'bg-slate-50 text-slate-700 border-slate-200',
+};
+export const colorStyle = (c) => COLOR_STYLE[c] || COLOR_STYLE.slate;
+export const allPrograms = () => PROGRAMS;
+// The programmes offered for a new nomination or group (plus `keep`, the one already chosen).
+export const activeTypes = (keep) => PROGRAMS.filter((p) => p.active || p.id === keep).map((p) => p.id);
+export const programOf = (type) => PROGRAMS.find((p) => p.id === type);
+export const typeLabel = (type) => {
+  const p = programOf(type);
+  if (!p || p.builtin) return i18n.t(`support.types.${type}`, { defaultValue: type || '' });
+  return (i18n.language === 'en' && p.nameEn) || p.nameAr;
+};
+export const typeStyle = (type) => colorStyle(programOf(type)?.color);
+
 // «برامج الدعم» — see functions/support.js.
-export const callSupport = (name, data) => httpsCallable(functions, name)(data).then((r) => r.data);
+export const setPrograms = (list) => { if (Array.isArray(list) && list.length) PROGRAMS = list; };
+export const callSupport = (name, data) => httpsCallable(functions, name)(data).then((r) => { setPrograms(r.data?.programs); return r.data; });
 export const SUPPORT_TYPES = ['REMEDIAL', 'ENRICHMENT'];
 // The curriculum (المنهج) a student is nominated under / a group is for.
 export const SUPPORT_CURRICULA = ['AMERICAN', 'BRITISH'];
@@ -19,7 +48,7 @@ export const STATUS_STYLE = {
   REJECTED: 'bg-slate-100 text-slate-500 border-slate-200',
   WITHDRAWN: 'bg-slate-100 text-slate-500 border-slate-200',
 };
-export const TYPE_STYLE = { REMEDIAL: 'bg-amber-50 text-amber-800 border-amber-200', ENRICHMENT: 'bg-sky-50 text-sky-700 border-sky-200' };
+export const TYPE_STYLE = { REMEDIAL: COLOR_STYLE.amber, ENRICHMENT: COLOR_STYLE.sky };
 export const MARKS = ['P', 'L', 'A', 'E'];
 // The Cycle (round) a student came in with — Cycle 1 carried over, Cycle 2
 // new — in the same groups; only a tag.
@@ -60,4 +89,21 @@ export const localPhone = (p) => { const d = String(p || '').replace(/\D/g, '');
 // Remedial ⇄ enrichment, and whether a student has a class marked (then they
 // can only be withdrawn, not removed from the list).
 export const otherType = (x) => (x === 'REMEDIAL' ? 'ENRICHMENT' : 'REMEDIAL');
+// The other programmes a student can be moved to.
+export const otherTypes = (x) => activeTypes().filter((y) => y !== x);
+
+// A student's name searched in Arabic or English: Arabic letter forms,
+// diacritics and Arabic digits folded; Latin case ignored. Matches every word
+// typed in the Arabic or English name, or a number in the ID / class.
+export const foldName = (s) => String(s || '').normalize('NFKC').toLowerCase()
+  .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+  .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+  .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+  .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export const studentMatches = (s, q) => {
+  const words = foldName(q).split(' ').filter(Boolean);
+  if (!words.length) return true;
+  const hay = foldName([s.name, s.nameAr, s.nameEn, s.studentId, s.id, s.className, s.grade].filter(Boolean).join(' '));
+  return words.every((w) => hay.includes(w));
+};
 export const hasClasses = (s) => ['P', 'L', 'A', 'E'].some((k) => (s.att?.[k] || 0) > 0);

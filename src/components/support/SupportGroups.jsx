@@ -1,12 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus, Pencil, Trash2, Loader2, Users, DoorOpen, UserCheck, GraduationCap, ChevronLeft, ArrowRight, Layers, TrendingUp, Sparkles, Wand2, Combine, BookOpen, Copy, Check, MessageCircle, Power, RefreshCw } from 'lucide-react';
-import { callSupport, SUPPORT_TYPES, SUPPORT_CURRICULA, CURRICULUM_STYLE, TYPE_STYLE, SUBJECTS } from '../../config/support';
+import { callSupport, SUPPORT_CURRICULA, CURRICULUM_STYLE, SUBJECTS, typeLabel, typeStyle, activeTypes, allPrograms, programOf } from '../../config/support';
 import { Modal, Field, Pill, inputCls, btn } from '../platform/ui';
 import { subjectKey, subjectFamily } from '../../utils/supportSubjects';
 
 const PROGRAM_ICON = { REMEDIAL: TrendingUp, ENRICHMENT: Sparkles };
-const PROGRAM_TONE = { REMEDIAL: 'from-amber-50 border-amber-200 text-amber-800', ENRICHMENT: 'from-sky-50 border-sky-200 text-sky-700' };
+const TONE = {
+  amber: 'from-amber-50 border-amber-200 text-amber-800', sky: 'from-sky-50 border-sky-200 text-sky-700', violet: 'from-violet-50 border-violet-200 text-violet-700',
+  emerald: 'from-emerald-50 border-emerald-200 text-emerald-700', rose: 'from-rose-50 border-rose-200 text-rose-700', teal: 'from-teal-50 border-teal-200 text-teal-700',
+  orange: 'from-orange-50 border-orange-200 text-orange-700', fuchsia: 'from-fuchsia-50 border-fuchsia-200 text-fuchsia-700', lime: 'from-lime-50 border-lime-200 text-lime-700',
+  indigo: 'from-indigo-50 border-indigo-200 text-indigo-700', slate: 'from-slate-50 border-slate-200 text-slate-700',
+};
 
 // «Make the groups»: the consented students with no group, into groups by
 // branch, programme, curriculum, stage and subject — each stage apart with its own
@@ -76,7 +81,7 @@ export function AutoGroupsModal({ cycle, type = '', branchName, onClose, onDone 
                   <td className="px-2 py-1.5 font-medium text-slate-900">{r.name}{r.existing ? <span className="ms-1 text-[11px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600">{t('support.auto.existing')}</span> : <span className="ms-1 text-[11px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">{t('support.auto.new')}</span>}
                     {r.merged && <><span className="ms-1 text-[11px] px-1.5 py-0.5 rounded-full bg-violet-50 text-violet-700">{t('support.merge.mergedN', { n: r.members.length })}</span><button type="button" disabled={!!busy} onClick={() => unmerge(r)} className="ms-1 text-[11px] text-rose-600 hover:underline">{t('support.merge.undo')}</button></>}
                     {r.branch && branchName ? <span className="block text-xs text-slate-400">{branchName(r.branch)}</span> : null}</td>
-                  <td className="px-2 py-1.5"><Pill className={TYPE_STYLE[r.type]}>{t(`support.types.${r.type}`)}</Pill></td>
+                  <td className="px-2 py-1.5"><Pill className={typeStyle(r.type)}>{typeLabel(r.type)}</Pill></td>
                   <td className="px-2 py-1.5 whitespace-nowrap">{r.curriculum ? <Pill className={CURRICULUM_STYLE[r.curriculum]}>{t(`support.curriculum.${r.curriculum}`)}</Pill> : <span className="text-xs text-slate-400">{t('support.curriculum.NONE')}</span>}</td>
                   <td className="px-2 py-1.5 text-xs">{(r.stages || [r.stage]).map((x) => t(`support.groups.stages.${x || 'OTHER'}`)).join('، ')}</td>
                   <td className="px-2 py-1.5 text-xs">{r.subject || '—'}</td>
@@ -115,18 +120,18 @@ export function SupportProgramTypes({ data, onOpen, branchName, reload }) {
     {done && <p className="text-sm rounded-xl p-3 border bg-emerald-50 text-emerald-800 border-emerald-100">{t('support.auto.done', { groups: done.created, n: done.placed })}</p>}
     {auto && <AutoGroupsModal cycle={data.cycle} branchName={branchName} onClose={() => setAuto(false)} onDone={async (r) => { setAuto(false); setDone(r); await reload?.(); }} />}
     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-      {SUPPORT_TYPES.map((type) => {
+      {allPrograms().filter((p) => p.active || data.groups.some((g) => g.type === p.id) || data.students.some((s) => s.type === p.id)).map(({ id: type, builtin, nameAr, nameEn, color }) => {
         const groups = data.groups.filter((g) => g.type === type);
         const ids = new Set(groups.map((g) => g.id));
         const inGroups = data.students.filter((s) => s.status === 'CONSENTED' && ids.has(s.groupId)).length;
         const waiting = data.students.filter((s) => s.status === 'CONSENTED' && !s.groupId && s.type === type).length;
-        const Icon = PROGRAM_ICON[type];
+        const Icon = PROGRAM_ICON[type] || BookOpen;
         return (
-          <button key={type} type="button" onClick={() => onOpen(type)} className={`text-start bg-gradient-to-b ${PROGRAM_TONE[type]} to-white border rounded-2xl p-5 hover:shadow-md transition`}>
+          <button key={type} type="button" onClick={() => onOpen(type)} className={`text-start bg-gradient-to-b ${TONE[color] || TONE.slate} to-white border rounded-2xl p-5 hover:shadow-md transition`}>
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-lg font-bold text-slate-900">{t(`support.programs.${type}`)}</p>
-                <p className="text-sm font-medium opacity-80" dir="auto">{t(`support.programs.${type}_en`)}</p>
+                <p className="text-lg font-bold text-slate-900">{builtin ? t(`support.programs.${type}`) : nameAr}</p>
+                <p className="text-sm font-medium opacity-80" dir="auto">{builtin ? t(`support.programs.${type}_en`) : nameEn}</p>
               </div>
               <span className="w-11 h-11 rounded-xl bg-white/80 border border-current/20 flex items-center justify-center shrink-0"><Icon className="w-5 h-5" /></span>
             </div>
@@ -171,7 +176,7 @@ export default function SupportGroups({ data, type, branchName, reload, onOpen, 
     <div className="space-y-4">
       <div>
         <button type="button" onClick={onBack} className="text-sm text-primary flex items-center gap-1 mb-1"><ArrowRight className="w-4 h-4" />{t('support.programs.back')}</button>
-        <h3 className="text-lg font-bold text-slate-900">{t(`support.programs.${type}`)} <span className="text-sm font-medium text-slate-500" dir="auto">— {t(`support.programs.${type}_en`)}</span></h3>
+        <h3 className="text-lg font-bold text-slate-900">{programOf(type)?.builtin === false ? programOf(type).nameAr : t(`support.programs.${type}`)} <span className="text-sm font-medium text-slate-500" dir="auto">— {programOf(type)?.builtin === false ? programOf(type).nameEn || typeLabel(type) : t(`support.programs.${type}_en`)}</span></h3>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {c.canManage && <button type="button" onClick={() => setEditing({ type })} className={btn.primary}><Plus className="w-4 h-4" />{t('support.groups.add')}</button>}
@@ -203,7 +208,7 @@ export default function SupportGroups({ data, type, branchName, reload, onOpen, 
               <div key={g.id} role="button" tabIndex={0} onClick={open} onKeyDown={(e) => { if (e.key === 'Enter') open(); }} className={`bg-white border rounded-2xl p-4 space-y-2 cursor-pointer hover:shadow-sm transition ${on ? 'border-primary ring-2 ring-primary/30' : 'border-slate-200 hover:border-primary/40'}`}>
                 <div className="flex items-start justify-between gap-2">
                   <p className="font-bold text-slate-900 flex items-start gap-2">{picking && <input type="checkbox" checked={on} readOnly className="mt-1" />}{g.name}</p>
-                  <span className="flex flex-wrap justify-end gap-1">{g.curriculum && <Pill className={CURRICULUM_STYLE[g.curriculum]}>{t(`support.curriculum.${g.curriculum}`)}</Pill>}<Pill className={TYPE_STYLE[g.type]}>{t(`support.types.${g.type}`)}</Pill></span>
+                  <span className="flex flex-wrap justify-end gap-1">{g.curriculum && <Pill className={CURRICULUM_STYLE[g.curriculum]}>{t(`support.curriculum.${g.curriculum}`)}</Pill>}<Pill className={typeStyle(g.type)}>{typeLabel(g.type)}</Pill></span>
                 </div>
                 <div className="text-xs text-slate-600 space-y-1">
                   {g.subject && <p className="flex items-center gap-1"><GraduationCap className="w-3.5 h-3.5 text-primary" />{g.subject}{g.grades?.length ? ` · ${g.grades.join('، ')}` : ''}</p>}
@@ -404,7 +409,7 @@ function GroupEditor({ data, branchName, group, onClose, onSaved }) {
       footer={<><button type="button" onClick={onClose} className={btn.ghost}>{t('common.cancel')}</button><button type="button" disabled={busy} onClick={save} className={btn.primary}>{busy && <Loader2 className="w-4 h-4 animate-spin" />}{t('common.save')}</button></>}>
       {error && <div className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{error}</div>}
       <Field label={t('support.groups.name')} required><input value={f.name} onChange={set('name')} placeholder={t('support.groups.namePh')} className={inputCls} /></Field>
-      <Field label={t('support.col.type')}><div className="flex gap-2">{SUPPORT_TYPES.map((x) => <button key={x} type="button" onClick={() => setF((y) => ({ ...y, type: x }))} className={chip(f.type === x)}>{t(`support.types.${x}`)}</button>)}</div></Field>
+      <Field label={t('support.col.type')}><div className="flex flex-wrap gap-2">{activeTypes(group.type).map((x) => <button key={x} type="button" onClick={() => setF((y) => ({ ...y, type: x }))} className={chip(f.type === x)}>{typeLabel(x)}</button>)}</div></Field>
       <Field label={t('support.curriculum.label')} hint={t('support.curriculum.groupHint')}><div className="flex flex-wrap gap-2">{['', ...SUPPORT_CURRICULA].map((x) => <button key={x || 'both'} type="button" onClick={() => setF((y) => ({ ...y, curriculum: x }))} className={chip(f.curriculum === x)}>{x ? t(`support.curriculum.${x}`) : t('support.curriculum.both')}</button>)}</div></Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label={t('common.branch')}><select value={f.branch} onChange={set('branch')} className={inputCls}><option value="">—</option>{branchOptions.map((b) => <option key={b} value={b}>{branchName(b)}</option>)}</select></Field>

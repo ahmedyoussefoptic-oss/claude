@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
 import { Loader2, KeyRound, BookOpen, Save, LogOut, CircleCheck, Award, CalendarDays, Search, ArrowRight, Users, AlertTriangle, Check, ClipboardCheck } from 'lucide-react';
 import PublicHeader from '../components/common/PublicHeader';
-import { callSupport, SUPPORT_TYPES, TYPE_STYLE, CURRICULUM_STYLE, RATINGS, RATING_STYLE, FINALS, FINAL_STYLE, MARKS, MARK_STYLE, SUBJECTS, attRate, time12 } from '../config/support';
+import { callSupport, CURRICULUM_STYLE, RATINGS, RATING_STYLE, FINALS, FINAL_STYLE, MARKS, MARK_STYLE, SUBJECTS, attRate, time12, typeLabel, typeStyle } from '../config/support';
+import { NameEn } from '../components/support/StudentName';
 
 const card = 'w-full max-w-3xl bg-white p-4 md:p-5 rounded-2xl shadow-sm border border-slate-200';
 const inp = 'w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white';
@@ -179,7 +180,7 @@ export default function SupportClass() {
                   <p className="font-bold text-slate-900">{tab === 'lesson' ? t('support.cls.pickGroup') : t('support.cls.pickGroupFinal')}</p>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" onClick={() => setType('')} className={pill(!type)}>{t('support.cls.allTypes')}</button>
-                    {SUPPORT_TYPES.map((x) => <button key={x} type="button" onClick={() => setType(x)} className={pill(type === x)}>{t(`support.types.${x}`)}</button>)}
+                    {[...new Set(groups.map((g) => g.type))].map((x) => <button key={x} type="button" onClick={() => setType(x)} className={pill(type === x)}>{typeLabel(x)}</button>)}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {branches.length > 1 && (
@@ -196,7 +197,7 @@ export default function SupportClass() {
                         <button key={g.id} type="button" disabled={!!busy} onClick={() => load({ gid: g.id, what: `g:${g.id}` })} className="text-start border border-slate-200 rounded-xl p-3 hover:border-primary hover:bg-primary/5 disabled:opacity-60 space-y-1">
                           <p className="font-medium text-slate-900 flex items-center gap-1.5">{busy === `g:${g.id}` && <Loader2 className="w-4 h-4 animate-spin text-primary" />}{g.name}</p>
                           <p className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                            <span className={`px-2 py-0.5 rounded-full border ${TYPE_STYLE[g.type]}`}>{t(`support.types.${g.type}`)}</span>
+                            <span className={`px-2 py-0.5 rounded-full border ${typeStyle(g.type)}`}>{typeLabel(g.type)}</span>
                             {g.curriculum && <span className={`px-2 py-0.5 rounded-full border ${CURRICULUM_STYLE[g.curriculum]}`}>{t(`support.curriculum.${g.curriculum}`)}</span>}
                             <span className="text-slate-500">{[g.subject, g.branchName, g.room].filter(Boolean).join(' · ')}</span>
                             <span className="text-slate-500 flex items-center gap-0.5"><Users className="w-3 h-3" />{g.students}</span>
@@ -215,7 +216,7 @@ export default function SupportClass() {
                     <div className="space-y-1">
                       <p className="font-bold text-slate-900">{info.name}</p>
                       <p className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                        <span className={`px-2 py-0.5 rounded-full border ${TYPE_STYLE[info.type]}`}>{t(`support.types.${info.type}`)}</span>
+                        <span className={`px-2 py-0.5 rounded-full border ${typeStyle(info.type)}`}>{typeLabel(info.type)}</span>
                         {info.curriculum && <span className={`px-2 py-0.5 rounded-full border ${CURRICULUM_STYLE[info.curriculum]}`}>{t(`support.curriculum.${info.curriculum}`)}</span>}
                         <span className="text-slate-500">{[info.subject, info.branchName, info.room, t('support.groups.count', { n: info.students })].filter(Boolean).join(' · ')}</span>
                       </p>
@@ -259,7 +260,7 @@ export default function SupportClass() {
                               const away = ['A', 'E'].includes(m?.s);
                               return (
                                 <li key={x.k} className="py-2.5 space-y-1.5">
-                                  <p className="text-sm font-medium text-slate-900">{x.name} <span className="text-xs text-slate-400" dir="ltr">{`${x.grade} ${x.className}`.trim()}</span></p>
+                                  <p className="text-sm font-medium text-slate-900">{x.name} <span className="text-xs text-slate-400" dir="ltr">{`${x.grade} ${x.className}`.trim()}</span><NameEn s={x} /></p>
                                   {(x.subjects.length > 0 || x.reason) && <p className="text-[11px] text-slate-400">{[x.subjects.join('، '), x.reason].filter(Boolean).join(' — ')}</p>}
                                   <div className="flex flex-wrap items-center justify-between gap-2">
                                     <span className="flex gap-1">
@@ -296,7 +297,7 @@ export default function SupportClass() {
                               <li key={x.k} className="py-2.5 space-y-1.5">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <div>
-                                    <p className="text-sm font-medium text-slate-900">{x.name} <span className="text-xs text-slate-400" dir="ltr">{`${x.grade} ${x.className}`.trim()}</span></p>
+                                    <p className="text-sm font-medium text-slate-900">{x.name} <span className="text-xs text-slate-400" dir="ltr">{`${x.grade} ${x.className}`.trim()}</span><NameEn s={x} /></p>
                                     <p className="text-[11px] text-slate-500">
                                       {rateNow != null && <span className={rateNow < 75 ? 'text-rose-700' : ''}>{t('support.cls.att', { rate: rateNow })}</span>}
                                       {RATINGS.filter((k) => x.perf[k]).map((k) => <span key={k} className="ms-2">{t(`support.ratings.${k}`)}: {x.perf[k]}</span>)}

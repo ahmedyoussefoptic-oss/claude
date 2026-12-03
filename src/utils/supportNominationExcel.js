@@ -1,3 +1,4 @@
+import { allPrograms, foldName } from '../config/support';
 // The teachers' nomination form for the support programmes
 // (public/files/support-nomination-template.xlsx, built by
 // scripts/make_support_nomination_template.py) and reading it back.
@@ -23,6 +24,10 @@ const FIELDS = [
 ];
 export const typeOf = (v) => {
   const s = clean(v).toLowerCase();
+  // An added programme by its name (Arabic or English), before the built-in words.
+  const k = foldName(v);
+  const added = k && allPrograms().find((p) => !p.builtin && p.active && [p.nameAr, p.nameEn].some((n) => n && k.includes(foldName(n))));
+  if (added) return added.id;
   if (/تقوي|علاج|دعم|remed/.test(s)) return 'REMEDIAL';
   if (/إثراء|اثراء|ثراء|تميز|enrich/.test(s)) return 'ENRICHMENT';
   return '';

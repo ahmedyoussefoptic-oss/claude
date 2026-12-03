@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
 import { Loader2, KeyRound, UserPlus, Check, X, Search, Send, CircleCheck, LogOut } from 'lucide-react';
 import PublicHeader from '../components/common/PublicHeader';
-import { callSupport, SUPPORT_TYPES, SUPPORT_CURRICULA, TYPE_STYLE, SUBJECTS } from '../config/support';
+import { callSupport, SUPPORT_CURRICULA, SUBJECTS, studentMatches, typeLabel, typeStyle, activeTypes } from '../config/support';
+import { NameEn } from '../components/support/StudentName';
 
 const card = 'w-full max-w-3xl bg-white p-4 md:p-5 rounded-2xl shadow-sm border border-slate-200';
 const inp = 'w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white';
@@ -66,7 +67,7 @@ export default function SupportNominate() {
   const classes = useMemo(() => [...new Set(inBranch.filter((s) => s.grade === grade).map((s) => s.className).filter(Boolean))].sort(byGrade), [inBranch, grade]);
   const query = q.trim();
   const shown = useMemo(() => {
-    if (query.length >= 2) return inBranch.filter((s) => s.name.includes(query)).slice(0, 60);
+    if (query.length >= 2) return inBranch.filter((s) => studentMatches(s, query)).slice(0, 60);
     if (!grade) return [];
     return inBranch.filter((s) => s.grade === grade && (!cls || s.className === cls));
   }, [inBranch, grade, cls, query]);
@@ -169,10 +170,10 @@ export default function SupportNominate() {
                       <button key={s.k} type="button" disabled={!!blocked} onClick={() => toggle(s)} className={`w-full flex items-center gap-3 px-3 py-2.5 text-start ${on ? 'bg-primary/5' : ''} ${blocked ? 'opacity-70 cursor-not-allowed' : 'hover:bg-slate-50'}`}>
                         <span className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${on ? 'bg-primary border-primary text-white' : 'border-slate-300'}`}>{on && <Check className="w-3.5 h-3.5" />}</span>
                         <span className="flex-1 min-w-0">
-                          <span className="block text-sm font-medium text-slate-900">{s.name}</span>
+                          <span className="block text-sm font-medium text-slate-900">{s.name}</span><NameEn s={s} />
                           <span className="block text-xs text-slate-500"><span dir="ltr">{`${s.grade} ${s.className}`.trim()}</span></span>
                         </span>
-                        {s.inThis && <span className={`text-[11px] px-2 py-0.5 rounded-full border ${TYPE_STYLE[s.inThis]}`}>{t('support.tnom.nominated', { type: t(`support.types.${s.inThis}`) })}</span>}
+                        {s.inThis && <span className={`text-[11px] px-2 py-0.5 rounded-full border ${typeStyle(s.inThis)}`}>{t('support.tnom.nominated', { type: typeLabel(s.inThis) })}</span>}
                         {!s.inThis && s.inOther && <span className="text-[11px] px-2 py-0.5 rounded-full border bg-slate-100 text-slate-600 border-slate-200">{t('support.tnom.inOther', { cycle: s.inOther })}</span>}
                       </button>
                     );
@@ -185,7 +186,7 @@ export default function SupportNominate() {
               <p className="font-bold text-slate-900">{t('support.tnom.step2')}</p>
               <div className="rounded-xl bg-slate-50 border border-slate-100 p-3 space-y-2">
                 <p className="text-xs text-slate-500">{t('support.tnom.defaults')}</p>
-                <div className="flex flex-wrap gap-2">{SUPPORT_TYPES.map((x) => <button key={x} type="button" onClick={() => setDef((d) => ({ ...d, type: x }))} className={chip(def.type === x)}>{t(`support.types.${x}`)}</button>)}</div>
+                <div className="flex flex-wrap gap-2">{activeTypes().map((x) => <button key={x} type="button" onClick={() => setDef((d) => ({ ...d, type: x }))} className={chip(def.type === x)}>{typeLabel(x)}</button>)}</div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input list="tnom-subjects" value={def.subject} onChange={(e) => setDef((d) => ({ ...d, subject: e.target.value }))} placeholder={t('support.tnom.subject')} className={inp} />
                   <input value={def.reason} onChange={(e) => setDef((d) => ({ ...d, reason: e.target.value }))} placeholder={t('support.tnom.reason')} className={inp} />
@@ -199,7 +200,7 @@ export default function SupportNominate() {
                         <p className="text-sm font-medium text-slate-900">{x.name} <span className="text-xs text-slate-500" dir="ltr">{`${x.grade} ${x.className}`.trim()}</span></p>
                         <button type="button" onClick={() => setPicked((l) => l.filter((y) => y.k !== x.k))} className="text-slate-400 hover:text-rose-600"><X className="w-4 h-4" /></button>
                       </div>
-                      <div className="flex flex-wrap gap-2">{SUPPORT_TYPES.map((y) => <button key={y} type="button" onClick={() => edit(x.k, { type: y })} className={chip(x.type === y, TYPE_STYLE[y])}>{t(`support.types.${y}`)}</button>)}</div>
+                      <div className="flex flex-wrap gap-2">{activeTypes().map((y) => <button key={y} type="button" onClick={() => edit(x.k, { type: y })} className={chip(x.type === y, typeStyle(y))}>{typeLabel(y)}</button>)}</div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <input list="tnom-subjects" value={x.subject} onChange={(e) => edit(x.k, { subject: e.target.value })} placeholder={t('support.tnom.subject')} className={inp} />
                         <input value={x.reason} onChange={(e) => edit(x.k, { reason: e.target.value })} placeholder={t('support.tnom.reason')} className={inp} />

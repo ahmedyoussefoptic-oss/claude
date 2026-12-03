@@ -3,8 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { format } from 'date-fns';
 import { UserPlus, Loader2, Check, X, Send, BellRing, FileSignature, Layers, Undo2, Link2, MessageCircle, FileDown, Phone, Search, Upload, FileSpreadsheet, Copy, RefreshCw, Power, Tag, GraduationCap, ArrowLeftRight, Trash2, RotateCcw } from 'lucide-react';
 import { NOMINATION_TEMPLATE_URL, readNominationRows, typeOf, curriculumOf } from '../../utils/supportNominationExcel';
-import { callSupport, SUPPORT_STATUSES, SUPPORT_TYPES, SUPPORT_CURRICULA, CURRICULUM_STYLE, STATUS_STYLE, TYPE_STYLE, SUBJECTS, ROUNDS, roundLabel, attRate, absentCount, absentText, otherType, hasClasses, time12 } from '../../config/support';
+import { callSupport, SUPPORT_STATUSES, SUPPORT_CURRICULA, CURRICULUM_STYLE, STATUS_STYLE, SUBJECTS, ROUNDS, roundLabel, attRate, absentCount, absentText, hasClasses, studentMatches, time12, typeLabel, typeStyle, activeTypes } from '../../config/support';
 import RoundPill from './RoundPill';
+import TypeSwitch from './TypeSwitch';
+import { NameEn } from './StudentName';
 import StudentPhone from './StudentPhone';
 import { waLink } from '../../utils/whatsapp';
 import StudentPicker from '../platform/StudentPicker';
@@ -35,6 +37,7 @@ export default function SupportStudents({ data, branchName, groupName, reload })
   const [roundTo, setRoundTo] = useState('');
   const [curriculum, setCurriculum] = useState('');
   const [curriculumTo, setCurriculumTo] = useState('');
+  const [typeTo, setTypeTo] = useState('');
   const [groupF, setGroupF] = useState('');
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState([]);
@@ -55,7 +58,7 @@ export default function SupportStudents({ data, branchName, groupName, reload })
   const inFilter = students.filter((s) => (!type || s.type === type) && (!branch || s.branch === branch) && (!grade || s.grade === grade)
     && (!round || String(s.round || 0) === round) && (!curriculum || (s.curriculum || 'NONE') === curriculum)
     && (!groupF || (groupF === '__none' ? s.status === 'CONSENTED' && !s.groupId : s.groupId === groupF))
-    && (!q || `${s.name} ${s.studentId} ${s.className}`.includes(q.trim())));
+    && studentMatches(s, q));
   const counts = {};
   inFilter.forEach((s) => { counts[s.status] = (counts[s.status] || 0) + 1; });
   const noGroupN = students.filter((s) => s.status === 'CONSENTED' && !s.groupId).length;
@@ -78,7 +81,7 @@ export default function SupportStudents({ data, branchName, groupName, reload })
     } catch (err) { setNotice({ error: err.message }); } finally { setBusy(''); }
   };
   // Remedial ⇄ enrichment, and removing from the list (none with a class marked).
-  const switchType = (list, type, key) => { if (window.confirm(t('support.act.toTypeConfirm', { n: list.length, type: t(`support.types.${type}`) }))) act('setType', { type }, list.map((s) => s.id), key); };
+  const switchType = (list, type, key) => { if (window.confirm(t('support.act.toTypeConfirm', { n: list.length, type: typeLabel(type) }))) act('setType', { type }, list.map((s) => s.id), key); };
   // The parent hesitates after consenting: back to waiting for the answer.
   const undoConsent = (list, key) => { const note = window.prompt(t('support.act.undoConsentConfirm', { n: list.length })); if (note !== null) act('undoConsent', { note }, list.map((s) => s.id), key); };
   const removeStudents = (list, key) => { if (window.confirm(t('support.act.removeConfirm', { n: list.length }))) act('remove', {}, list.map((s) => s.id), key); };
@@ -95,7 +98,7 @@ export default function SupportStudents({ data, branchName, groupName, reload })
   // The same wording as the consent template (interv_erich2), filled in.
   const dayPart = (x) => { const h = Number(String(x || '').split(':')[0]); return t(`support.wa.part.${h < 12 ? 'am' : h < 15 ? 'noon' : h < 18 ? 'after' : 'eve'}`); };
   const waText = (s) => t('support.wa.consent', {
-    name: s.name, program: t(`support.wa.program.${s.type}`), subjects: s.subjects.length ? s.subjects.join('، ') : t('support.wa.noSubjects'), branch: branchName(s.branch),
+    name: s.name, program: t(`support.wa.program.${s.type}`, { defaultValue: typeLabel(s.type) }), subjects: s.subjects.length ? s.subjects.join('، ') : t('support.wa.noSubjects'), branch: branchName(s.branch),
     days: (c.weekdays || [1, 4]).map((w) => t(`support.weekdays.${w}`)).join(t('support.wa.and')), time: `${time12(c.startTime)}–${time12(c.endTime)} ${dayPart(c.startTime)}`, link: s.link,
   });
 
@@ -103,7 +106,7 @@ export default function SupportStudents({ data, branchName, groupName, reload })
     const XLSX = await import('xlsx');
     const rows = shown.map((s) => ({
       [t('support.col.student')]: s.name, ID: s.studentId, [t('common.branch')]: branchName(s.branch), [t('support.col.grade')]: `${s.grade} ${s.className}`.trim(),
-      [t('support.round.label')]: s.round ? roundLabel(s.round) : '', [t('support.curriculum.label')]: s.curriculum ? t(`support.curriculum.${s.curriculum}`) : '', [t('support.col.type')]: t(`support.types.${s.type}`), [t('support.col.subjects')]: s.subjects.join('، '), [t('support.col.reason')]: s.reason,
+      [t('support.round.label')]: s.round ? roundLabel(s.round) : '', [t('support.curriculum.label')]: s.curriculum ? t(`support.curriculum.${s.curriculum}`) : '', [t('support.col.type')]: typeLabel(s.type), [t('support.col.subjects')]: s.subjects.join('، '), [t('support.col.reason')]: s.reason,
       [t('support.col.status')]: t(`support.status.${s.status}`), [t('support.col.answer')]: s.consent ? `${s.consent.name} ${day(s.consent.at)}` : s.decline ? `${s.decline.name} ${day(s.decline.at)} — ${s.decline.reason || ''}` : '',
       [t('support.col.pledge')]: s.pledge ? `${s.pledge.name} ${day(s.pledge.at)}` : '', [t('support.col.group')]: groupName[s.groupId] || '',
       [t('support.col.present')]: (s.att.P || 0) + (s.att.L || 0), [t('support.col.absent')]: absentCount(s.att), [t('support.marks.E')]: s.att.E || 0, [t('support.col.rate')]: attRate(s.att) ?? '',
@@ -129,7 +132,7 @@ export default function SupportStudents({ data, branchName, groupName, reload })
         {c.status === 'ACTIVE' && <button type="button" onClick={() => setNominating(true)} className={btn.primary}><UserPlus className="w-4 h-4" />{t('support.nominate')}</button>}
         {c.status === 'ACTIVE' && manage && <button type="button" onClick={() => setLinkOpen(true)} className={btn.ghost}><Link2 className="w-4 h-4" />{t('support.tlink.button')}</button>}
         <div className="relative"><Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 right-3" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('support.search')} className={`${sel} pr-9 w-52`} /></div>
-        <select value={type} onChange={(e) => setType(e.target.value)} className={sel}><option value="">{t('support.allTypes')}</option>{SUPPORT_TYPES.map((x) => <option key={x} value={x}>{t(`support.types.${x}`)}</option>)}</select>
+        <select value={type} onChange={(e) => setType(e.target.value)} className={sel}><option value="">{t('support.allTypes')}</option>{[...new Set([...activeTypes(), ...students.map((s) => s.type)])].map((x) => <option key={x} value={x}>{typeLabel(x)}</option>)}</select>
         {branchesIn.length > 1 && <select value={branch} onChange={(e) => setBranch(e.target.value)} className={sel}><option value="">{t('common.allBranches')}</option>{branchesIn.map((b) => <option key={b} value={b}>{branchName(b)}</option>)}</select>}
         <select value={grade} onChange={(e) => setGrade(e.target.value)} className={sel}><option value="">{t('support.allGrades')}</option>{grades.map((g) => <option key={g} value={g}>{g}</option>)}</select>
         {data.groups.length > 0 && <select value={groupF} onChange={(e) => setGroupF(e.target.value)} className={sel}><option value="">{t('support.allGroups')}</option><option value="__none">{`${t('support.dash.tile.noGroup')} (${noGroupN})`}</option>{data.groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select>}
@@ -163,7 +166,7 @@ export default function SupportStudents({ data, branchName, groupName, reload })
             <span className="flex items-center gap-1.5">
               <select value={groupTo} onChange={(e) => setGroupTo(e.target.value)} className={`${sel} py-1.5`}>
                 <option value="">{t('support.act.chooseGroup')}</option>
-                {data.groups.map((g) => <option key={g.id} value={g.id}>{g.name} — {t(`support.types.${g.type}`)}{g.curriculum ? ` · ${t(`support.curriculum.${g.curriculum}`)}` : ''}</option>)}
+                {data.groups.map((g) => <option key={g.id} value={g.id}>{g.name} — {typeLabel(g.type)}{g.curriculum ? ` · ${t(`support.curriculum.${g.curriculum}`)}` : ''}</option>)}
                 <option value="__none">{t('support.act.noGroup')}</option>
               </select>
               <label className="flex items-center gap-1 text-xs text-slate-600"><input type="checkbox" checked={notifyGroup} onChange={(e) => setNotifyGroup(e.target.checked)} />{t('support.act.notify')}</label>
@@ -190,15 +193,23 @@ export default function SupportStudents({ data, branchName, groupName, reload })
             <button type="button" disabled={!!busy} onClick={() => { const note = window.prompt(t('support.act.withdrawReason')); if (note !== null) act('withdraw', { note }); }} className={btn.ghost}><Undo2 className="w-4 h-4" />{t('support.act.withdraw')}</button>
           )}
           {picked.some((s) => s.status === 'CONSENTED') && <button type="button" disabled={!!busy} onClick={() => undoConsent(picked.filter((s) => s.status === 'CONSENTED'), 'undoConsent')} className={btn.ghost}>{busy === 'undoConsent' ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}{t('support.act.undoConsent')}</button>}
-          {['REMEDIAL', 'ENRICHMENT'].map((type) => picked.some((s) => s.type !== type && s.status !== 'WITHDRAWN') && (
-            <button key={type} type="button" disabled={!!busy} onClick={() => switchType(picked.filter((s) => s.type !== type && s.status !== 'WITHDRAWN'), type, 'setType')} className={btn.ghost}>{busy === 'setType' ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowLeftRight className="w-4 h-4" />}{t('support.act.toType', { type: t(`support.types.${type}`) })}</button>
+          {activeTypes().length > 2 ? (
+            <span className="flex items-center gap-1.5">
+              <select value={typeTo} onChange={(e) => setTypeTo(e.target.value)} className={`${sel} py-1.5`}>
+                <option value="">{t('support.act.toTypeAny')}</option>
+                {activeTypes().map((x) => <option key={x} value={x}>{typeLabel(x)}</option>)}
+              </select>
+              <button type="button" disabled={!typeTo || !!busy || !picked.some((s) => s.type !== typeTo && s.status !== 'WITHDRAWN')} onClick={() => switchType(picked.filter((s) => s.type !== typeTo && s.status !== 'WITHDRAWN'), typeTo, 'setType')} className={btn.ghost}>{busy === 'setType' ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowLeftRight className="w-4 h-4" />}{t('support.act.move')}</button>
+            </span>
+          ) : activeTypes().map((type) => picked.some((s) => s.type !== type && s.status !== 'WITHDRAWN') && (
+            <button key={type} type="button" disabled={!!busy} onClick={() => switchType(picked.filter((s) => s.type !== type && s.status !== 'WITHDRAWN'), type, 'setType')} className={btn.ghost}>{busy === 'setType' ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowLeftRight className="w-4 h-4" />}{t('support.act.toType', { type: typeLabel(type) })}</button>
           ))}
           {picked.some((s) => !hasClasses(s)) && <button type="button" disabled={!!busy} onClick={() => removeStudents(picked, 'remove')} className={`${btn.ghost} text-rose-700`}>{busy === 'remove' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}{t('support.act.remove')}</button>}
         </div>
       )}
       {notice && (
         <div className={`text-sm rounded-xl p-3 border ${notice.error ? 'bg-red-50 text-red-700 border-red-100' : 'bg-emerald-50 text-emerald-800 border-emerald-100'}`}>
-          {notice.error || (notice.nominate ? <>{t('support.nomResult', notice.nominate)}{notice.nominate.retagged > 0 && <span className="block text-xs mt-1">{t('support.nom.retagged', { n: notice.nominate.retagged })}</span>}{notice.nominate.otherCycleList?.length > 0 && <span className="block text-xs text-amber-800 mt-1">{t('support.nom.otherCycleList')}: {notice.nominate.otherCycleList.map((x) => `${x.name} (${x.cycle} — ${t(`support.types.${x.type}`)})`).join('، ')}</span>}{notice.nominate.notFoundIds?.length > 0 && <span className="block text-xs text-amber-800 mt-1">{t('support.nom.notFoundIds')}: <span dir="ltr">{notice.nominate.notFoundIds.join('، ')}</span></span>}</> : notice.copied != null ? t('support.copied', { n: notice.copied }) : notice.noWa ? t('support.noWa', { n: notice.done }) : notice.sent != null ? t('support.sentResult', { done: notice.done, sent: notice.sent, failed: notice.failed }) : t('support.doneN', { n: notice.done }))}{notice.kept > 0 && <span className="block text-xs text-amber-800 mt-1">{t('support.act.removeKept', { n: notice.kept })}</span>}{notice.ungrouped > 0 && <span className="block text-xs text-amber-800 mt-1">{t('support.act.ungrouped', { n: notice.ungrouped })}</span>}
+          {notice.error || (notice.nominate ? <>{t('support.nomResult', notice.nominate)}{notice.nominate.retagged > 0 && <span className="block text-xs mt-1">{t('support.nom.retagged', { n: notice.nominate.retagged })}</span>}{notice.nominate.otherCycleList?.length > 0 && <span className="block text-xs text-amber-800 mt-1">{t('support.nom.otherCycleList')}: {notice.nominate.otherCycleList.map((x) => `${x.name} (${x.cycle} — ${typeLabel(x.type)})`).join('، ')}</span>}{notice.nominate.notFoundIds?.length > 0 && <span className="block text-xs text-amber-800 mt-1">{t('support.nom.notFoundIds')}: <span dir="ltr">{notice.nominate.notFoundIds.join('، ')}</span></span>}</> : notice.copied != null ? t('support.copied', { n: notice.copied }) : notice.noWa ? t('support.noWa', { n: notice.done }) : notice.sent != null ? t('support.sentResult', { done: notice.done, sent: notice.sent, failed: notice.failed }) : t('support.doneN', { n: notice.done }))}{notice.kept > 0 && <span className="block text-xs text-amber-800 mt-1">{t('support.act.removeKept', { n: notice.kept })}</span>}{notice.ungrouped > 0 && <span className="block text-xs text-amber-800 mt-1">{t('support.act.ungrouped', { n: notice.ungrouped })}</span>}
           {notice.otherCurriculum > 0 && <span className="block text-xs text-amber-800 mt-1">{t('support.curriculum.skipped', { n: notice.otherCurriculum })}</span>}
         </div>
       )}
@@ -217,8 +228,8 @@ export default function SupportStudents({ data, branchName, groupName, reload })
               return (
                 <tr key={s.id} className="align-top">
                   {manage && <td className="px-2 py-2"><input type="checkbox" checked={selected.includes(s.id)} onChange={(e) => setSelected(e.target.checked ? [...selected, s.id] : selected.filter((x) => x !== s.id))} /></td>}
-                  <td className="px-2 py-2"><p className="font-medium text-slate-900">{s.name}{s.round > 0 && <RoundPill n={s.round} className="ms-1.5" />}{s.curriculum && <Pill className={`ms-1.5 ${CURRICULUM_STYLE[s.curriculum]}`}>{t(`support.curriculum.${s.curriculum}`)}</Pill>}</p><p className="text-xs text-slate-500"><span dir="ltr">{s.studentId}</span> · {branchName(s.branch)} · <span dir="ltr">{s.grade} {s.className}</span></p><StudentPhone phone={s.phone} className="mt-0.5" /></td>
-                  <td className="px-2 py-2"><Pill className={TYPE_STYLE[s.type]}>{t(`support.types.${s.type}`)}</Pill>{s.subjects.length > 0 && <p className="text-xs text-slate-500 mt-1">{s.subjects.join('، ')}</p>}{s.reason && <p className="text-xs text-slate-400 mt-0.5 max-w-56">{s.reason}</p>}</td>
+                  <td className="px-2 py-2"><p className="font-medium text-slate-900">{s.name}{s.round > 0 && <RoundPill n={s.round} className="ms-1.5" />}{s.curriculum && <Pill className={`ms-1.5 ${CURRICULUM_STYLE[s.curriculum]}`}>{t(`support.curriculum.${s.curriculum}`)}</Pill>}</p><NameEn s={s} className="block text-xs text-slate-500" /><p className="text-xs text-slate-500"><span dir="ltr">{s.studentId}</span> · {branchName(s.branch)} · <span dir="ltr">{s.grade} {s.className}</span></p><StudentPhone phone={s.phone} className="mt-0.5" /></td>
+                  <td className="px-2 py-2"><Pill className={typeStyle(s.type)}>{typeLabel(s.type)}</Pill>{s.subjects.length > 0 && <p className="text-xs text-slate-500 mt-1">{s.subjects.join('، ')}</p>}{s.reason && <p className="text-xs text-slate-400 mt-0.5 max-w-56">{s.reason}</p>}</td>
                   <td className="px-2 py-2 whitespace-nowrap"><Pill className={STATUS_STYLE[s.status]}>{t(`support.status.${s.status}`)}</Pill>{s.wa?.status === 'failed' && <p className="text-[11px] text-rose-600 mt-1 max-w-48 whitespace-normal" title={s.wa.error}>{t('support.waFailed')}</p>}{s.sentAt > 0 && <p className="text-[11px] text-slate-400 mt-1">{t('support.sentOn', { day: day(s.sentAt) })}</p>}{s.reviewNote && <p className="text-[11px] text-slate-500 mt-1">{s.reviewNote}</p>}</td>
                   <td className="px-2 py-2 text-xs">
                     {s.consent && <p className="text-emerald-700">✓ {s.consent.name}{s.consent.relation ? ` (${s.consent.relation})` : ''} · {day(s.consent.at)}{s.consent.via === 'STAFF' ? ` · ${t('support.byPhone', { name: s.consent.byName || '' })}` : ''}</p>}
@@ -246,7 +257,7 @@ export default function SupportStudents({ data, branchName, groupName, reload })
                     {manage && (
                       <span className="flex gap-1 mt-1">
                         {s.status === 'CONSENTED' && <button type="button" disabled={!!busy} title={t('support.act.undoConsent')} onClick={() => undoConsent([s], `undoConsent:${s.id}`)} className="p-1.5 rounded-lg border border-amber-200 text-amber-700 hover:bg-amber-50 disabled:opacity-60">{busy === `undoConsent:${s.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}</button>}
-                        {s.status !== 'WITHDRAWN' && <button type="button" disabled={!!busy} title={t('support.act.toType', { type: t(`support.types.${otherType(s.type)}`) })} onClick={() => switchType([s], otherType(s.type), `setType:${s.id}`)} className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-60">{busy === `setType:${s.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowLeftRight className="w-3.5 h-3.5" />}</button>}
+                        {s.status !== 'WITHDRAWN' && <TypeSwitch type={s.type} disabled={!!busy} busy={busy === `setType:${s.id}`} onPick={(to) => switchType([s], to, `setType:${s.id}`)} />}
                         {!hasClasses(s) && <button type="button" disabled={!!busy} title={t('support.act.remove')} onClick={() => removeStudents([s], `remove:${s.id}`)} className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-60">{busy === `remove:${s.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}</button>}
                       </span>
                     )}
@@ -331,7 +342,7 @@ function NominateModal({ cycle, onClose, onDone }) {
     <Modal title={t('support.nom.title')} onClose={onClose} size="max-w-2xl"
       footer={<><button type="button" onClick={onClose} className={btn.ghost}>{t('common.cancel')}</button><button type="button" disabled={busy} onClick={save} className={btn.primary}>{busy && <Loader2 className="w-4 h-4 animate-spin" />}{t('support.nom.submit', { n: ids.length })}</button></>}>
       {error && <div className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{error}</div>}
-      <Field label={t('support.nom.type')} required><div className="flex gap-2">{SUPPORT_TYPES.map((x) => <button key={x} type="button" onClick={() => setType(x)} className={chip(type === x)}>{t(`support.types.${x}`)}</button>)}</div></Field>
+      <Field label={t('support.nom.type')} required><div className="flex flex-wrap gap-2">{activeTypes().map((x) => <button key={x} type="button" onClick={() => setType(x)} className={chip(type === x)}>{typeLabel(x)}</button>)}</div></Field>
       <Field label={t('support.curriculum.label')} hint={t('support.curriculum.nomHint')}>
         <div className="flex flex-wrap gap-1.5">{['', ...SUPPORT_CURRICULA].map((x) => <button key={x || 'roster'} type="button" onClick={() => setCurriculum(x)} className={chip(curriculum === x)}>{x ? t(`support.curriculum.${x}`) : t('support.curriculum.fromRoster')}</button>)}</div>
       </Field>
@@ -373,7 +384,7 @@ function NominateModal({ cycle, onClose, onDone }) {
                   </select>
                   <select value={f.type} onChange={(e) => setFile(f.key, { type: e.target.value })} className="px-2 py-1 border border-slate-200 rounded-lg bg-white">
                     <option value="">{t('support.nom.typeFromFile')}</option>
-                    {SUPPORT_TYPES.map((x) => <option key={x} value={x}>{t(`support.types.${x}`)}</option>)}
+                    {activeTypes().map((x) => <option key={x} value={x}>{typeLabel(x)}</option>)}
                   </select>
                   <button type="button" title={t('support.nom.removeFile')} onClick={() => setFiles((x) => x.filter((y) => y.key !== f.key))} className="text-slate-400 hover:text-rose-600"><X className="w-3.5 h-3.5" /></button>
                 </div>
@@ -392,7 +403,7 @@ function NominateModal({ cycle, onClose, onDone }) {
                       <td className="px-2 py-1.5" dir="ltr">{[r.grade, r.className].filter(Boolean).join(' ')}</td>
                       <td className="px-2 py-1.5 whitespace-nowrap">{r.round || Number(round) ? <RoundPill n={r.round || Number(round)} /> : <span className="text-slate-300">—</span>}</td>
                       <td className="px-2 py-1.5 whitespace-nowrap">{r.curriculum || curriculum ? <Pill className={CURRICULUM_STYLE[r.curriculum || curriculum]}>{t(`support.curriculum.${r.curriculum || curriculum}`)}</Pill> : <span className="text-slate-300">—</span>}</td>
-                      <td className="px-2 py-1.5">{r.type ? <Pill className={TYPE_STYLE[r.type]}>{t(`support.types.${r.type}`)}</Pill> : <span className="text-amber-700">{t(`support.types.${type}`)}*</span>}</td>
+                      <td className="px-2 py-1.5">{r.type ? <Pill className={typeStyle(r.type)}>{typeLabel(r.type)}</Pill> : <span className="text-amber-700">{typeLabel(type)}*</span>}</td>
                       <td className="px-2 py-1.5">{r.subjects.join('، ')}</td>
                       <td className="px-2 py-1.5 max-w-48">{r.reason}</td>
                       <td className="px-2 py-1.5">{r.teacher}</td>
@@ -402,7 +413,7 @@ function NominateModal({ cycle, onClose, onDone }) {
               </table>
             </div>
           )}
-          {noType > 0 && <p className="text-xs text-amber-700">{t('support.nom.noTypeRows', { n: noType, type: t(`support.types.${type}`) })}</p>}
+          {noType > 0 && <p className="text-xs text-amber-700">{t('support.nom.noTypeRows', { n: noType, type: typeLabel(type) })}</p>}
         </div>
       </Field>
       <p className="text-xs text-slate-500">{cycle.requireApproval && !cycle.canManage ? t('support.nom.needsApproval') : t('support.nom.direct')}</p>

@@ -16,6 +16,15 @@
 // Read and written only here (firestore.rules deny these collections).
 
 const TYPES = ["REMEDIAL", "ENRICHMENT"];
+// The programmes: the two built in (تقوية / إثرائي) and those added by the
+// administration (settings/supportPrograms.list: { id, nameAr, nameEn, color,
+// active }). A programme is never deleted — one no longer offered is made
+// inactive, so the students and groups already in it keep its name.
+const BUILTIN_PROGRAMS = [
+  { id: "REMEDIAL", nameAr: "تقوية", nameEn: "Remedial", color: "amber", builtin: true, active: true },
+  { id: "ENRICHMENT", nameAr: "إثرائي", nameEn: "Enrichment", color: "sky", builtin: true, active: true },
+];
+const PROGRAM_COLORS = ["violet", "emerald", "rose", "teal", "orange", "fuchsia", "lime", "indigo", "slate"];
 // The curriculum (المنهج) a student is nominated under and a group is for —
 // the roster's section (stage_name) unless chosen when nominating.
 const CURRICULA = ["AMERICAN", "BRITISH"];
@@ -32,12 +41,35 @@ const DEFAULT_PLEDGE = "أقرّ أنا ولي أمر الطالب/ة {student} 
 
 module.exports = function supportModule(d) {
   const {
-    db, Timestamp, FieldValue, HttpsError, onCall, onSchedule, crypto, str, callerHasBranch, callerAll, normalizeDigits, studentGrade, studentSection,
+    db, Timestamp, FieldValue, HttpsError, crypto, str, callerHasBranch, callerAll, normalizeDigits, studentGrade, studentSection,
     branchResolver, taqnyatSend, waParam, toIntlNumber, PUBLIC_APP_URL, SCHOOL_NAME, WA_API_ENABLED, riyadhDay, notifyUsers,
     loadActiveUsers, addSupportCallTasks, WA_SECRETS = [],
   } = d;
   const out = {};
   const ms = (ts) => (ts?.toMillis ? ts.toMillis() : 0);
+
+  // --- programmes ------------------------------------------------------------
+  // Loaded (for a minute) before every call, so the names below are at hand;
+  // every call's answer carries the list for the pages (`programs`).
+  let programs = BUILTIN_PROGRAMS;
+  let programsAt = 0;
+  async function loadPrograms(force = false) {
+    if (!force && Date.now() - programsAt < 60e3) return programs;
+    const list = (await db.collection("settings").doc("supportPrograms").get().catch(() => null))?.data()?.list || [];
+    programs = [...BUILTIN_PROGRAMS, ...list.filter((x) => x && /^P[a-z0-9]{4,20}$/.test(x.id) && x.nameAr)
+      .map((x) => ({ id: x.id, nameAr: String(x.nameAr), nameEn: String(x.nameEn || ""), color: PROGRAM_COLORS.includes(x.color) ? x.color : "slate", builtin: false, active: x.active !== false }))];
+    programsAt = Date.now();
+    return programs;
+  }
+  const programOf = (t) => programs.find((x) => x.id === t);
+  // Any programme (an existing student or group), or one still offered (a new nomination).
+  const isType = (t) => !!programOf(t);
+  const isActiveType = (t) => !!programOf(t)?.active;
+  const progAr = (t) => TYPE_AR[t] || programOf(t)?.nameAr || "";
+  const withPrograms = (r) => (r && typeof r === "object" && !Array.isArray(r) ? { ...r, programs } : r);
+  const onCall = (opts, fn) => (fn ? d.onCall(opts, async (req) => { await loadPrograms(); return withPrograms(await fn(req)); })
+    : d.onCall(async (req) => { await loadPrograms(); return withPrograms(await opts(req)); }));
+  const onSchedule = (opts, fn) => d.onSchedule(opts, async (ev) => { await loadPrograms(); return fn(ev); });
   const cycles = () => db.collection("supportCycles");
   const token = (n = 24) => Array.from(crypto.randomBytes(n), (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
   const pin = () => String(crypto.randomInt(1000, 10000));
@@ -91,7 +123,7 @@ module.exports = function supportModule(d) {
   const time12 = (t) => { const [h, m] = String(t || "").split(":").map(Number); return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, "0")}`; };
   // The times kept left-to-right inside Arabic text (U+2066 … U+2069).
 const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" و")} \u2066${time12(c.startTime)}–${time12(c.endTime)}\u2069`;
-  const typeName = (t) => `حصص ${TYPE_AR[t] || ""}`;
+  const typeName = (t) => `حصص ${progAr(t)}`;
 
   const cycleOut = (id, c, u) => ({
     id, title: c.title, startDay: c.startDay, endDay: c.endDay, weekdays: c.weekdays || [1, 4], startTime: c.startTime, endTime: c.endTime,
@@ -153,7 +185,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const to = toIntlNumber(e.phone);
     if (!to) throw new Error("لا يوجد رقم جوال لولي الأمر.");
     const params = [
-      e.name, PROGRAM_AR[e.type] || typeName(e.type), (e.subjects || []).length ? e.subjects.join("، ") : "حسب ترشيح المعلم", names[e.branch] || e.branch || "المدرسة",
+      e.name, PROGRAM_AR[e.type] || progAr(e.type), (e.subjects || []).length ? e.subjects.join("، ") : "حسب ترشيح المعلم", names[e.branch] || e.branch || "المدرسة",
       (c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" و"), `\u2066${time12(c.startTime)}–${time12(c.endTime)}\u2069 ${dayPart(c.startTime)}`, parentLink(e),
     ];
     await taqnyatSend({
@@ -228,7 +260,33 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
   out.supportList = onCall(async (request) => {
     const u = await caller(request);
     const snap = await cycles().orderBy("createdAt", "desc").limit(100).get();
-    return { cycles: snap.docs.filter((x) => seesCycle(u, x.data())).map((x) => cycleOut(x.id, x.data(), u)), canCreate: manages(u, { branches: [...(u.branches || []), u.branch].filter(Boolean) }) };
+    return { cycles: snap.docs.filter((x) => seesCycle(u, x.data())).map((x) => cycleOut(x.id, x.data(), u)), canCreate: manages(u, { branches: [...(u.branches || []), u.branch].filter(Boolean) }), canPrograms: managesPrograms(u) };
+  });
+
+  // The programmes list (added ones: name in Arabic and English, colour,
+  // offered or not) — for the whole school, so admins, all-branch upper
+  // management and those given supportManage.
+  const managesPrograms = (u) => u.role === "ADMIN" || u.isOwner === true || u.perms?.supportManage === true || (u.role === "UPPER_MANAGEMENT" && callerAll(u));
+  out.supportSavePrograms = onCall(async (request) => {
+    const u = await caller(request);
+    if (!managesPrograms(u)) throw new HttpsError("permission-denied", "إدارة البرامج للإدارة العليا ومنسق البرامج.");
+    const given = Array.isArray(request.data?.list) ? request.data.list.slice(0, 40) : [];
+    const old = (await loadPrograms(true)).filter((x) => !x.builtin);
+    const seen = new Set();
+    const list = given.map((x) => {
+      const id = /^P[a-z0-9]{4,20}$/.test(x?.id || "") ? x.id : `P${token(8)}`;
+      const nameAr = str(x?.nameAr, 40);
+      if (!nameAr) throw new HttpsError("invalid-argument", "اكتب اسم البرنامج بالعربية.");
+      const key = nameAr.replace(/\s+/g, " ");
+      if (seen.has(key) || BUILTIN_PROGRAMS.some((b) => b.nameAr === key)) throw new HttpsError("invalid-argument", `اسم البرنامج «${nameAr}» مكرر.`);
+      seen.add(key);
+      return { id, nameAr, nameEn: str(x?.nameEn, 40), color: PROGRAM_COLORS.includes(x?.color) ? x.color : "slate", active: x?.active !== false };
+    });
+    // None is dropped: one left out of the list stays, not offered.
+    old.filter((o) => !list.some((x) => x.id === o.id)).forEach((o) => list.push({ id: o.id, nameAr: o.nameAr, nameEn: o.nameEn, color: o.color, active: false }));
+    await db.collection("settings").doc("supportPrograms").set({ list, updatedAt: Timestamp.now(), updatedBy: u.uid, updatedByName: u.name || "" });
+    await loadPrograms(true);
+    return { ok: true };
   });
 
   out.supportSaveCycle = onCall(async (request) => {
@@ -246,8 +304,24 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     return { id: ref.id };
   });
 
+  // A student's name in both languages from the roster (`name` is the English one when the school file has it).
+  const namesOf = (s) => ({ nameAr: str(s?.nameAr, 120), nameEn: /[A-Za-z]/.test(s?.name || "") ? str(s.name, 120) : "" });
+  // Enrollments from before the names were kept get them from the roster
+  // (written back once). Returns enrollment id → { nameAr, nameEn }.
+  async function fillNames(docs) {
+    const filled = new Map();
+    const missing = docs.filter((x) => x.data().nameEn === undefined && x.data().studentId);
+    for (let i = 0; i < missing.length; i += 300) {
+      const chunk = missing.slice(i, i + 300);
+      const stu = await db.getAll(...chunk.map((x) => db.collection("students").doc(String(x.data().studentId))));
+      const batch = db.batch();
+      chunk.forEach((x, j) => { const names = namesOf(stu[j].data()); filled.set(x.id, names); batch.update(x.ref, names); });
+      await batch.commit().catch((err) => console.error("support fillNames", err.message));
+    }
+    return filled;
+  }
   const enrollOut = (x, e, canManage) => ({
-    id: x.id, studentId: e.studentId, name: e.name, branch: e.branch, grade: e.grade, className: e.className, section: e.section || "", curriculum: enrollCurriculum(e),
+    id: x.id, studentId: e.studentId, name: e.name, nameAr: e.nameAr || "", nameEn: e.nameEn || "", branch: e.branch, grade: e.grade, className: e.className, section: e.section || "", curriculum: enrollCurriculum(e),
     type: e.type, subjects: e.subjects || [], reason: e.reason || "", round: e.round || 0, status: e.status, nominatedByName: e.nominatedByName || "", nominatedTeacher: e.nominatedTeacher || "", nominatedTeacherSubject: e.nominatedTeacherSubject || "", nominatedAt: ms(e.nominatedAt),
     reviewNote: e.reviewNote || "", consent: e.consent ? { ...e.consent, at: ms(e.consent.at) } : null, consentUndone: (e.consentUndone || []).slice(-5), decline: e.decline ? { ...e.decline, at: ms(e.decline.at) } : null,
     pledge: e.pledge ? { ...e.pledge, at: ms(e.pledge.at) } : null, groupId: e.groupId || "", att: e.att || {}, hasPhone: !!e.phone,
@@ -264,7 +338,8 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const { ref, c } = await loadCycle(request.data?.id, u);
     const canManage = manages(u, c);
     const [st, gr, sv] = await Promise.all([ref.collection("students").get(), ref.collection("groups").get(), canManage ? ref.collection("supervisors").get() : Promise.resolve({ docs: [] })]);
-    const students = st.docs.filter((x) => callerAll(u) || canManage || callerHasBranch(u, x.data().branch) || x.data().nominatedBy === u.uid).map((x) => enrollOut(x, x.data(), canManage));
+    const filled = await fillNames(st.docs);
+    const students = st.docs.filter((x) => callerAll(u) || canManage || callerHasBranch(u, x.data().branch) || x.data().nominatedBy === u.uid).map((x) => enrollOut(x, { ...x.data(), ...filled.get(x.id) }, canManage));
     return {
       cycle: cycleOut(ref.id, c, u),
       students,
@@ -335,7 +410,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
         const tk = (typeof prev === "string" && /^[a-z0-9]{16,40}$/.test(prev) && prev) || oldToken.get(sid) || token();
         batch.set(db.collection("supportLinks").doc(tk), { kind: "parent", cycleId: ref.id, studentId: sid, fails: 0 });
         batch.set(ref.collection("students").doc(sid), {
-          studentId: sid, name: str(s.nameAr || s.name, 120), branch, grade: studentGrade(s), className: str(s.className, 20), section: studentSection(s) || "",
+          studentId: sid, name: str(s.nameAr || s.name, 120), ...namesOf(s), branch, grade: studentGrade(s), className: str(s.className, 20), section: studentSection(s) || "",
           phone: toIntlNumber(s.mobile) || "", type: row.type || base.type, subjects: row.subjects || base.subjects, reason: row.reason || base.reason, ...(round ? { round } : {}), ...(curriculum ? { curriculum } : {}),
           ...(row.teacher ? { nominatedTeacher: row.teacher } : {}), ...(by.teacherSubject ? { nominatedTeacherSubject: by.teacherSubject, nominatedTeacherStage: by.teacherStage } : {}), ...(by.via ? { nominatedVia: by.via } : {}), status: by.auto ? "APPROVED" : "NOMINATED",
           nominatedBy: by.uid || "", nominatedByName: by.name || "", nominatedAt: now, token: tk, att: {},
@@ -355,7 +430,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
   const rowOf = (x) => {
     const rowSubjects = subjectsOf(x.subjects);
     return {
-      ...(TYPES.includes(x.type) ? { type: x.type } : {}), ...(rowSubjects.length ? { subjects: rowSubjects } : {}), ...(roundOf(x.round) ? { round: roundOf(x.round) } : {}),
+      ...(isActiveType(x.type) ? { type: x.type } : {}), ...(rowSubjects.length ? { subjects: rowSubjects } : {}), ...(roundOf(x.round) ? { round: roundOf(x.round) } : {}),
       ...(curriculumOf(x.curriculum) ? { curriculum: x.curriculum } : {}), ...(str(x.reason, 600) ? { reason: str(x.reason, 600) } : {}), teacher: str(x.teacher, 80),
     };
   };
@@ -370,7 +445,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const per = new Map();
     (Array.isArray(dd.studentIds) ? dd.studentIds : []).forEach((x) => per.set(cleanId(x), {}));
     (Array.isArray(dd.entries) ? dd.entries : []).slice(0, 2000).forEach((x) => { if (x && typeof x === "object") per.set(cleanId(x.studentId), rowOf(x)); });
-    const base = { type: TYPES.includes(dd.type) ? dd.type : null, subjects: subjectsOf(dd.subjects), reason: str(dd.reason, 600), round: roundOf(dd.round), curriculum: curriculumOf(dd.curriculum) };
+    const base = { type: isActiveType(dd.type) ? dd.type : null, subjects: subjectsOf(dd.subjects), reason: str(dd.reason, 600), round: roundOf(dd.round), curriculum: curriculumOf(dd.curriculum) };
     const auto = c.requireApproval === false || manages(u, c);
     return nominate(ref, c, per, base, { uid: u.uid, name: u.name || "", auto }, (b) => callerAll(u) || manages(u, c) || callerHasBranch(u, b));
   });
@@ -460,7 +535,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       students: rows.map((x) => {
         const other = elsewhere.get(x.id);
         return {
-          k: teacherKey(tk, x.id), name: str(x.s.nameAr || x.s.name, 120), branch: x.branch, grade: studentGrade(x.s), className: str(x.s.className, 20),
+          k: teacherKey(tk, x.id), name: str(x.s.nameAr || x.s.name, 120), nameEn: namesOf(x.s).nameEn, branch: x.branch, grade: studentGrade(x.s), className: str(x.s.className, 20),
           ...(here.has(x.id) ? { inThis: here.get(x.id) } : {}), ...(other ? { inOther: other.cycle } : {}),
         };
       }).sort((a, b) => a.name.localeCompare(b.name, "ar")),
@@ -478,7 +553,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const dd = request.data || {};
     const entries = (Array.isArray(dd.entries) ? dd.entries : []).slice(0, 100).filter((x) => x && typeof x === "object" && typeof x.k === "string");
     if (!entries.length) throw new HttpsError("invalid-argument", "اختر الطلاب.");
-    if (entries.some((x) => !TYPES.includes(x.type))) throw new HttpsError("invalid-argument", "اختر البرنامج لكل طالب.");
+    if (entries.some((x) => !isActiveType(x.type))) throw new HttpsError("invalid-argument", "اختر البرنامج لكل طالب.");
     // Key → national ID, over the cycle's branches.
     const branchOf = await branchResolver();
     const snap = await db.collection("students").select("branch", "branchName", "gradeName", "active").get();
@@ -588,7 +663,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     } else if (a === "setType") {
       // Remedial ⇄ enrichment. Groups are of one kind, so a student moved
       // leaves their group (attendance and answers stay).
-      if (!TYPES.includes(dd.type)) throw new HttpsError("invalid-argument", "اختر نوع البرنامج.");
+      if (!isActiveType(dd.type)) throw new HttpsError("invalid-argument", "اختر نوع البرنامج.");
       const rows = list.filter((e) => e.type !== dd.type && e.status !== "WITHDRAWN");
       await write(rows, { type: dd.type, groupId: "", typeChangedAt: now, typeChangedByName: u.name || "" });
       res.done = rows.length;
@@ -630,7 +705,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     } else if (a === "edit") {
       if (list.length !== 1) throw new HttpsError("invalid-argument", "طلب غير صالح.");
       const patch = {};
-      if (TYPES.includes(dd.type)) patch.type = dd.type;
+      if (isActiveType(dd.type)) patch.type = dd.type;
       if (Array.isArray(dd.subjects)) patch.subjects = [...new Set(dd.subjects.map((s) => str(s, 60)).filter(Boolean))].slice(0, 12);
       if (typeof dd.reason === "string") patch.reason = str(dd.reason, 600);
       if (typeof dd.curriculum === "string") patch.curriculum = curriculumOf(dd.curriculum) || FieldValue.delete();
@@ -696,7 +771,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const { ref, c } = await loadCycle(dd.id, u, { manage: true });
     const g = dd.group || {};
     const data = {
-      name: str(g.name, 80), type: TYPES.includes(g.type) ? g.type : "REMEDIAL", branch: str(g.branch, 40), curriculum: curriculumOf(g.curriculum), subject: str(g.subject, 120),
+      name: str(g.name, 80), type: isType(g.type) ? g.type : "REMEDIAL", branch: str(g.branch, 40), curriculum: curriculumOf(g.curriculum), subject: str(g.subject, 120),
       grades: Array.isArray(g.grades) ? g.grades.map((x) => str(x, 10)).filter(Boolean).slice(0, 20) : [],
       teacher: str(g.teacher, 80), room: str(g.room, 40), capacity: Math.max(0, Math.min(200, Math.floor(Number(g.capacity) || 0))),
       supervisorId: str(g.supervisorId, 40), updatedAt: Timestamp.now(),
@@ -752,12 +827,14 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const hit = SUBJECT_KEYS.find(([, re]) => re.test(t));
     return hit ? hit[0] : t.split(/\s+/).map((w) => w.replace(/^ال/, "")).join("");
   };
+  // A programme's word at the head of an automatic group's name.
+  const shortAr = (t) => ({ REMEDIAL: "تقوية", ENRICHMENT: "إثراء" })[t] || progAr(t);
   const subjectFamily = (x) => { const k = subjectKey(String(x || "").split("/")[0]); return SUBJECT_FAMILY[k] || k; };
   out.supportAutoGroups = onCall({ timeoutSeconds: 120, memory: "512MiB" }, async (request) => {
     const u = await caller(request);
     const dd = request.data || {};
     const { ref, c } = await loadCycle(dd.id, u, { manage: true });
-    const onlyType = TYPES.includes(dd.type) ? dd.type : "";
+    const onlyType = isType(dd.type) ? dd.type : "";
     const onlyCurriculum = curriculumOf(dd.curriculum);
     const capacity = Math.max(0, Math.min(200, Math.floor(Number(dd.capacity) || 0)));
     const [st, gr, br] = await Promise.all([ref.collection("students").get(), ref.collection("groups").get(), db.collection("branches").get()]);
@@ -822,7 +899,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       if (!list.length) return;
       const parts = capacity ? Math.ceil(list.length / capacity) : 1;
       const per = Math.ceil(list.length / parts);
-      const base = [`${b.type === "ENRICHMENT" ? "إثراء" : "تقوية"}${subject ? ` ${subject}` : ""}`, byGradeOnly ? [gradeAr(b.grade), classAr(b.cls)].filter(Boolean).join(" ") : STAGE_AR[b.stage], CURRICULUM_AR[b.curriculum] || "", multiBranch && b.branch ? branchName[b.branch] || b.branch : ""].filter(Boolean).join(" — ");
+      const base = [`${shortAr(b.type)}${subject ? ` ${subject}` : ""}`, byGradeOnly ? [gradeAr(b.grade), classAr(b.cls)].filter(Boolean).join(" ") : STAGE_AR[b.stage], CURRICULUM_AR[b.curriculum] || "", multiBranch && b.branch ? branchName[b.branch] || b.branch : ""].filter(Boolean).join(" — ");
       for (let i = 0; i < parts; i++) {
         let name = parts > 1 ? `${base} (${i + 1})` : base;
         for (let n = 2; names.has(name); n++) name = `${base} (${parts > 1 ? `${i + 1}-` : ""}${n})`;
@@ -849,7 +926,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
         const grades = [...new Set(parts.flatMap((p) => p.students.map((e) => String(e.grade || ""))))].sort(gradeSort);
         const clsList = byClass ? [...new Set(parts.flatMap((p) => p.students.map(clsOf)).filter(Boolean))].sort(gradeSort) : [];
         const where = byClass && clsList.length ? `${grades.map(gradeAr).join(" و")} — ${clsList.length > 1 ? `فصول ${clsList.join(" و")}` : classAr(clsList[0])}` : byGradeOnly ? (grades.length > 1 && grades.every((x) => /^G\d+$/i.test(x)) ? `الصفوف ${grades.map((x) => ORD_AR[Number(x.slice(1))] || x).join(" و")}` : grades.map(gradeAr).join(" و")) : stages.map((x) => STAGE_AR[x]).join(" و");
-        const base = [`${parts[0].type === "ENRICHMENT" ? "إثراء" : "تقوية"}${subjects.length ? ` ${subjects.join(" / ")}` : ""}`, where, CURRICULUM_AR[[...curricula][0]] || "",
+        const base = [`${shortAr(parts[0].type)}${subjects.length ? ` ${subjects.join(" / ")}` : ""}`, where, CURRICULUM_AR[[...curricula][0]] || "",
           multiBranch && parts[0].branch ? branchName[parts[0].branch] || parts[0].branch : ""].filter(Boolean).join(" — ");
         name = base;
         for (let n = 2; names.has(name); n++) name = `${base} (${n})`;
@@ -1037,7 +1114,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
   }
   const parentView = (c, e, g) => ({
     student: e.name, type: e.type, subjects: e.subjects || [], cycle: c.title, when: whenText(c), from: c.startDay, to: c.endDay, status: e.status,
-    pledgeText: (c.pledgeText || DEFAULT_PLEDGE).replace(/\{student\}/g, e.name).replace(/\{program\}/g, TYPE_AR[e.type] || ""),
+    pledgeText: (c.pledgeText || DEFAULT_PLEDGE).replace(/\{student\}/g, e.name).replace(/\{program\}/g, progAr(e.type)),
     consent: e.consent ? { name: e.consent.name, at: ms(e.consent.at) } : null, pledge: e.pledge ? { name: e.pledge.name, at: ms(e.pledge.at) } : null,
     group: g ? { name: g.name, room: g.room, teacher: g.teacher } : null, school: SCHOOL_NAME,
   });
@@ -1082,7 +1159,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     if (!["DECLINED", "PLEDGE_SENT", "PLEDGE_SIGNED"].includes(e.status)) throw new HttpsError("failed-precondition", "التعهد غير مطلوب.");
     const name = str(dd.parentName, 80);
     if (!name || dd.agree !== true) throw new HttpsError("invalid-argument", "اكتب الاسم وأقرّ بالتعهد.");
-    const text = (c.pledgeText || DEFAULT_PLEDGE).replace(/\{student\}/g, e.name).replace(/\{program\}/g, TYPE_AR[e.type] || "");
+    const text = (c.pledgeText || DEFAULT_PLEDGE).replace(/\{student\}/g, e.name).replace(/\{program\}/g, progAr(e.type));
     await eRef.update({ status: "PLEDGE_SIGNED", pledge: { name, relation: str(dd.relation, 30), text, at: Timestamp.now() } });
     await refreshCounts(cRef);
     return parentView(c, (await eRef.get()).data(), null);
@@ -1112,7 +1189,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       // Marking opens on the class day itself (and a past class day, until it is closed).
       groups: groups.map((g, i) => ({
         id: g.id, name: g.name, type: g.type, subject: g.subject || "", room: g.room || "", teacher: g.teacher || "",
-        students: lists[i].docs.map((x) => x.data()).filter((e) => e.status === "CONSENTED").map((e) => ({ id: e.studentId, name: e.name, grade: e.grade, className: e.className }))
+        students: lists[i].docs.map((x) => x.data()).filter((e) => e.status === "CONSENTED").map((e) => ({ id: e.studentId, name: e.name, nameEn: e.nameEn || "", grade: e.grade, className: e.className }))
           .sort((a, b) => a.name.localeCompare(b.name, "ar")),
         marks: sessions[i]?.exists ? sessions[i].data().marks || {} : {}, savedAt: sessions[i]?.exists ? ms(sessions[i].data().at) : 0,
       })),
@@ -1304,7 +1381,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
         attendance: sess?.exists ? { byName: sess.data().byName || "", byKind: sess.data().byKind || "supervisor", at: ms(sess.data().at) } : null, canMark,
         lesson: lesson ? { subject: lesson.subject || "", topic: lesson.topic || "", note: lesson.note || "", byName: lesson.byName || "", at: ms(lesson.at) } : null,
         students: kids.filter((e) => e.groupId === g.id).map((e) => ({
-          k: teacherKey(tk, e.studentId), name: e.name, grade: e.grade || "", className: e.className || "", subjects: e.subjects || [], reason: e.reason || "",
+          k: teacherKey(tk, e.studentId), name: e.name, nameEn: e.nameEn || "", grade: e.grade || "", className: e.className || "", subjects: e.subjects || [], reason: e.reason || "",
           mark: marks[e.studentId]?.s || "", markNote: marks[e.studentId]?.note || "", rating: lesson?.ratings?.[e.studentId] || null, att: e.att || {}, perf: perfCount(e),
           final: e.final ? { r: e.final.r, note: e.final.note || "", byName: e.final.byName || "", at: ms(e.final.at) } : null,
         })).sort((a, b) => a.name.localeCompare(b.name, "ar")),
@@ -1320,7 +1397,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
           branchName: branchName[x.branch] || x.branch || "", grades: x.grades || [], students: size[x.id], written: past.filter((d) => lessons.has(`${d}_${x.id}`)),
           dayBy: l ? l.byName || "" : "", daySubject: l ? l.subject || "" : "", dayMine: !!l && titleKey(l.byName) === titleKey(teacher),
         };
-      }).sort((a, b) => TYPES.indexOf(a.type) - TYPES.indexOf(b.type) || a.branchName.localeCompare(b.branchName, "ar") || a.name.localeCompare(b.name, "ar")),
+      }).sort((a, b) => programs.findIndex((p) => p.id === a.type) - programs.findIndex((p) => p.id === b.type) || a.branchName.localeCompare(b.branchName, "ar") || a.name.localeCompare(b.name, "ar")),
       group,
     };
   }
