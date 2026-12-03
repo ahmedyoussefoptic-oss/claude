@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { httpsCallable } from 'firebase/functions';
 import { format } from 'date-fns';
-import { Plus, Loader2, X, FileDown, Printer, Pause, Play, Lock, Upload, Users as UsersIcon, ShieldCheck, ShieldAlert, ShieldQuestion, Flame, ArrowRight, Pencil, Shuffle, Trash2 } from 'lucide-react';
+import { Plus, Loader2, X, FileDown, Printer, Pause, Play, Lock, Upload, Users as UsersIcon, ShieldCheck, ShieldAlert, ShieldQuestion, Flame, ArrowRight, Pencil, Shuffle, Trash2, RotateCcw } from 'lucide-react';
 import { functions } from '../../config/firebase';
 import useAuthStore from '../../stores/useAuthStore';
 import { useBranches } from '../../hooks/useOrgData';
@@ -13,6 +13,8 @@ import { printPage, escapeHtml } from '../../utils/printPage';
 import { Modal, Field, Tile, Pill, inputCls, btn } from '../platform/ui';
 import { readCallSheet, callRows } from '../../utils/callExcel';
 import PhoneLink from '../common/PhoneLink';
+import { CallSearch, ReopenCall } from './callSearch';
+import { callMatches } from '../../utils/callSearch';
 
 const call = (name, data) => httpsCallable(functions, name)(data).then((r) => r.data);
 const riyadhDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(d);
@@ -393,6 +395,7 @@ function CampaignDetails({ id, onBack }) {
   const [moves, setMoves] = useState(null);
   const [notice, setNotice] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [q, setQ] = useState('');
   const today = riyadhDay();
 
   const load = useCallback(() => call('getCallCampaign', { id }).then(setData).catch((err) => setError(err.message)), [id]);
@@ -403,7 +406,7 @@ function CampaignDetails({ id, onBack }) {
   const last = (k) => k.history[k.history.length - 1];
   const late = (k) => k.status === 'PENDING' && k.dueDay < today;
   const shown = tasks.filter((k) => (filter === 'ALL' || (filter === 'LATE' ? late(k) : filter === 'UNASSIGNED' ? !k.assignedTo && k.status === 'PENDING' : filter === 'UNVERIFIED' ? k.history.some((h) => h.verified === false) : k.status === filter))
-    && (!agentFilter || k.assignedTo === agentFilter));
+    && (!agentFilter || k.assignedTo === agentFilter) && callMatches(k, q));
   const perAgent = useMemo(() => {
     const m = {};
     tasks.forEach((k) => {
@@ -552,6 +555,7 @@ function CampaignDetails({ id, onBack }) {
 
       <section className="bg-white rounded-2xl border border-slate-100 shadow-sm">
         <div className="p-4 border-b border-slate-100 flex flex-wrap items-center gap-2">
+          <CallSearch value={q} onChange={setQ} count={shown.length} className="w-full sm:w-80" />
           {['ALL', 'PENDING', 'LATE', 'UNASSIGNED', 'DONE', 'FAILED', 'UNVERIFIED'].map((k) => <button key={k} onClick={() => setFilter(k)} className={`px-3 py-1.5 rounded-lg text-sm ${filter === k ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{t(`callTasks.filters.${k}`)}</button>)}
           <div className="flex-1" />
           {selected.length > 0 && (
@@ -582,7 +586,11 @@ function CampaignDetails({ id, onBack }) {
                   <td className={`${td} text-xs`} dir="ltr">{k.grade}</td>
                   <td className={td}>{k.assignedName || <span className="text-amber-700 text-xs">{t('callTasks.unassigned')}</span>}</td>
                   <td className={`${td} text-xs ${late(k) ? 'text-amber-700 font-bold' : ''}`}>{k.dueAt && k.status === 'PENDING' ? format(k.dueAt, 'yyyy-MM-dd HH:mm') : k.dueDay}</td>
-                  <td className={td}><Pill className={TASK_STYLE[k.status]}>{t(`callTasks.taskStatus.${k.status}`)}</Pill></td>
+                  <td className={td}>
+                    <Pill className={TASK_STYLE[k.status]}>{t(`callTasks.taskStatus.${k.status}`)}</Pill>
+                    {k.lastReopen && <span className="ms-1 inline-flex items-center gap-0.5 text-[11px] text-indigo-700" title={t('callTasks.reopen.by', { name: k.lastReopen.byName, at: k.lastReopen.at ? format(k.lastReopen.at, 'yyyy-MM-dd HH:mm') : '' }) + (k.lastReopen.note ? ` — ${k.lastReopen.note}` : '')}><RotateCcw className="w-3 h-3" />{t('callTasks.reopen.tag')}{k.reopenCount > 1 ? ` ×${k.reopenCount}` : ''}</span>}
+                    {k.status !== 'PENDING' && c.status !== 'CLOSED' && <div className="mt-1"><ReopenCall task={k} onDone={load} /></div>}
+                  </td>
                   <td className={`${td} max-w-56 truncate`} title={k.note}>{k.outcome || (k.result ? t(`callTasks.results.${k.result}`) : '')}{k.note && <span className="block text-xs text-slate-400 truncate">{k.note}</span>}</td>
                   <td className={td}>{k.attempts || ''}</td>
                   <td className={td}><Verify h={last(k)} bevatelSyncAt={data.bevatelSyncAt} />{last(k)?.callAgent && <span className="block text-[11px] text-slate-400">{last(k).callAgent}</span>}</td>

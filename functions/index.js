@@ -7189,6 +7189,7 @@ exports.getCallCampaign = onCall({ timeoutSeconds: 120, memory: "512MiB" }, asyn
         id: x.id, studentName: k.studentName, studentIds: k.studentIds, grade: k.grade, branch: k.branch, phone: k.phone, status: k.status,
         assignedTo: k.assignedTo, assignedName: k.assignedName, dueDay: k.dueDay, dueAt: k.dueAt?.toMillis?.() || null, attempts: k.attempts, outcome: k.outcome || "",
         result: k.result || "", note: k.note || "", completedAt: k.completedAt?.toMillis?.() || null, fileData: k.fileData || [],
+        reopenCount: k.reopenCount || 0, lastReopen: k.lastReopen ? { at: k.lastReopen.at?.toMillis?.() || null, byName: k.lastReopen.byName || "", note: k.lastReopen.note || "" } : null,
         history: (k.history || []).map((h) => ({ result: h.result, outcome: h.outcome || "", note: h.note || "", at: h.at?.toMillis?.() || null, byName: h.byName || "", verified: h.verified ?? null, talkSec: h.talkSec || 0, callAgent: h.callAgent || "" })),
       };
     }),
@@ -7624,6 +7625,44 @@ exports.editCallTaskNote = onCall(async (request) => {
     history[index] = { ...h, note, editedAt: Timestamp.now(), editedById: caller.uid, editedByName: caller.name || "", ...(h.editedAt ? {} : { originalNote: h.note || "" }) };
     tx.update(ref, { history, ...(index === history.length - 1 ? { note } : {}) });
   });
+  return { ok: true };
+});
+
+// Reopening a finished call (answered, or failed: wrong number / no answer
+// three times) when the parent needs another call: its agent or a call
+// supervisor in the branch. It goes back to pending, due now, with a fresh
+// count of unanswered tries; its earlier attempts stay in its history and the
+// reopening is kept in its actions (who, when, why). Not in a closed campaign.
+exports.reopenCallTask = onCall(async (request) => {
+  const caller = await callCaller(request, "agent");
+  const d = request.data || {};
+  const ref = db.collection("callTasks").doc(String(d.taskId || ""));
+  const note = str(d.note, 500);
+  const now = Timestamp.now();
+  const k = await db.runTransaction(async (tx) => {
+    const task = (await tx.get(ref)).data();
+    if (!task) throw new HttpsError("not-found", "لم يتم العثور على الاتصال.");
+    if (task.assignedTo !== caller.uid && !(callRoleOf(caller, "supervisor") && inCallScope(caller, task.branch))) throw new HttpsError("permission-denied", "هذا الاتصال مسند لموظف آخر.");
+    if (task.status === "PENDING") throw new HttpsError("failed-precondition", "هذا الاتصال مفتوح بالفعل.");
+    const camp = (await tx.get(db.collection("callCampaigns").doc(task.campaignId))).data() || {};
+    if (camp.status === "CLOSED") throw new HttpsError("failed-precondition", "الحملة مغلقة؛ لا يمكن إعادة فتح اتصالاتها.");
+    tx.update(ref, {
+      status: "PENDING", dueDay: riyadhDay(), dueAt: null, noAnswerCount: 0, outcome: "", completedAt: null, completedByName: "",
+      reopenCount: FieldValue.increment(1), lastReopen: { at: now, byId: caller.uid, byName: caller.name || "", note, from: task.status, outcome: task.outcome || "" },
+      actions: FieldValue.arrayUnion({ kind: "REOPEN", at: now, byId: caller.uid, byName: caller.name || "", note, from: task.status }),
+    });
+    return task;
+  });
+  const counts = k.status === "DONE" ? { pending: 1, done: -1, answered: -1 } : { pending: 1, failed: -1, ...(k.result === "WRONG_NUMBER" ? { wrong: -1 } : {}) };
+  await db.collection("callCampaigns").doc(k.campaignId).set({
+    counts: Object.fromEntries(Object.entries(counts).map(([key, v]) => [key, FieldValue.increment(v)])),
+    ...(k.status === "DONE" && k.outcome ? { outcomeCounts: { [k.outcome]: FieldValue.increment(-1) } } : {}),
+    updatedAt: now,
+  }, { merge: true });
+  // Reopened by a supervisor: its agent is told.
+  if (k.assignedTo && k.assignedTo !== caller.uid) {
+    await notifyUsers([k.assignedTo], { title: "إعادة فتح اتصال", body: `${k.studentName} — أعاد ${caller.name || "المشرف"} فتح الاتصال (حملة: ${k.campaignTitle || ""})${note ? `: ${note}` : ""}.`, complaintId: k.campaignId, type: "CALL_ASSIGNED" }).catch(() => {});
+  }
   return { ok: true };
 });
 

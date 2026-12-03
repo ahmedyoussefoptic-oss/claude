@@ -4146,6 +4146,19 @@
       "exportFirst": "To keep a copy, use Excel export or print first.",
       "typeName": "Type the campaign's name to confirm",
       "confirm": "Delete for good"
+    },
+    "reopen": {
+      "button": "Reopen",
+      "title": "Reopen call",
+      "hint": "The call goes back to «Due now» so the parent can be called again; its earlier attempts stay in its history.",
+      "note": "Reason for reopening (optional)",
+      "confirm": "Reopen",
+      "tag": "Reopened",
+      "by": "Reopened by {{name}} on {{at}}"
+    },
+    "search": {
+      "placeholder": "Search by student name, mobile or ID…",
+      "count": "{{n}} results"
     }
   },
   "spedForm": {

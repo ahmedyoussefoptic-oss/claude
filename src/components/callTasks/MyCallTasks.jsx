@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { collection, query, where, onSnapshot, doc, getDoc, Timestamp } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { format } from 'date-fns';
-import { Phone, MessageCircle, Loader2, CheckCircle2, PhoneMissed, PhoneOff, Clock, FileText, ChevronDown, ChevronUp, Flame, ListChecks, ShieldCheck, Users as UsersIcon, Timer, AlertTriangle, CalendarClock, Printer, Pencil, Check, X } from 'lucide-react';
+import { Phone, MessageCircle, Loader2, CheckCircle2, PhoneMissed, PhoneOff, Clock, FileText, ChevronDown, ChevronUp, Flame, ListChecks, ShieldCheck, Users as UsersIcon, Timer, AlertTriangle, CalendarClock, Printer, Pencil, Check, X, RotateCcw } from 'lucide-react';
 import { db, functions } from '../../config/firebase';
 import useAuthStore from '../../stores/useAuthStore';
 import { callRoleOf } from '../../config/adminPermissions';
@@ -14,6 +14,8 @@ import { printPage, escapeHtml } from '../../utils/printPage';
 import ComplaintForm from '../complaints/ComplaintForm';
 import { inputCls, btn, Pill } from '../platform/ui';
 import PhoneLink from '../common/PhoneLink';
+import { CallSearch, ReopenCall } from './callSearch';
+import { callMatches } from '../../utils/callSearch';
 
 const riyadhDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(d);
 const ms = (ts) => ts?.toMillis?.() || 0;
@@ -116,6 +118,7 @@ function TaskCard({ task, campaign, open, onToggle, onComplaint }) {
             <span className="text-xs font-normal text-slate-500" dir="ltr">{task.grade}</span>
             {task.priority === 'URGENT' && <Pill className="bg-rose-50 text-rose-700 border-rose-200"><Flame className="w-3 h-3 ml-0.5" />{t('callTasks.urgent')}</Pill>}
             {task.attempts > 0 && <Pill className="bg-amber-50 text-amber-800 border-amber-200">{t('callTasks.attempt', { n: task.attempts + 1 })}</Pill>}
+            {task.lastReopen && <Pill className="bg-indigo-50 text-indigo-700 border-indigo-200"><RotateCcw className="w-3 h-3 ml-0.5" />{t('callTasks.reopen.tag')}</Pill>}
             {task.dueAt && <Pill className="bg-indigo-50 text-indigo-700 border-indigo-200"><CalendarClock className="w-3 h-3 ml-0.5" />{format(task.dueAt.toDate(), 'MM-dd HH:mm')}</Pill>}
             {(task.complaints || []).map((c) => <NotePill key={c.id} c={c} />)}
           </p>
@@ -146,6 +149,7 @@ function TaskCard({ task, campaign, open, onToggle, onComplaint }) {
               ))}
             </div>
           )}
+          {task.lastReopen && <p className="text-xs bg-indigo-50 border border-indigo-100 text-indigo-800 rounded-lg px-2.5 py-1.5">{t('callTasks.reopen.by', { name: task.lastReopen.byName || '', at: format(task.lastReopen.at.toDate(), 'yyyy-MM-dd HH:mm') })}{task.lastReopen.note ? ` — ${task.lastReopen.note}` : ''}</p>}
           {(task.history || []).length > 0 && (
             <ul className="text-xs text-slate-500 space-y-0.5">
               {task.history.map((h, i) => <li key={i}><EditableNote task={task} index={i} prefix={`${format(h.at.toDate(), 'yyyy-MM-dd HH:mm')} — ${t(`callTasks.results.${h.result}`)}`} /></li>)}
@@ -200,6 +204,7 @@ function DoneRow({ task, campaign }) {
         <span className="text-xs text-slate-400 ms-auto">{campaign?.title || task.campaignTitle} · {task.completedAt ? format(task.completedAt.toDate(), 'MM-dd HH:mm') : ''}</span>
       </div>
       {last && <EditableNote task={task} index={task.history.length - 1} className="mt-1" />}
+      {(campaign?.status || 'ACTIVE') !== 'CLOSED' && <div className="mt-1.5"><ReopenCall task={task} /></div>}
     </li>
   );
 }
@@ -230,6 +235,7 @@ export default function MyCallTasks() {
   const [period, setPeriod] = useState('today');
   const [tab, setTab] = useState('DUE');
   const [team, setTeam] = useState(null);
+  const [q, setQ] = useState('');
   const today = riyadhDay();
 
   useEffect(() => {
@@ -285,7 +291,10 @@ export default function MyCallTasks() {
   // Calls I turned into a note in the period (newest first).
   const noted = mine.filter((x) => (x.actions || []).some((a) => a.kind === 'COMPLAINT' && a.byId === user?.uid && ms(a.at) >= startMs))
     .sort((a, b) => Math.max(...(b.actions || []).map((y) => ms(y.at))) - Math.max(...(a.actions || []).map((y) => ms(y.at))));
-  const lists = { DUE: due, RETRY: retry, UPCOMING: upcoming, FINISHED: finished, NOTES: noted };
+  // The search narrows every tab; finished calls are then searched in full, not only the period's.
+  const searched = (list) => (q.trim() ? list.filter((x) => callMatches(x, q)) : list);
+  const allFinished = q.trim() ? mine.filter((x) => x.status !== 'PENDING').sort((a, b) => ms(b.completedAt) - ms(a.completedAt)) : finished;
+  const lists = { DUE: searched(due), RETRY: searched(retry), UPCOMING: searched(upcoming), FINISHED: searched(allFinished), NOTES: searched(noted) };
   // My indicators, the team's and my finished calls as a printable page (PDF).
   const printReport = () => {
     const e = escapeHtml;
@@ -344,13 +353,16 @@ export default function MyCallTasks() {
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm">
-        <div className="p-2 border-b border-slate-100 flex flex-wrap gap-1">
-          {Object.keys(lists).map((k) => <button key={k} type="button" onClick={() => setTab(k)} className={`px-3 py-1.5 rounded-lg text-sm ${tab === k ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{t(`callTasks.my.tab.${k}`)} <span className={tab === k ? 'opacity-80' : 'text-slate-400'}>({lists[k].length})</span></button>)}
+        <div className="p-2 border-b border-slate-100 space-y-2">
+          <CallSearch value={q} onChange={setQ} />
+          <div className="flex flex-wrap gap-1">
+            {Object.keys(lists).map((k) => <button key={k} type="button" onClick={() => setTab(k)} className={`px-3 py-1.5 rounded-lg text-sm ${tab === k ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-100'} ${q.trim() && lists[k].length && tab !== k ? 'ring-1 ring-primary/40' : ''}`}>{t(`callTasks.my.tab.${k}`)} <span className={tab === k ? 'opacity-80' : 'text-slate-400'}>({lists[k].length})</span></button>)}
+          </div>
         </div>
         <div className="p-3">
           {tab === 'RETRY' && retry.length > 0 && <p className="text-xs text-slate-500 mb-2">{t('callTasks.my.retryHint')}</p>}
           {!lists[tab].length ? (
-            <div className="p-8 text-center text-slate-500 text-sm"><ListChecks className="w-7 h-7 mx-auto mb-2 text-emerald-500" />{tab === 'DUE' ? t('callTasks.allDone') : t('callTasks.my.empty')}</div>
+            <div className="p-8 text-center text-slate-500 text-sm"><ListChecks className="w-7 h-7 mx-auto mb-2 text-emerald-500" />{tab === 'DUE' && !q.trim() ? t('callTasks.allDone') : t('callTasks.my.empty')}</div>
           ) : tab === 'FINISHED' || tab === 'NOTES' ? (
             <ul className="space-y-2">{lists[tab].slice(0, 300).map((x) => (x.status === 'PENDING' ? card(x) : <DoneRow key={x.id} task={x} campaign={campaigns[x.campaignId]} />))}</ul>
           ) : (
