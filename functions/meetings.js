@@ -733,7 +733,7 @@ const AUTO_CLOSED_NOTE = "أُغلقت تلقائياً عند بدء المقا
     for (let i = 0; i < list.length; i += 400) {
       const batch = db.batch();
       list.slice(i, i + 400).forEach((inv) => batch.set(db.collection("callTasks").doc(), {
-        campaignId: campRef.id, campaignTitle: title, priority: "NORMAL", phone: inv.callNo, branch: inv.students?.[0]?.branch || "",
+        campaignId: campRef.id, campaignTitle: title, reason: "لم يحضر اجتماع أولياء الأمور", priority: "NORMAL", phone: inv.callNo, branch: inv.students?.[0]?.branch || "",
         studentId: inv.students?.[0]?.id || "", studentIds: (inv.students || []).map((s) => s.id), studentName: names(inv),
         grade: (inv.students || []).map((s) => [s.grade, s.className].filter(Boolean).join(" ")).join("، "),
         status: "PENDING", assignedTo: null, assignedName: "", dueDay: day, dueAt: null, attempts: 0, noAnswerCount: 0, history: [], verifyPending: false,

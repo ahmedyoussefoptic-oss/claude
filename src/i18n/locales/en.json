@@ -6203,6 +6203,83 @@
       "active": "Open for nomination",
       "add": "Add programme",
       "offNote": "A programme is never deleted; untick «Open for nomination» to hide it from new nominations — its students and groups stay as they are."
+    },
+    "noReason": "No reason written",
+    "withdrawReasonLabel": "Withdrawal reason",
+    "ov": {
+      "title": "School programmes summary",
+      "allCycles": "All cycles",
+      "activeOnly": "Active cycles only",
+      "print": "Detailed report (PDF)",
+      "total": "Total",
+      "reportTitle": "School programmes — general report",
+      "more": "Show details (cycles, branches, grades, withdrawal and decline reasons)",
+      "less": "Hide details",
+      "byProgram": "By programme",
+      "byCycle": "By cycle",
+      "byBranch": "By branch",
+      "byGrade": "By grade",
+      "attendDetail": "Attendance detail",
+      "finalTitle": "Final evaluation",
+      "withdrawReasons": "Withdrawal reasons",
+      "declineReasons": "Decline reasons",
+      "withdrawList": "Withdrawn students",
+      "definitions": "Consent and decline rates are of the parents who answered. The withdrawal rate is of all nominated students (rejected excluded). Attendance and absence rates are of the students' marked classes (present and late count as attending; excused absence as absence).",
+      "k": {
+        "students": "Nominated",
+        "consented": "Consented",
+        "declined": "Declined",
+        "pending": "Awaiting answer",
+        "withdrawn": "Withdrawn",
+        "active": "Currently enrolled",
+        "attend": "Attendance rate",
+        "absent": "Absence rate",
+        "alerts": "Repeated absence",
+        "final": "Final evaluation"
+      },
+      "sub": {
+        "groups": "{{n}} groups",
+        "rate": "Rate {{rate}}",
+        "response": "Response rate {{rate}}",
+        "noGroup": "No group: {{n}}",
+        "marks": "of {{n}} student classes",
+        "excused": "Excused {{rate}}",
+        "calls": "Calls: {{n}}",
+        "final": "Clear / partial / none"
+      },
+      "col": {
+        "n": "Nominated",
+        "consented": "Consented",
+        "consentRate": "Consent rate",
+        "declined": "Declined",
+        "declineRate": "Decline rate",
+        "withdrawn": "Withdrawn",
+        "withdrawRate": "Withdrawal rate",
+        "active": "Enrolled",
+        "groups": "Groups",
+        "attendRate": "Attendance",
+        "absentRate": "Absence",
+        "excusedRate": "Of it excused",
+        "alerts": "Repeated absence",
+        "awaiting": "Awaiting"
+      },
+      "att": {
+        "present": "Present",
+        "late": "Late",
+        "absent": "Absent",
+        "excused": "Excused",
+        "marks": "Marked classes"
+      },
+      "wcol": {
+        "student": "Student",
+        "nameEn": "English name",
+        "cycle": "Cycle",
+        "program": "Programme",
+        "branch": "Branch",
+        "grade": "Grade",
+        "reason": "Reason",
+        "date": "Date"
+      }
     }
   },
   "mnt": {

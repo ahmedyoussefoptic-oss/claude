@@ -582,7 +582,7 @@ function CampaignDetails({ id, onBack }) {
               {shown.slice(0, 1000).map((k) => (
                 <tr key={k.id} className={late(k) ? 'bg-amber-50/40' : ''}>
                   <td className={td}>{k.status === 'PENDING' && <input type="checkbox" checked={selected.includes(k.id)} onChange={(e) => setSelected(e.target.checked ? [...selected, k.id] : selected.filter((x) => x !== k.id))} />}</td>
-                  <td className={td}><p className="font-medium text-slate-900">{k.studentName}</p><p className="text-xs text-slate-400"><PhoneLink phone={k.phone} /> · {branchName(k.branch)}</p></td>
+                  <td className={td}><p className="font-medium text-slate-900">{k.studentName}</p>{k.reason && !fileCols.includes('سبب الاتصال') && <p className="text-xs text-rose-700">{k.reason}</p>}<p className="text-xs text-slate-400"><PhoneLink phone={k.phone} /> · {branchName(k.branch)}</p></td>
                   <td className={`${td} text-xs`} dir="ltr">{k.grade}</td>
                   <td className={td}>{k.assignedName || <span className="text-amber-700 text-xs">{t('callTasks.unassigned')}</span>}</td>
                   <td className={`${td} text-xs ${late(k) ? 'text-amber-700 font-bold' : ''}`}>{k.dueAt && k.status === 'PENDING' ? format(k.dueAt, 'yyyy-MM-dd HH:mm') : k.dueDay}</td>

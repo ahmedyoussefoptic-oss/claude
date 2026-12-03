@@ -19,6 +19,12 @@ import { callMatches } from '../../utils/callSearch';
 
 const riyadhDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(d);
 const ms = (ts) => ts?.toMillis?.() || 0;
+// Why the system made the call (school programmes absence, missed meeting…), shown with the campaign's name.
+const callReason = (k) => k.reason || (k.fileData || []).map((x) => x.data?.['سبب الاتصال']).find(Boolean) || '';
+function CampaignLine({ task, campaign, className = '' }) {
+  const reason = callReason(task);
+  return <span className={className}>{campaign?.title || task.campaignTitle}{reason && <> — <b className="font-medium text-rose-700">{reason}</b></>}</span>;
+}
 const notePath = (c) => `${c.finance ? '/finance' : '/complaints'}?openId=${encodeURIComponent(c.id)}`;
 // A note number on a call, opening the note.
 function NotePill({ c }) {
@@ -122,7 +128,7 @@ function TaskCard({ task, campaign, open, onToggle, onComplaint }) {
             {task.dueAt && <Pill className="bg-indigo-50 text-indigo-700 border-indigo-200"><CalendarClock className="w-3 h-3 ml-0.5" />{format(task.dueAt.toDate(), 'MM-dd HH:mm')}</Pill>}
             {(task.complaints || []).map((c) => <NotePill key={c.id} c={c} />)}
           </p>
-          <p className="text-sm text-slate-500 truncate">{campaign?.title || task.campaignTitle} · {branches.find((b) => b.id === task.branch)?.name || task.branch}</p>
+          <p className="text-sm text-slate-500 truncate"><CampaignLine task={task} campaign={campaign} /> · {branches.find((b) => b.id === task.branch)?.name || task.branch}</p>
         </div>
         <PhoneLink phone={task.phone} numberClassName="font-mono" className="text-sm text-slate-700" />
         {open ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
@@ -201,7 +207,7 @@ function DoneRow({ task, campaign }) {
         {last?.verified === true && <span className="text-emerald-700 text-xs inline-flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5" />{mmss(last.talkSec || 0)}</span>}
         {task.waCount > 0 && <Pill className="bg-emerald-50 text-emerald-700 border-emerald-200"><MessageCircle className="w-3 h-3 ml-0.5" />{task.waCount}</Pill>}
         {(task.complaints || []).map((c) => <NotePill key={c.id} c={c} />)}
-        <span className="text-xs text-slate-400 ms-auto">{campaign?.title || task.campaignTitle} · {task.completedAt ? format(task.completedAt.toDate(), 'MM-dd HH:mm') : ''}</span>
+        <span className="text-xs text-slate-400 ms-auto"><CampaignLine task={task} campaign={campaign} /> · {task.completedAt ? format(task.completedAt.toDate(), 'MM-dd HH:mm') : ''}</span>
       </div>
       {last && <EditableNote task={task} index={task.history.length - 1} className="mt-1" />}
       {(campaign?.status || 'ACTIVE') !== 'CLOSED' && <div className="mt-1.5"><ReopenCall task={task} /></div>}
@@ -306,7 +312,7 @@ export default function MyCallTasks() {
     ].map(([l, v]) => `<div class="tile"><div class="tl">${e(l)}</div><div class="tv">${e(v)}</div></div>`).join('');
     const cols = ['agent', 'attempts', 'answered', 'rate', 'noAnswer', 'done', 'whatsapp', 'complaints', 'pending', 'late'];
     const teamRows = team?.agents?.length ? [...team.agents, { id: '__t', name: t('callTasks.my.total'), ...team.totals }].map((a) => `<tr class="${a.id === team.me ? 'me' : ''}">${cols.map((c) => `<td>${c === 'agent' ? e(a.name || '—') : c === 'rate' ? rate(a.answered, a.attempts) : a[c] ?? 0}</td>`).join('')}</tr>`).join('') : '';
-    const done = finished.map((x) => `<tr><td>${e(x.studentName)}</td><td dir="ltr">${e(x.phone)}</td><td>${e(x.outcome || t(`callTasks.results.${x.result}`, x.result || ''))}</td><td>${e(x.note || '')}</td><td>${(x.complaints || []).map((c) => e(c.no)).join(' ')}</td><td dir="ltr">${x.completedAt ? format(x.completedAt.toDate(), 'yyyy-MM-dd HH:mm') : ''}</td></tr>`).join('');
+    const done = finished.map((x) => `<tr><td>${e(x.studentName)}${callReason(x) ? `<br><small>${e(callReason(x))}</small>` : ''}</td><td dir="ltr">${e(x.phone)}</td><td>${e(x.outcome || t(`callTasks.results.${x.result}`, x.result || ''))}</td><td>${e(x.note || '')}</td><td>${(x.complaints || []).map((c) => e(c.no)).join(' ')}</td><td dir="ltr">${x.completedAt ? format(x.completedAt.toDate(), 'yyyy-MM-dd HH:mm') : ''}</td></tr>`).join('');
     printPage({
       title: t('callTasks.my.reportTitle'), subtitle: [userData?.name, t(`callTasks.my.period.${period}`), today].filter(Boolean).join(' · '),
       school: t('trips.print.school'), dir: i18n.dir(), lang: i18n.language,

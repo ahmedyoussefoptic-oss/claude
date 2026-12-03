@@ -6,6 +6,7 @@ import PageHero from '../components/common/PageHero';
 import { useBranches } from '../hooks/useOrgData';
 import { callSupport, time12, allPrograms, typeLabel, typeStyle } from '../config/support';
 import ProgramsEditor from '../components/support/ProgramsEditor';
+import SupportOverview from '../components/support/SupportOverview';
 import CycleEditor from '../components/support/CycleEditor';
 import SupportStudents from '../components/support/SupportStudents';
 import SupportGroups, { SupportProgramTypes } from '../components/support/SupportGroups';
@@ -53,6 +54,7 @@ export default function SupportPrograms() {
           </div>
         )}
       />
+      {data?.cycles?.length > 0 && <SupportOverview branchName={branchName} reloadKey={data} />}
       {error ? <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-rose-600">{error}</div>
         : !data ? <div className="flex justify-center p-16"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
           : !list.length ? <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-slate-500">{t('support.empty')}</div>

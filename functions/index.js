@@ -5611,7 +5611,7 @@ exports.getStudent360 = onCall(async (request) => {
     reenrollments: reenroll.docs.map((d) => ({ id: d.id, ...d.data(), updatedAt: ms(d.data().updatedAt) })),
     // «سجل التواصل»: every call-campaign attempt to this student's parent.
     calls: calls.docs.flatMap((d) => (d.data().history || []).map((h) => ({
-      campaign: d.data().campaignTitle, result: h.result, outcome: h.outcome || "", note: h.note || "", at: ms(h.at), byName: h.byName || "", verified: h.verified ?? null, talkSec: h.talkSec || 0,
+      campaign: withCallReason(d.data().campaignTitle, d.data()), result: h.result, outcome: h.outcome || "", note: h.note || "", at: ms(h.at), byName: h.byName || "", verified: h.verified ?? null, talkSec: h.talkSec || 0,
     }))).sort((a, b) => (b.at || 0) - (a.at || 0)),
   };
 });
@@ -6934,6 +6934,11 @@ exports.issueTripInvoice = onCall(async (request) => {
 // calls, and every attempt is checked against Bevatel's outbound calls to
 // the parent's number (verifyCallTask, after each Bevatel sync).
 const CALL_RESULTS = ["ANSWERED", "NO_ANSWER", "WRONG_NUMBER", "CALLBACK"];
+// Why a call made by the system was made (a school programmes absence, a
+// missed parents' meeting…): its own `reason`, or (older ones) the file's
+// «سبب الاتصال». Shown with the campaign's name.
+const callReasonOf = (k) => str(k?.reason || (k?.fileData || []).map((x) => x?.data?.["سبب الاتصال"]).find(Boolean) || "", 120);
+const withCallReason = (title, k) => { const r = callReasonOf(k); return r && !String(title || "").includes(r) ? `${title || ""} — ${r}` : title || ""; };
 const CALL_MAX_NO_ANSWER = 3;
 const CALL_MAX_TASKS = 6000;
 const CALL_VERIFY_BEFORE_MS = 90 * 60e3;
@@ -7188,7 +7193,7 @@ exports.getCallCampaign = onCall({ timeoutSeconds: 120, memory: "512MiB" }, asyn
       return {
         id: x.id, studentName: k.studentName, studentIds: k.studentIds, grade: k.grade, branch: k.branch, phone: k.phone, status: k.status,
         assignedTo: k.assignedTo, assignedName: k.assignedName, dueDay: k.dueDay, dueAt: k.dueAt?.toMillis?.() || null, attempts: k.attempts, outcome: k.outcome || "",
-        result: k.result || "", note: k.note || "", completedAt: k.completedAt?.toMillis?.() || null, fileData: k.fileData || [],
+        result: k.result || "", note: k.note || "", completedAt: k.completedAt?.toMillis?.() || null, fileData: k.fileData || [], reason: callReasonOf(k),
         reopenCount: k.reopenCount || 0, lastReopen: k.lastReopen ? { at: k.lastReopen.at?.toMillis?.() || null, byName: k.lastReopen.byName || "", note: k.lastReopen.note || "" } : null,
         history: (k.history || []).map((h) => ({ result: h.result, outcome: h.outcome || "", note: h.note || "", at: h.at?.toMillis?.() || null, byName: h.byName || "", verified: h.verified ?? null, talkSec: h.talkSec || 0, callAgent: h.callAgent || "" })),
       };
@@ -7563,7 +7568,7 @@ async function addSupportCallTasks({ cycleId, cycleTitle, endDay, createdBy, cre
   const now = Timestamp.now();
   const title = camp?.title || `برامج الدعم — ${cycleTitle}`;
   const tasks = fresh.map((x) => ({
-    id: x.id, campaignId: campRef.id, campaignTitle: title, priority: x.kind === "ABSENT" ? "URGENT" : "NORMAL", phone: callPhone(x.phone), branch: x.branch || "",
+    id: x.id, campaignId: campRef.id, campaignTitle: title, reason: str(x.reason, 120), priority: x.kind === "ABSENT" ? "URGENT" : "NORMAL", phone: callPhone(x.phone), branch: x.branch || "",
     studentId: x.studentId, studentIds: [x.studentId], studentName: x.name, grade: [x.grade, x.className].filter(Boolean).join(" "),
     fileData: [{ name: x.name, data: { "سبب الاتصال": x.reason, "التفاصيل": x.detail, "البرنامج": x.program } }],
     support: { cycleId, studentId: x.studentId, kind: x.kind, day: x.day || "" },
@@ -7827,7 +7832,7 @@ exports.callAgentPerformance = onCall({ timeoutSeconds: 180, memory: "1GiB" }, a
         r.complaints++;
         // The note filed from this call (to open it from the indicators).
         const c = (k.complaints || []).find((x) => (a.id && x.id === a.id) || (a.no && x.no === a.no)) || {};
-        r.notes.push({ id: a.id || c.id || "", no: a.no || c.no || "", finance: a.finance ?? c.finance ?? false, studentName: k.studentName || "", phone: k.phone || "", campaign: campOf.get(k.campaignId)?.title || k.campaignTitle || "", at: msOf(a.at) });
+        r.notes.push({ id: a.id || c.id || "", no: a.no || c.no || "", finance: a.finance ?? c.finance ?? false, studentName: k.studentName || "", phone: k.phone || "", campaign: withCallReason(campOf.get(k.campaignId)?.title || k.campaignTitle, k), at: msOf(a.at) });
       }
     });
   });
@@ -7840,7 +7845,7 @@ exports.callAgentPerformance = onCall({ timeoutSeconds: 180, memory: "1GiB" }, a
     const cr = campRow(r, k.campaignId);
     cr.pending++;
     if (k.dueDay === today) r.dueToday++;
-    const item = { id: x.id, studentName: k.studentName || "", phone: k.phone || "", campaign: campOf.get(k.campaignId)?.title || k.campaignTitle || "", campaignId: k.campaignId, dueDay: k.dueDay, dueAt: msOf(k.dueAt), attempts: k.attempts || 0 };
+    const item = { id: x.id, studentName: k.studentName || "", phone: k.phone || "", campaign: withCallReason(campOf.get(k.campaignId)?.title || k.campaignTitle, k), campaignId: k.campaignId, dueDay: k.dueDay, dueAt: msOf(k.dueAt), attempts: k.attempts || 0 };
     if (k.dueDay < today) {
       r.late++;
       cr.late++;

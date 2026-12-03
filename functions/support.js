@@ -263,6 +263,39 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" Ù
     return { cycles: snap.docs.filter((x) => seesCycle(u, x.data())).map((x) => cycleOut(x.id, x.data(), u)), canCreate: manages(u, { branches: [...(u.branches || []), u.branch].filter(Boolean) }), canPrograms: managesPrograms(u) };
   });
 
+  // The overview of the programmes page and its full report: one compact row
+  // per student in the cycles the caller sees (their branches only, unless
+  // they see all or run the cycle), and the groups â€” counted on the page by
+  // cycle, programme, branch and grade. Names, reasons and status only; no
+  // parent details.
+  out.supportOverview = onCall({ timeoutSeconds: 120, memory: "1GiB" }, async (request) => {
+    const u = await caller(request);
+    const snap = await cycles().orderBy("createdAt", "desc").limit(100).get();
+    const list = snap.docs.filter((x) => seesCycle(u, x.data()));
+    const [studs, grps] = await Promise.all([Promise.all(list.map((x) => x.ref.collection("students").get())), Promise.all(list.map((x) => x.ref.collection("groups").get()))]);
+    const rows = [];
+    list.forEach((x, i) => {
+      const c = x.data();
+      const all = callerAll(u) || manages(u, c);
+      studs[i].docs.forEach((d) => {
+        const e = d.data();
+        if (!all && !callerHasBranch(u, e.branch) && e.nominatedBy !== u.uid) return;
+        const a = e.att || {};
+        rows.push({
+          c: x.id, id: e.studentId, n: e.name || "", ne: e.nameEn || "", t: e.type, b: e.branch || "", g: e.grade || "", cl: e.className || "", s: e.status,
+          cs: e.consent ? (e.consent.via || "PARENT") : "", dc: e.decline ? str(e.decline.reason, 200) : null, wn: e.status === "WITHDRAWN" ? str(e.withdrawNote, 200) : null,
+          wa: ms(e.withdrawnAt), gr: e.groupId ? 1 : 0, P: a.P || 0, L: a.L || 0, A: a.A || 0, E: a.E || 0, f: e.final?.r || "", al: e.absenceAlert?.level || 0,
+          ca: (e.calls || []).length, ps: e.status === "PLEDGE_SIGNED" || !!e.pledge,
+        });
+      });
+    });
+    return {
+      cycles: list.map((x) => ({ id: x.id, title: x.data().title || "", status: x.data().status, startDay: x.data().startDay || "", endDay: x.data().endDay || "", branches: x.data().branches || [] })),
+      rows,
+      groups: grps.flatMap((g, i) => g.docs.map((d) => ({ c: list[i].id, t: d.data().type, b: d.data().branch || "" }))),
+    };
+  });
+
   // The programmes list (added ones: name in Arabic and English, colour,
   // offered or not) â€” for the whole school, so admins, all-branch upper
   // management and those given supportManage.
@@ -326,7 +359,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" Ù
     reviewNote: e.reviewNote || "", consent: e.consent ? { ...e.consent, at: ms(e.consent.at) } : null, consentUndone: (e.consentUndone || []).slice(-5), decline: e.decline ? { ...e.decline, at: ms(e.decline.at) } : null,
     pledge: e.pledge ? { ...e.pledge, at: ms(e.pledge.at) } : null, groupId: e.groupId || "", att: e.att || {}, hasPhone: !!e.phone,
     wa: e.wa ? { status: e.wa.status || "", error: e.wa.error || "", consent: ms(e.wa.consent), remind: ms(e.wa.remind), pledge: ms(e.wa.pledge) } : null,
-    sentAt: ms(e.sentAt), pledgeSentAt: ms(e.pledgeSentAt), withdrawNote: e.withdrawNote || "",
+    sentAt: ms(e.sentAt), pledgeSentAt: ms(e.pledgeSentAt), withdrawNote: e.withdrawNote || "", withdrawnAt: ms(e.withdrawnAt),
     calls: (e.calls || []).map((x) => ({ id: x.id, kind: x.kind, day: x.day || "", at: ms(x.at) })), notes: e.notes || [],
     final: e.final ? { r: e.final.r, note: e.final.note || "", byName: e.final.byName || "", at: ms(e.final.at) } : null,
     absenceAlert: e.absenceAlert ? { level: e.absenceAlert.level || 0, count: e.absenceAlert.count || 0, at: ms(e.absenceAlert.at) } : null,

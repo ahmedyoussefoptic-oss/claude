@@ -95,7 +95,7 @@ export default function SupportDashboard({ data, branchName, groupName, reload }
   // --- Excel ---------------------------------------------------------------
   const studentRow = (s) => ({
     [t('support.col.student')]: s.name, ID: s.studentId, [t('support.col.grade')]: s.grade, [t('support.dash.class')]: s.className, [t('support.dash.branch')]: branchName(s.branch), [t('support.col.phone')]: localPhone(s.phone),
-    [t('support.col.type')]: typeLabel(s.type), [t('support.col.subjects')]: s.subjects.join('، '), [t('support.col.reason')]: s.reason, [t('support.col.status')]: t(`support.status.${s.status}`),
+    [t('support.col.type')]: typeLabel(s.type), [t('support.col.subjects')]: s.subjects.join('، '), [t('support.col.reason')]: s.reason, [t('support.col.status')]: t(`support.status.${s.status}`), [t('support.withdrawReasonLabel')]: s.status === 'WITHDRAWN' ? s.withdrawNote || '' : '',
     [t('support.dash.statusDay')]: statusDay(s), [t('support.col.nominatedBy')]: s.nominatedByName,
     [t('support.col.answer')]: s.consent ? `${t('support.status.CONSENTED')} — ${s.consent.name}` : s.decline ? `${t('support.status.DECLINED')} — ${s.decline.name}${s.decline.reason ? `: ${s.decline.reason}` : ''}` : '',
     [t('support.col.pledge')]: s.pledge ? `${s.pledge.name} ${day(s.pledge.at)}` : '', [t('support.col.group')]: groupName[s.groupId] || '',
@@ -240,7 +240,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
                   <td className="px-3 py-2">{s.name}<NameEn s={s} /><span className="block text-xs text-slate-400">{branchName(s.branch)}{s.nominatedByName ? ` · ${s.nominatedByName}` : ''}</span></td>
                   <td className="px-3 py-2 text-xs">{s.grade} {s.className}</td>
                   <td className="px-3 py-2"><Pill className={typeStyle(s.type)}>{typeLabel(s.type)}</Pill></td>
-                  <td className="px-3 py-2"><Pill className={STATUS_STYLE[s.status]}>{t(`support.status.${s.status}`)}</Pill></td>
+                  <td className="px-3 py-2"><Pill className={STATUS_STYLE[s.status]}>{t(`support.status.${s.status}`)}</Pill>{s.status === 'WITHDRAWN' && <p className="text-[11px] text-slate-600 mt-1 max-w-56 whitespace-normal">{t('support.withdrawReasonLabel')}: {s.withdrawNote || t('support.noReason')}{s.withdrawnAt ? <span className="text-slate-400" dir="ltr"> · {new Date(s.withdrawnAt).toISOString().slice(0, 10)}</span> : null}</p>}{s.decline?.reason && ['DECLINED', 'PLEDGE_SENT', 'PLEDGE_SIGNED'].includes(s.status) && <p className="text-[11px] text-rose-700 mt-1 max-w-56">{s.decline.reason}</p>}</td>
                   <td className="px-3 py-2 text-xs" dir="ltr">{statusDay(s)}</td>
                   <td className="px-3 py-2 text-xs text-slate-600">{callsOf(s.studentId).map(callText).join(' · ')}</td>
                   {canReview && (
