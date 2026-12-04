@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Loader2, FileDown, Printer, AlertTriangle, MessageCircle, Phone, FileText, Users, CheckCircle2, XCircle, FileSignature, Clock, ClipboardList, BellRing, Check, X, Wand2, Trash2, RotateCcw, Search } from 'lucide-react';
-import { callSupport, riyadhDay, attRate, absentCount, absentText, time12, STATUS_STYLE, localPhone, hasClasses, studentMatches, typeLabel, typeStyle } from '../../config/support';
+import { callSupport, riyadhDay, attRate, absentCount, absentText, time12, STATUS_STYLE, localPhone, hasClasses, studentMatches, typeLabel, typeStyle, inGroup, groupsOf, groupNames } from '../../config/support';
 import { printPage, escapeHtml as esc } from '../../utils/printPage';
 import ComplaintForm from '../complaints/ComplaintForm';
 import { AutoGroupsModal } from './SupportGroups';
@@ -11,10 +11,10 @@ import StudentPhone from './StudentPhone';
 import TypeSwitch from './TypeSwitch';
 import { NameEn } from './StudentName';
 
-const MARK_SIGN = { P: '✓', L: 'م', A: 'غ', E: 'ع' };
+const MARK_SIGN = { P: '✓', L: 'م', A: 'غ', E: 'ع', D: 'س' };
 const day = (ms) => (ms ? new Date(ms + 3 * 3600e3).toISOString().slice(0, 10) : '');
 const rateTone = (r) => (r == null ? 'text-slate-400' : r < 75 ? 'text-rose-700' : r < 90 ? 'text-amber-700' : 'text-emerald-700');
-const tally = () => ({ P: 0, L: 0, A: 0, E: 0, students: new Set(), sessions: new Set() });
+const tally = () => ({ P: 0, L: 0, A: 0, E: 0, D: 0, students: new Set(), sessions: new Set() });
 const rateOf = (x) => attRate(x);
 
 // The cycle's follow-up board: where every student stands (nominated → consent
@@ -51,7 +51,7 @@ export default function SupportDashboard({ data, branchName, groupName, reload }
     return {
       all: students.filter((s) => s.status !== 'REJECTED'),
       NOMINATED: of('NOMINATED'), APPROVED: of('APPROVED'), PENDING_CONSENT: of('PENDING_CONSENT'), CONSENTED: of('CONSENTED'),
-      noGroup: of('CONSENTED').filter((s) => !s.groupId), DECLINED: of('DECLINED'), PLEDGE_SENT: of('PLEDGE_SENT'), PLEDGE_SIGNED: of('PLEDGE_SIGNED'), WITHDRAWN: of('WITHDRAWN'),
+      noGroup: of('CONSENTED').filter((s) => !groupsOf(s).length), DECLINED: of('DECLINED'), PLEDGE_SENT: of('PLEDGE_SENT'), PLEDGE_SIGNED: of('PLEDGE_SIGNED'), WITHDRAWN: of('WITHDRAWN'),
       alerts: students.filter((s) => s.absenceAlert),
     };
   }, [students]);
@@ -71,7 +71,7 @@ export default function SupportDashboard({ data, branchName, groupName, reload }
     });
     absences.sort((a, b) => b.day.localeCompare(a.day) || (byId[a.sid]?.name || '').localeCompare(byId[b.sid]?.name || '', 'ar'));
     const passed = c.sessions.filter((d) => d <= today);
-    const expected = passed.length * data.groups.filter((g) => students.some((s) => s.groupId === g.id && s.status === 'CONSENTED')).length;
+    const expected = passed.length * data.groups.filter((g) => students.some((s) => inGroup(s, g.id) && s.status === 'CONSENTED')).length;
     // Only the groups still there (a merged / deleted group's classes don't count).
     const taken = new Set((att?.sessions || []).filter((s) => s.day <= today && groupsById[s.groupId] && passed.includes(s.day)).map((s) => s.id)).size;
     return { ...out, absences, expected, taken, passed };
@@ -79,7 +79,7 @@ export default function SupportDashboard({ data, branchName, groupName, reload }
 
   const rowsBy = (key) => Object.entries(stats[key]).map(([k, x]) => ({
     key: k, label: key === 'group' ? (groupName[k] || t('support.dash.goneGroup')) : key === 'branch' ? (branchName(k) || '—') : (k || '—'),
-    students: x.students.size, sessions: x.sessions.size, P: x.P, L: x.L, A: x.A, E: x.E, rate: rateOf(x),
+    students: x.students.size, sessions: x.sessions.size, P: x.P, L: x.L, A: x.A, E: x.E, D: x.D, rate: rateOf(x),
   })).sort((a, b) => (a.rate ?? 101) - (b.rate ?? 101));
   const mostAbsent = students.filter((s) => absentCount(s.att) > 0).sort((a, b) => absentCount(b.att) - absentCount(a.att)).slice(0, 40);
   const shownAbsences = stats.absences.filter((a) => !openOnly || (a.notified?.call && callsById[a.notified.call]?.status === 'PENDING'));
@@ -98,11 +98,11 @@ export default function SupportDashboard({ data, branchName, groupName, reload }
     [t('support.col.type')]: typeLabel(s.type), [t('support.col.subjects')]: s.subjects.join('، '), [t('support.col.reason')]: s.reason, [t('support.col.status')]: t(`support.status.${s.status}`), [t('support.withdrawReasonLabel')]: s.status === 'WITHDRAWN' ? s.withdrawNote || '' : '',
     [t('support.dash.statusDay')]: statusDay(s), [t('support.col.nominatedBy')]: s.nominatedByName,
     [t('support.col.answer')]: s.consent ? `${t('support.status.CONSENTED')} — ${s.consent.name}` : s.decline ? `${t('support.status.DECLINED')} — ${s.decline.name}${s.decline.reason ? `: ${s.decline.reason}` : ''}` : '',
-    [t('support.col.pledge')]: s.pledge ? `${s.pledge.name} ${day(s.pledge.at)}` : '', [t('support.col.group')]: groupName[s.groupId] || '',
-    [t('support.marks.P')]: s.att.P || 0, [t('support.marks.L')]: s.att.L || 0, [t('support.marks.A')]: s.att.A || 0, [t('support.marks.E')]: s.att.E || 0, [t('support.col.rate')]: attRate(s.att) ?? '',
+    [t('support.col.pledge')]: s.pledge ? `${s.pledge.name} ${day(s.pledge.at)}` : '', [t('support.col.group')]: groupNames(s, groupName),
+    [t('support.marks.P')]: s.att.P || 0, [t('support.marks.L')]: s.att.L || 0, [t('support.marks.D')]: s.att.D || 0, [t('support.marks.A')]: s.att.A || 0, [t('support.marks.E')]: s.att.E || 0, [t('support.col.rate')]: attRate(s.att) ?? '',
     [t('support.dash.calls')]: callsOf(s.studentId).map(callText).join(' | '), [t('support.dash.notes')]: s.notes.map((n) => n.no).join('، '),
   });
-  const rateRow = (r) => ({ [t('support.dash.name')]: r.label, [t('support.dash.studentsN')]: r.students, [t('support.dash.classes')]: r.sessions, [t('support.marks.P')]: r.P, [t('support.marks.L')]: r.L, [t('support.marks.A')]: r.A, [t('support.marks.E')]: r.E, [t('support.col.rate')]: r.rate ?? '' });
+  const rateRow = (r) => ({ [t('support.dash.name')]: r.label, [t('support.dash.studentsN')]: r.students, [t('support.dash.classes')]: r.sessions, [t('support.marks.P')]: r.P, [t('support.marks.L')]: r.L, [t('support.marks.D')]: r.D, [t('support.marks.A')]: r.A, [t('support.marks.E')]: r.E, [t('support.col.rate')]: r.rate ?? '' });
   const absenceRow = (a) => {
     const s = byId[a.sid] || {};
     const call = a.notified?.call ? callsById[a.notified.call] : null;
@@ -133,20 +133,20 @@ export default function SupportDashboard({ data, branchName, groupName, reload }
   const printReport = () => {
     const tiles = [['all', lists.all.length], ['NOMINATED', lists.NOMINATED.length], ['APPROVED', lists.APPROVED.length], ['PENDING_CONSENT', lists.PENDING_CONSENT.length], ['CONSENTED', lists.CONSENTED.length],
       ['noGroup', lists.noGroup.length], ['DECLINED', lists.DECLINED.length], ['PLEDGE_SENT', lists.PLEDGE_SENT.length], ['PLEDGE_SIGNED', lists.PLEDGE_SIGNED.length], ['WITHDRAWN', lists.WITHDRAWN.length]];
-    const rateHead = [t('support.dash.name'), t('support.dash.studentsN'), t('support.dash.classes'), t('support.marks.P'), t('support.marks.L'), t('support.marks.A'), t('support.marks.E'), t('support.col.rate')];
-    const rateRows = (k) => rowsBy(k).map((r) => [r.label, r.students, r.sessions, r.P, r.L, r.A, r.E, r.rate == null ? '' : `${r.rate}%`]);
+    const rateHead = [t('support.dash.name'), t('support.dash.studentsN'), t('support.dash.classes'), t('support.marks.P'), t('support.marks.L'), t('support.marks.D'), t('support.marks.A'), t('support.marks.E'), t('support.col.rate')];
+    const rateRows = (k) => rowsBy(k).map((r) => [r.label, r.students, r.sessions, r.P, r.L, r.D, r.A, r.E, r.rate == null ? '' : `${r.rate}%`]);
     const body = `<h3>${esc(t('support.dash.standing'))}</h3>${table(tiles.map(([k]) => t(`support.dash.tile.${k}`)), [tiles.map(([, n]) => n)])}
 <h3>${esc(t('support.dash.attendance'))}</h3>${table([t('support.dash.totalRate'), t('support.dash.taken'), t('support.dash.absencesN'), t('support.dash.waSent'), t('support.dash.callsAbsent'), t('support.dash.alertsN')],
       [[totalRate == null ? '—' : `${totalRate}%`, `${stats.taken} / ${stats.expected}`, absentText(stats.total, t), waSent, absenceCalls.length, lists.alerts.length]])}
 ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.by.${k}`))}</h3>${table(rateHead, rateRows(k))}`).join('')}
 <h3>${esc(t('support.att.mostAbsent'))}</h3>${table([t('support.col.student'), t('support.col.grade'), t('support.col.group'), t('support.marks.A'), t('support.col.rate'), t('support.dash.lastAbsent'), t('support.dash.calls')],
-      mostAbsent.map((s) => [s.name, `${s.grade} ${s.className}`, groupName[s.groupId] || '', absentText(s.att, t), `${attRate(s.att) ?? ''}%`, s.att.lastAbsent || '', callsOf(s.studentId).filter((x) => x.kind === 'ABSENT').map(callText).slice(-1)[0] || '']))}`;
+      mostAbsent.map((s) => [s.name, `${s.grade} ${s.className}`, groupNames(s, groupName), absentText(s.att, t), `${attRate(s.att) ?? ''}%`, s.att.lastAbsent || '', callsOf(s.studentId).filter((x) => x.kind === 'ABSENT').map(callText).slice(-1)[0] || '']))}`;
     print(t('support.dash.reportTitle'), body);
   };
   // A group's attendance sheet: its students × the cycle's class days (the
   // marks so far; the coming days blank, to fill by hand).
   const sheetOf = (g) => {
-    const members = students.filter((s) => s.groupId === g.id && s.status === 'CONSENTED').sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    const members = students.filter((s) => inGroup(s, g.id) && s.status === 'CONSENTED').sort((a, b) => a.name.localeCompare(b.name, 'ar'));
     const marks = {};
     (att?.sessions || []).filter((s) => s.groupId === g.id).forEach((s) => { marks[s.day] = s.marks || {}; });
     const days = c.sessions;
@@ -180,7 +180,11 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
   };
   const switchOne = (s, type) => { if (window.confirm(t('support.act.toTypeConfirm', { n: 1, type: typeLabel(type) }))) review('setType', [s.id], `setType:${s.id}`, '', { type }); };
   const undoOne = (s) => { const note = window.prompt(t('support.act.undoConsentConfirm', { n: 1 })); if (note !== null) review('undoConsent', [s.id], `undoConsent:${s.id}`, note); };
-  const removeOne = (s) => { if (window.confirm(t('support.act.removeConfirm', { n: 1 }))) review('remove', [s.id], `remove:${s.id}`); };
+  const removeOne = (s) => {
+    if (!window.confirm(t('support.act.removeConfirm', { n: 1 }))) return;
+    if (hasClasses(s) && !window.confirm(t('support.act.removeAttendedConfirm', { n: 1, names: s.name }))) return;
+    review('remove', [s.id], `remove:${s.id}`, '', { force: hasClasses(s) });
+  };
   const rejectOne = (s) => { const note = window.prompt(t('support.act.rejectReason', { name: s.name })); if (note !== null) review('reject', [s.id], `reject:${s.id}`, note); };
   const nominatedHere = picked.filter((s) => s.status === 'NOMINATED');
   const awaitingHere = picked.filter((s) => ['APPROVED', 'PENDING_CONSENT'].includes(s.status));
@@ -255,7 +259,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
                       <span className="flex gap-1 mt-1">
                         {s.status === 'CONSENTED' && <button type="button" disabled={!!busy} title={t('support.act.undoConsent')} onClick={() => undoOne(s)} className="p-1.5 rounded-lg border border-amber-200 text-amber-700 hover:bg-amber-50 disabled:opacity-60">{busy === `undoConsent:${s.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}</button>}
                         {s.status !== 'WITHDRAWN' && <TypeSwitch type={s.type} disabled={!!busy} busy={busy === `setType:${s.id}`} onPick={(to) => switchOne(s, to)} />}
-                        {!hasClasses(s) && <button type="button" disabled={!!busy} title={t('support.act.remove')} onClick={() => removeOne(s)} className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-60">{busy === `remove:${s.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}</button>}
+                        {<button type="button" disabled={!!busy} title={t('support.act.remove')} onClick={() => removeOne(s)} className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-60">{busy === `remove:${s.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}</button>}
                       </span>
                     </td>
                   )}
@@ -287,7 +291,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
           {['group', 'branch', 'grade', 'teacher'].map((k) => <button key={k} type="button" onClick={() => setBy(k)} className={`px-3 py-1.5 rounded-lg text-xs ${by === k ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{t(`support.dash.by.${k}`)}</button>)}
         </div>
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-slate-500 text-xs"><tr><th className="px-3 py-2 text-start">{t('support.dash.name')}</th><th className="px-3 py-2">{t('support.dash.studentsN')}</th><th className="px-3 py-2">{t('support.dash.classes')}</th><th className="px-3 py-2">{t('support.marks.P')}</th><th className="px-3 py-2">{t('support.marks.L')}</th><th className="px-3 py-2">{t('support.marks.A')}</th><th className="px-3 py-2">{t('support.marks.E')}</th><th className="px-3 py-2 text-start w-40">{t('support.col.rate')}</th>{by === 'group' && <th />}</tr></thead>
+          <thead className="bg-slate-50 text-slate-500 text-xs"><tr><th className="px-3 py-2 text-start">{t('support.dash.name')}</th><th className="px-3 py-2">{t('support.dash.studentsN')}</th><th className="px-3 py-2">{t('support.dash.classes')}</th><th className="px-3 py-2">{t('support.marks.P')}</th><th className="px-3 py-2">{t('support.marks.L')}</th><th className="px-3 py-2">{t('support.marks.D')}</th><th className="px-3 py-2">{t('support.marks.A')}</th><th className="px-3 py-2">{t('support.marks.E')}</th><th className="px-3 py-2 text-start w-40">{t('support.col.rate')}</th>{by === 'group' && <th />}</tr></thead>
           <tbody className="divide-y divide-slate-100">
             {rowsBy(by).map((r) => {
               const g = by === 'group' ? groupsById[r.key] : null;
@@ -295,7 +299,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
                 <tr key={r.key}>
                   <td className="px-3 py-2">{r.label}{g && <span className="block text-xs text-slate-400">{[g.teacher, g.supervisorId && supName[g.supervisorId], g.room].filter(Boolean).join(' · ')}</span>}</td>
                   <td className="px-3 py-2 text-center tabular-nums">{r.students}</td><td className="px-3 py-2 text-center tabular-nums">{r.sessions}</td>
-                  <td className="px-3 py-2 text-center tabular-nums text-emerald-700">{r.P}</td><td className="px-3 py-2 text-center tabular-nums text-amber-700">{r.L}</td>
+                  <td className="px-3 py-2 text-center tabular-nums text-emerald-700">{r.P}</td><td className="px-3 py-2 text-center tabular-nums text-amber-700">{r.L}</td><td className="px-3 py-2 text-center tabular-nums text-violet-700">{r.D}</td>
                   <td className="px-3 py-2 text-center tabular-nums text-rose-700">{r.A}</td><td className="px-3 py-2 text-center tabular-nums text-slate-500">{r.E}</td>
                   <td className="px-3 py-2"><div className="flex items-center gap-2"><div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden"><div className={`h-full ${r.rate < 75 ? 'bg-rose-500' : r.rate < 90 ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${r.rate || 0}%` }} /></div><span className={`text-xs font-bold tabular-nums ${rateTone(r.rate)}`}>{r.rate ?? '—'}%</span></div></td>
                   {by === 'group' && <td className="px-2">{g && <button type="button" title={t('support.dash.printSheet')} onClick={() => printSheets([g])} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"><Printer className="w-4 h-4" /></button>}</td>}
@@ -340,7 +344,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
           <tbody className="divide-y divide-slate-100">
             {mostAbsent.map((s) => (
               <tr key={s.id}>
-                <td className="px-3 py-2">{s.name}<NameEn s={s} /><span className="block text-xs text-slate-400">{s.grade} {s.className} · {groupName[s.groupId] || ''}</span><StudentPhone phone={s.phone} /></td>
+                <td className="px-3 py-2">{s.name}<NameEn s={s} /><span className="block text-xs text-slate-400">{s.grade} {s.className} · {groupNames(s, groupName)}</span><StudentPhone phone={s.phone} /></td>
                 <td className="px-3 py-2 text-rose-700 font-bold whitespace-nowrap">{absentText(s.att, t)}</td>
                 <td className={`px-3 py-2 text-xs ${rateTone(attRate(s.att))}`}>{attRate(s.att)}%</td>
                 <td className="px-3 py-2 text-xs text-slate-400" dir="ltr">{s.att.lastAbsent || ''}</td>

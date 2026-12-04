@@ -1732,7 +1732,8 @@
       "mntTechAssigned": "Maintenance work order assigned (technician)",
       "procPurchaseOrder": "Purchase order (supplier)",
       "supportConsent": "Support programmes — parent consent request",
-      "withdrawalNotice": "Withdrawal notice"
+      "withdrawalNotice": "Withdrawal notice",
+      "branchDailyReport": "Branch daily report"
     },
     "guideTitle": "Suggested template texts to submit for approval",
     "guideIntro": "Create these four templates in the Taqnyat portal (Message Templates) with the names above, and wait for WhatsApp approval before enabling.",
@@ -1770,7 +1771,8 @@
     "procPoVars": "{{1}} supplier — {{2}} PO no. — {{3}} total — {{4}} branch and delivery date — {{5}} link to view the PO. Button «Contact the branch» /contact/{{1}}. Sent to the supplier's mobile when the PO is issued.",
     "supportConsentVars": "{{1}} student — {{2}} programme (academic remedial / enrichment) — {{3}} subjects — {{4}} branch — {{5}} days — {{6}} time — {{7}} the parent's own link. «Contact the branch» button at /contact/{{1}}. Used for the consent request only; reminders, the pledge and absences stay on the support notice template.",
     "supportNoticeVars": "{{1}} student — {{2}} programme — {{3}} days and time — {{4}} the message — {{5}} the parent's link. «Contact the branch» button /contact/{{1}}. Used for the pledge, group confirmation and absence alerts (and the consent request and its reminder when no consent template is set). Left empty, the meeting template is used; otherwise these messages aren't sent.",
-    "withdrawalNoticeVars": "{{1}} student — {{2}} the request and its number — {{3}} branch — {{4}} the message (received / approved / file ready) — {{5}} link. Plus the contact-the-branch button. Without it, the support or meeting notice template is used."
+    "withdrawalNoticeVars": "{{1}} student — {{2}} the request and its number — {{3}} branch — {{4}} the message (received / approved / file ready) — {{5}} link. Plus the contact-the-branch button. Without it, the support or meeting notice template is used.",
+    "branchReportVars": "{{1}} branch — {{2}} the day and date — {{3}} feedback and tickets (late, escalated, reopened) — {{4}} visits, trips, programmes and maintenance — {{5}} link to the full report. «Contact the branch» button."
   },
   "contactBranch": {
     "loading": "Opening the branch chat...",
@@ -5619,7 +5621,10 @@
       "undoConsent": "Undo consent",
       "undoConsentConfirm": "Put {{n}} student(s) back to «awaiting consent»? They leave their group (attendance stays) and the parent can answer again from the same link.\nReason (optional):",
       "toTypeAny": "Move to another programme",
-      "move": "Move"
+      "move": "Move",
+      "addGroup": "Add to another group",
+      "addGroupHint": "The student stays in their groups and joins this one too (another subject)",
+      "removeAttendedConfirm": "Note: {{n}} of the selected attended classes ({{names}}). Removing them deletes their attendance and ratings from the cycle for good. Continue?"
     },
     "copied": "{{n}} links copied.",
     "noWa": "{{n}} students updated. WhatsApp messages are off for this — copy the links or send them with the WhatsApp button by each student.",
@@ -5752,7 +5757,10 @@
       "lessonNote": "Note",
       "perf": "Teacher's rating",
       "final": "Final evaluation",
-      "notRated": "Not rated"
+      "notRated": "Not rated",
+      "alsoIn": "Also in",
+      "leave": "Take out of this group",
+      "leaveConfirm": "Take {{name}} out of «{{group}}»? Their other groups and past attendance stay."
     },
     "sup": {
       "add": "New supervisor",
@@ -5779,13 +5787,37 @@
       "notTaken": "Not taken",
       "notStarted": "Classes start {{day}}.",
       "mostAbsent": "Most absent",
-      "noAbsence": "No absence ✓"
+      "noAbsence": "No absence ✓",
+      "today": "today",
+      "allPrograms": "All programmes",
+      "onlyMissing": "Missing only (attendance or teacher)",
+      "tile": {
+        "taken": "Attendance taken",
+        "teachers": "Teachers in",
+        "rate": "Attendance rate"
+      },
+      "takenBy": "Attendance by the {{kind}}:",
+      "kind": {
+        "teacher": "teacher",
+        "supervisor": "supervisor"
+      },
+      "byKind": "Taken by (teacher / supervisor)",
+      "teacherIn": "Teacher who came",
+      "teacherCame": "Teacher came:",
+      "teacherNot": "Teacher did not come in",
+      "unmarked": "Unmarked",
+      "cycleSoFar": "So far: attendance {{taken}} · teacher {{written}} of {{due}} classes",
+      "todayRate": "this day",
+      "details": "Details",
+      "noCards": "No groups for this choice.",
+      "fullRecord": "Full record (days × groups)"
     },
     "marks": {
       "P": "Present",
       "L": "Late",
       "A": "Absent",
-      "E": "Excused"
+      "E": "Excused",
+      "D": "Early leave"
     },
     "parent": {
       "title": {
@@ -6268,7 +6300,8 @@
         "late": "Late",
         "absent": "Absent",
         "excused": "Excused",
-        "marks": "Marked classes"
+        "marks": "Marked classes",
+        "early": "Early leave"
       },
       "wcol": {
         "student": "Student",
@@ -6279,7 +6312,53 @@
         "grade": "Grade",
         "reason": "Reason",
         "date": "Date"
+      },
+      "cmp": {
+        "title": "Most compliant with the system",
+        "hint": "Average of: attendance taken, teacher came and wrote the class, parents' answers, pledges signed, consented students placed in groups.",
+        "score": "Compliance",
+        "taken": "Attendance",
+        "written": "Teacher",
+        "answered": "Answers",
+        "pledged": "Pledge",
+        "placed": "Placed"
       }
+    },
+    "card": {
+      "withdrawn": "Withdrawn",
+      "notConsented": "Not consented"
+    },
+    "subj": {
+      "button": "Change subject",
+      "title": "Change the student's subject",
+      "save": "Save subject",
+      "other": "Other subject",
+      "otherHint": "Separate subjects with a comma",
+      "hint": "Only the subject changes; the student's groups stay. To move them to another subject's group use «Group» or «Add to another group»."
+    },
+    "spread": {
+      "button": "Redistribute students",
+      "selected": "Redistribute over {{n}} groups",
+      "pickHint": "Pick the groups to redistribute their students over (at least two).",
+      "all": "Select all",
+      "none": "Clear",
+      "title": "Redistribute students over the groups",
+      "by": "How",
+      "by_grade": "By grade",
+      "by_class": "By class",
+      "by_even": "Evenly (mixed)",
+      "hint_grade": "Each grade stays together in one group; groups close in size.",
+      "hint_class": "Each class stays together in one group; groups close in size.",
+      "hint_even": "Groups of equal size, each a mix of grades.",
+      "summary": "{{n}} students in the chosen groups; {{moved}} will move.",
+      "overflow": "{{n}} students exceed the groups' capacity.",
+      "count": "Count",
+      "grades": "Grades",
+      "classes": "Classes",
+      "moved": "Moved",
+      "note": "Only the main group is redistributed; groups added for other subjects stay. The curriculum (American / British) is respected.",
+      "apply": "Apply ({{n}} moves)",
+      "done": "Students redistributed over {{groups}} groups ({{n}} moved)."
     }
   },
   "mnt": {
@@ -7220,5 +7299,84 @@
     "notePh": "The student's level, suitable grade, what was discussed…",
     "required": "Choose who from academic affairs met the family and write their notes.",
     "line": "Academic affairs ({{name}})"
+  },
+  "branchReport": {
+    "title": "Branch daily report",
+    "preview": "Preview",
+    "print": "Print",
+    "more": "Showing {{shown}} of {{total}}",
+    "tile": {
+      "late": "Late",
+      "escalated": "Escalated",
+      "reopened": "Reopened",
+      "visits": "Visits today",
+      "openVisits": "Visits not closed",
+      "trips": "Trips today",
+      "programmes": "Programme groups today",
+      "maintenance": "Open maintenance"
+    },
+    "feedback": "Feedback and complaints",
+    "tech": "Technician",
+    "late": "Late",
+    "escalated": "Escalated",
+    "reopened": "Reopened",
+    "no": "No.",
+    "student": "Student",
+    "type": "Type",
+    "status": "Status",
+    "age": "Age",
+    "staff": "Assigned",
+    "days": "{{n}} d",
+    "none": "None.",
+    "visitsToday": "Today's visit appointments",
+    "visitsSplit": "New customers: {{n}} — current students' parents: {{c}}",
+    "noVisits": "No visits today.",
+    "time": "Time",
+    "day": "Day",
+    "kindLabel": "Visitor",
+    "kind": {
+      "NEW": "New customer",
+      "CURRENT": "Current student"
+    },
+    "parent": "Parent",
+    "students": "Students",
+    "purpose": "Purpose",
+    "waiting": "Arrived, not met",
+    "openVisits": "Visits not closed",
+    "trips": "The branch's trips today",
+    "noTrips": "No trips today.",
+    "tripTimes": "out and back",
+    "programmes": "School programmes today",
+    "noProgrammes": "No programme classes today.",
+    "studentsN": "{{n}} students",
+    "group": "Group",
+    "subject": "Subject",
+    "teacher": "Teacher",
+    "room": "Room",
+    "maintenance": "Facilities and maintenance",
+    "mntSummary": "Late {{late}} · urgent {{urgent}} · unassigned {{unassigned}}",
+    "mntTitle": "Work",
+    "place": "Place",
+    "priority": "Priority",
+    "lateTag": "late"
+  },
+  "branchReportSettings": {
+    "title": "Branches' daily report (WhatsApp)",
+    "subtitle": "Sent on school days, Sunday to Thursday at 8:00, to each branch's numbers: late, escalated and reopened feedback and tickets, today's visits (new customer / current student), visits not closed, today's trips, school programmes and maintenance — with a link to the full report.",
+    "enabled": "Send daily",
+    "preview": "Preview today",
+    "sendNow": "Send now",
+    "sendAll": "Send to all branches now",
+    "add": "Add",
+    "noPhones": "No numbers",
+    "badPhone": "Invalid mobile number.",
+    "allBranches": "all branches",
+    "sendConfirm": "Send today's report now on WhatsApp ({{name}}) to the saved numbers?",
+    "sentResult": "Sent for {{branches}} branches: {{sent}} messages, {{failed}} failed.",
+    "noTemplate": "The «Branch daily report» template is not set in the WhatsApp settings (or sending is off) — the report was saved, not sent.",
+    "hint": "Save the numbers before «Send now». Needs the «Branch daily report» WhatsApp template. The link works for two weeks.",
+    "lastRun": "Last run: {{day}} — {{branches}} branches, {{sent}} messages, {{failed}} failed",
+    "save": "Save",
+    "saved": "Saved"
   }
 }

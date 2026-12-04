@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader2, Printer, FileDown, ChevronDown, ChevronUp, Users, CheckCircle2, XCircle, Undo2, Layers, CalendarCheck, CalendarX, Clock, AlertTriangle, BarChart3 } from 'lucide-react';
+import { Loader2, Printer, FileDown, ChevronDown, ChevronUp, Users, CheckCircle2, XCircle, Undo2, Layers, CalendarCheck, CalendarX, Clock, AlertTriangle, BarChart3, Trophy } from 'lucide-react';
 import { callSupport, typeLabel, allPrograms } from '../../config/support';
 import { printPage, escapeHtml as esc } from '../../utils/printPage';
 import { Tile } from '../platform/ui';
@@ -11,7 +11,7 @@ const byGrade = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: tr
 
 // The figures of a set of students (one row each from supportOverview).
 function tally(rows) {
-  const r = { n: 0, rejected: 0, waiting: 0, pending: 0, consented: 0, declined: 0, withdrawn: 0, active: 0, inGroup: 0, noGroup: 0, pledgeSigned: 0, P: 0, L: 0, A: 0, E: 0, alerts: 0, calls: 0, CLEAR: 0, PARTIAL: 0, NONE: 0 };
+  const r = { n: 0, rejected: 0, waiting: 0, pending: 0, consented: 0, declined: 0, withdrawn: 0, active: 0, inGroup: 0, noGroup: 0, pledgeSigned: 0, P: 0, L: 0, A: 0, E: 0, D: 0, alerts: 0, calls: 0, CLEAR: 0, PARTIAL: 0, NONE: 0 };
   rows.forEach((x) => {
     if (x.s === 'REJECTED') { r.rejected++; return; }
     r.n++;
@@ -22,7 +22,7 @@ function tally(rows) {
     if (x.s === 'WITHDRAWN') r.withdrawn++;
     if (x.s === 'CONSENTED') { r.active++; if (x.gr) r.inGroup++; else r.noGroup++; }
     if (x.ps) r.pledgeSigned++;
-    r.P += x.P; r.L += x.L; r.A += x.A; r.E += x.E;
+    r.P += x.P; r.L += x.L; r.A += x.A; r.E += x.E; r.D += x.D || 0;
     if (x.al) r.alerts++;
     r.calls += x.ca;
     if (x.f && r[x.f] !== undefined) r[x.f]++;
@@ -30,17 +30,31 @@ function tally(rows) {
   r.answered = r.consented + r.declined;
   r.awaiting = r.waiting + r.pending;
   r.sent = r.n - r.waiting;
-  r.marks = r.P + r.L + r.A + r.E;
+  r.marks = r.P + r.L + r.A + r.E + r.D;
   r.consentRate = pct(r.consented, r.answered);
   r.declineRate = pct(r.declined, r.answered);
   r.responseRate = pct(r.answered, r.sent);
   r.withdrawRate = pct(r.withdrawn, r.n);
-  r.attendRate = pct(r.P + r.L, r.marks);
+  r.attendRate = pct(r.P + r.L + r.D, r.marks);
   r.absentRate = pct(r.A + r.E, r.marks);
   r.excusedRate = pct(r.E, r.marks);
   r.lateRate = pct(r.L, r.marks);
   return r;
 }
+
+// How well a cycle keeps to the system: attendance taken and classes written
+// up by the teacher (of the classes due so far), parents' answers to the
+// consent request, pledges signed by those who declined, and consenting
+// students placed in a group — the average of those that apply.
+function complianceOf(cmp, r) {
+  const parts = [
+    ['taken', cmp?.taken || 0, cmp?.due || 0], ['written', cmp?.written || 0, cmp?.due || 0],
+    ['answered', r.answered, r.sent], ['pledged', r.pledgeSigned, r.declined], ['placed', r.inGroup, r.active],
+  ].filter(([, , d]) => d > 0).map(([k, a, d]) => ({ k, rate: Math.min(100, Math.round((a / d) * 100)) }));
+  return { parts, score: parts.length ? Math.round(parts.reduce((n, x) => n + x.rate, 0) / parts.length) : null };
+}
+const scoreTone = (v) => (v == null ? 'text-slate-400' : v >= 85 ? 'text-emerald-700' : v >= 65 ? 'text-amber-700' : 'text-rose-700');
+const scoreBar = (v) => (v >= 85 ? 'bg-emerald-500' : v >= 65 ? 'bg-amber-500' : 'bg-rose-500');
 
 const COLS = ['n', 'awaiting', 'consented', 'consentRate', 'declined', 'declineRate', 'withdrawn', 'withdrawRate', 'active', 'groups', 'attendRate', 'absentRate', 'excusedRate', 'alerts'];
 const RATE = new Set(['consentRate', 'declineRate', 'withdrawRate', 'attendRate', 'absentRate', 'excusedRate']);
@@ -110,6 +124,10 @@ export default function SupportOverview({ branchName, reloadKey }) {
     ['byBranch', split((x) => x.b, (k) => branchName(k) || '—', (a, b) => String(branchName(a)).localeCompare(String(branchName(b)), 'ar'))],
     ['byGrade', split((x) => x.g, (k) => k || '—', byGrade)],
   ];
+  // The cycles ranked by keeping to the system (the cycle / active filter only).
+  const ranking = (data.cycles || []).filter((c) => (!cycle || c.id === cycle) && (!onlyActive || c.status === 'ACTIVE'))
+    .map((c) => ({ c, ...complianceOf(data.compliance?.[c.id], tally((data.rows || []).filter((x) => x.c === c.id))) }))
+    .filter((x) => x.score != null).sort((a, b) => b.score - a.score);
   const totalRow = { key: '__t', label: t('support.ov.total'), ...total, groups: groups.length };
   const withdrawals = rows.filter((x) => x.s === 'WITHDRAWN').sort((a, b) => b.wa - a.wa);
   const declines = rows.filter((x) => !x.cs && x.dc !== null && x.s !== 'REJECTED');
@@ -144,7 +162,8 @@ export default function SupportOverview({ branchName, reloadKey }) {
       body: `<div class="tiles">${kpis.map(([, k, v, sub]) => `<div class="tile"><div class="tl">${esc(t(`support.ov.k.${k}`))}</div><div class="tv">${esc(v)}</div><div class="ts">${esc(sub)}</div></div>`).join('')}</div>
         <p class="def">${esc(t('support.ov.definitions'))}</p>
         ${tables.map(([k, list]) => table(t(`support.ov.${k}`), list)).join('')}
-        <h3>${esc(t('support.ov.attendDetail'))}</h3><table><thead><tr>${['present', 'late', 'absent', 'excused', 'marks'].map((k) => `<th>${esc(t(`support.ov.att.${k}`))}</th>`).join('')}</tr></thead><tbody><tr><td>${total.P}</td><td>${total.L} (${pctText(total.lateRate)})</td><td>${total.A}</td><td>${total.E}</td><td>${total.marks}</td></tr></tbody></table>
+        ${ranking.length ? `<h3>${esc(t('support.ov.cmp.title'))}</h3><table><thead><tr><th>#</th><th>${esc(t('support.ov.wcol.cycle'))}</th><th>${esc(t('support.ov.cmp.score'))}</th>${['taken', 'written', 'answered', 'pledged', 'placed'].map((k) => `<th>${esc(t(`support.ov.cmp.${k}`))}</th>`).join('')}</tr></thead><tbody>${ranking.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.c.title)}</td><td><b>${x.score}%</b></td>${['taken', 'written', 'answered', 'pledged', 'placed'].map((k) => `<td>${pctText(x.parts.find((p) => p.k === k)?.rate ?? null)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : ''}
+        <h3>${esc(t('support.ov.attendDetail'))}</h3><table><thead><tr>${['present', 'late', 'early', 'absent', 'excused', 'marks'].map((k) => `<th>${esc(t(`support.ov.att.${k}`))}</th>`).join('')}</tr></thead><tbody><tr><td>${total.P}</td><td>${total.L} (${pctText(total.lateRate)})</td><td>${total.D}</td><td>${total.A}</td><td>${total.E}</td><td>${total.marks}</td></tr></tbody></table>
         <h3>${esc(t('support.ov.finalTitle'))}</h3><table><tbody>${['CLEAR', 'PARTIAL', 'NONE'].map((k) => `<tr><td>${esc(t(`support.finals.${k}`))}</td><td class="n">${total[k]}</td></tr>`).join('')}</tbody></table>
         <div class="two">${reasons(t('support.ov.withdrawReasons'), reasonCount(withdrawals, (x) => x.wn))}${reasons(t('support.ov.declineReasons'), reasonCount(declines, (x) => x.dc))}</div>
         <h3>${esc(t('support.ov.withdrawList'))} (${withdrawals.length})</h3>${withdrawals.length ? `<table><thead><tr>${['student', 'cycle', 'program', 'branch', 'grade', 'reason', 'date'].map((k) => `<th>${esc(t(`support.ov.wcol.${k}`))}</th>`).join('')}</tr></thead><tbody>${withdrawals.map((x) => `<tr><td>${esc(x.n)}${x.ne ? `<br><small dir="ltr">${esc(x.ne)}</small>` : ''}</td><td>${esc(cycleById[x.c]?.title || '')}</td><td>${esc(typeLabel(x.t))}</td><td>${esc(branchName(x.b))}</td><td dir="ltr">${esc(`${x.g} ${x.cl}`.trim())}</td><td>${esc(x.wn || t('support.noReason'))}</td><td dir="ltr">${day(x.wa)}</td></tr>`).join('')}</tbody></table>` : '<p>—</p>'}`,
@@ -185,6 +204,26 @@ export default function SupportOverview({ branchName, reloadKey }) {
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
         {kpis.map(([Icon, k, v, sub, tone]) => <Tile key={k} icon={Icon} label={t(`support.ov.k.${k}`)} value={v} sub={sub} tone={tone} />)}
       </div>
+      {ranking.length > 0 && (
+        <div>
+          <p className="text-sm font-bold text-slate-800 mb-1 flex items-center gap-1.5"><Trophy className="w-4 h-4 text-amber-500" />{t('support.ov.cmp.title')}</p>
+          <p className="text-xs text-slate-500 mb-2">{t('support.ov.cmp.hint')}</p>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
+            {ranking.slice(0, 9).map((x, i) => (
+              <div key={x.c.id} className="border border-slate-100 rounded-xl p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-medium text-slate-800 truncate"><span className={`inline-flex w-5 h-5 me-1.5 rounded-full text-[11px] items-center justify-center ${i < 3 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>{i + 1}</span>{x.c.title}</p>
+                  <b className={`tabular-nums ${scoreTone(x.score)}`}>{x.score}%</b>
+                </div>
+                <div className="h-1.5 rounded-full bg-slate-100 mt-1.5 overflow-hidden"><div className={`h-full ${scoreBar(x.score)}`} style={{ width: `${x.score}%` }} /></div>
+                <div className="flex flex-wrap gap-x-2 gap-y-0.5 mt-1.5 text-[11px] text-slate-500">
+                  {x.parts.map((p) => <span key={p.k}>{t(`support.ov.cmp.${p.k}`)} <b className={scoreTone(p.rate)}>{p.rate}%</b></span>)}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div>
         <p className="text-sm font-bold text-slate-800 mb-1">{t('support.ov.byProgram')}</p>
         <FigTable list={tables[0][1]} totalRow={totalRow} colLabel={colLabel} />

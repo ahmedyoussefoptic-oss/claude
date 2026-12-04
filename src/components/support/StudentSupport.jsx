@@ -70,7 +70,7 @@ ${x.decline ? `<tr><td>${esc(t('support.student.declinedOn'))}</td><td>${esc(x.d
                     <ChevronDown className={`w-4 h-4 text-slate-400 ms-auto transition ${isOpen ? 'rotate-180' : ''}`} />
                   </div>
                   <p className="text-xs text-slate-500 mt-1">
-                    {[x.subjects.join('، '), x.group && `${t('support.col.group')}: ${x.group.name}${x.group.teacher ? ` (${x.group.teacher})` : ''}${x.group.room ? ` · ${x.group.room}` : ''}`].filter(Boolean).join(' · ')}
+                    {[x.subjects.join('، '), x.group && `${t('support.col.group')}: ${x.group.name}${x.group.teacher ? ` (${x.group.teacher})` : ''}${x.group.room ? ` · ${x.group.room}` : ''}`, ...(x.extraGroupList || []).map((g) => `+ ${g.name}${g.subject ? ` (${g.subject})` : ''}`)].filter(Boolean).join(' · ')}
                   </p>
                 </button>
                 {isOpen && (
@@ -80,7 +80,7 @@ ${x.decline ? `<tr><td>${esc(t('support.student.declinedOn'))}</td><td>${esc(x.d
                         [t('support.student.sum.level'), x.round ? roundLabel(x.round) : '—'],
                         [t('support.curriculum.label'), x.curriculum ? t(`support.curriculum.${x.curriculum}`) : '—'],
                         [t('support.student.sum.subjects'), x.subjects.join('، ') || '—'],
-                        [t('support.student.sum.group'), x.group ? `${x.group.name}${x.group.teacher ? ` — ${x.group.teacher}` : ''}` : '—'],
+                        [t('support.student.sum.group'), x.group ? [`${x.group.name}${x.group.teacher ? ` — ${x.group.teacher}` : ''}`, ...(x.extraGroupList || []).map((g) => g.name)].join('، ') : '—'],
                         [t('support.student.sum.classes'), x.sessions.length],
                         [t('support.student.sum.present'), `${(x.att.P || 0) + (x.att.L || 0)}${x.att.L ? ` (${t('support.student.sum.lateN', { n: x.att.L })})` : ''}`],
                         [t('support.student.sum.absent'), `${absentCount(x.att)}${excusedText(x.att, t)}`],

@@ -8653,6 +8653,11 @@ Object.assign(exports, require("./withdrawals")({
   branchResolver, notifyUsers, loadActiveUsers, nextRecordNumber, uploadPublicAttachment, getBucket: () => getStorage().bucket(), coversStage, coversCurriculum, hasPlatform,
   taqnyatSend, waParam, toIntlNumber, WA_API_ENABLED, WA_SECRETS, PUBLIC_APP_URL, SCHOOL_NAME,
 }));
+// «التقرير اليومي للفروع» — see functions/branchReport.js.
+Object.assign(exports, require("./branchReport")({
+  db, Timestamp, HttpsError, onCall, onSchedule, crypto, taqnyatSend, waParam, toIntlNumber,
+  WA_API_ENABLED, WA_SECRETS, PUBLIC_APP_URL, SCHOOL_NAME, riyadhDay: () => riyadhDay(),
+}));
 // «المشتريات» — see functions/procurement.js.
 Object.assign(exports, require("./procurement")({
   db, Timestamp, FieldValue, HttpsError, onCall, onSchedule, str, callerHasBranch, callerAll, normalizeDigits,

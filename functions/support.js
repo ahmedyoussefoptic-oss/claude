@@ -33,7 +33,8 @@ const curriculumOf = (v) => (CURRICULA.includes(v) ? v : "");
 // An enrollment's curriculum: its own, or (older ones) the roster section.
 const enrollCurriculum = (e) => curriculumOf(e.curriculum) || curriculumOf(e.section);
 const STATUSES = ["NOMINATED", "REJECTED", "APPROVED", "PENDING_CONSENT", "CONSENTED", "DECLINED", "PLEDGE_SENT", "PLEDGE_SIGNED", "WITHDRAWN"];
-const MARKS = ["P", "A", "L", "E"];
+// P present, A absent, L late, E excused absence, D early leave (استئذان مبكر — attended).
+const MARKS = ["P", "A", "L", "E", "D"];
 const TYPE_AR = { REMEDIAL: "التقوية", ENRICHMENT: "الإثرائية" };
 const DAY_AR = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 const LOCK = { fails: 10, ms: 15 * 60e3 };
@@ -47,6 +48,24 @@ module.exports = function supportModule(d) {
   } = d;
   const out = {};
   const ms = (ts) => (ts?.toMillis ? ts.toMillis() : 0);
+  // A student's groups: the main one (groupId) and those added for other
+  // subjects (extraGroups — SAT and GAT, or two subjects in one class in KG).
+  const groupsOfE = (e) => [...new Set([e.groupId, ...(e.extraGroups || [])].filter(Boolean))];
+  const inGroupE = (e, gid) => !!gid && (e.groupId === gid || (e.extraGroups || []).includes(gid));
+  // A group's enrollments (snapshots): those in it as their main group or an added one.
+  async function groupDocs(cRef, gid) {
+    const [a, b] = await Promise.all([cRef.collection("students").where("groupId", "==", gid).get(), cRef.collection("students").where("extraGroups", "array-contains", gid).get()]);
+    const seen = new Set(a.docs.map((x) => x.id));
+    return [...a.docs, ...b.docs.filter((x) => !seen.has(x.id))];
+  }
+  // A class kept on the enrollment (hist / perf) by its day, or day__group for an added group.
+  const dayKey = (e, day, gid) => (gid && e.groupId !== gid ? `${day}__${gid}` : day);
+  const keyDay = (k) => String(k).split("__")[0];
+  // Leaving a group: an added one is dropped; the main one is taken by the first added one.
+  const leavePatch = (e, gid) => {
+    const extras = (e.extraGroups || []).filter((x) => x !== gid);
+    return e.groupId === gid ? { groupId: extras[0] || "", extraGroups: extras.slice(1) } : { extraGroups: extras };
+  };
 
   // --- programmes ------------------------------------------------------------
   // Loaded (for a minute) before every call, so the names below are at hand;
@@ -272,7 +291,26 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const u = await caller(request);
     const snap = await cycles().orderBy("createdAt", "desc").limit(100).get();
     const list = snap.docs.filter((x) => seesCycle(u, x.data()));
-    const [studs, grps] = await Promise.all([Promise.all(list.map((x) => x.ref.collection("students").get())), Promise.all(list.map((x) => x.ref.collection("groups").get()))]);
+    const [studs, grps, sess, less] = await Promise.all(["students", "groups", "sessions", "lessons"].map((n) => Promise.all(list.map((x) => (n === "sessions" || n === "lessons" ? x.ref.collection(n).select("day", "groupId") : x.ref.collection(n)).get()))));
+    // How each cycle keeps to the system: the classes due so far (each group
+    // with students × its class days up to today), how many had attendance
+    // taken and how many the teacher wrote up.
+    const today = riyadhDay();
+    const compliance = {};
+    list.forEach((x, i) => {
+      const c = x.data();
+      const live = new Set();
+      studs[i].docs.forEach((d) => { if (d.data().status === "CONSENTED") groupsOfE(d.data()).forEach((g) => live.add(g)); });
+      const past = sessionDays(c).filter((d) => d <= today);
+      const due = new Set();
+      grps[i].docs.forEach((g) => {
+        if (!live.has(g.id)) return;
+        const wd = Array.isArray(g.data().days) && g.data().days.length ? g.data().days : null;
+        past.forEach((d) => { if (!wd || wd.includes(new Date(`${d}T12:00:00Z`).getUTCDay())) due.add(`${d}_${g.id}`); });
+      });
+      const hit = (snap) => snap.docs.filter((d) => due.has(`${d.data().day}_${d.data().groupId}`)).length;
+      compliance[x.id] = { due: due.size, taken: hit(sess[i]), written: hit(less[i]) };
+    });
     const rows = [];
     list.forEach((x, i) => {
       const c = x.data();
@@ -284,7 +322,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
         rows.push({
           c: x.id, id: e.studentId, n: e.name || "", ne: e.nameEn || "", t: e.type, b: e.branch || "", g: e.grade || "", cl: e.className || "", s: e.status,
           cs: e.consent ? (e.consent.via || "PARENT") : "", dc: e.decline ? str(e.decline.reason, 200) : null, wn: e.status === "WITHDRAWN" ? str(e.withdrawNote, 200) : null,
-          wa: ms(e.withdrawnAt), gr: e.groupId ? 1 : 0, P: a.P || 0, L: a.L || 0, A: a.A || 0, E: a.E || 0, f: e.final?.r || "", al: e.absenceAlert?.level || 0,
+          wa: ms(e.withdrawnAt), gr: groupsOfE(e).length ? 1 : 0, P: a.P || 0, L: a.L || 0, A: a.A || 0, E: a.E || 0, D: a.D || 0, f: e.final?.r || "", al: e.absenceAlert?.level || 0,
           ca: (e.calls || []).length, ps: e.status === "PLEDGE_SIGNED" || !!e.pledge,
         });
       });
@@ -293,6 +331,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       cycles: list.map((x) => ({ id: x.id, title: x.data().title || "", status: x.data().status, startDay: x.data().startDay || "", endDay: x.data().endDay || "", branches: x.data().branches || [] })),
       rows,
       groups: grps.flatMap((g, i) => g.docs.map((d) => ({ c: list[i].id, t: d.data().type, b: d.data().branch || "" }))),
+      compliance,
     };
   });
 
@@ -357,7 +396,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     id: x.id, studentId: e.studentId, name: e.name, nameAr: e.nameAr || "", nameEn: e.nameEn || "", branch: e.branch, grade: e.grade, className: e.className, section: e.section || "", curriculum: enrollCurriculum(e),
     type: e.type, subjects: e.subjects || [], reason: e.reason || "", round: e.round || 0, status: e.status, nominatedByName: e.nominatedByName || "", nominatedTeacher: e.nominatedTeacher || "", nominatedTeacherSubject: e.nominatedTeacherSubject || "", nominatedAt: ms(e.nominatedAt),
     reviewNote: e.reviewNote || "", consent: e.consent ? { ...e.consent, at: ms(e.consent.at) } : null, consentUndone: (e.consentUndone || []).slice(-5), decline: e.decline ? { ...e.decline, at: ms(e.decline.at) } : null,
-    pledge: e.pledge ? { ...e.pledge, at: ms(e.pledge.at) } : null, groupId: e.groupId || "", att: e.att || {}, hasPhone: !!e.phone,
+    pledge: e.pledge ? { ...e.pledge, at: ms(e.pledge.at) } : null, groupId: e.groupId || "", extraGroups: (e.extraGroups || []).filter((x) => x && x !== e.groupId), att: e.att || {}, hasPhone: !!e.phone,
     wa: e.wa ? { status: e.wa.status || "", error: e.wa.error || "", consent: ms(e.wa.consent), remind: ms(e.wa.remind), pledge: ms(e.wa.pledge) } : null,
     sentAt: ms(e.sentAt), pledgeSentAt: ms(e.pledgeSentAt), withdrawNote: e.withdrawNote || "", withdrawnAt: ms(e.withdrawnAt),
     calls: (e.calls || []).map((x) => ({ id: x.id, kind: x.kind, day: x.day || "", at: ms(x.at) })), notes: e.notes || [],
@@ -646,7 +685,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       if (!["APPROVED", "PENDING_CONSENT", "DECLINED", "CONSENTED"].includes(e.status)) throw new HttpsError("failed-precondition", "حالة الطالب لا تسمح بتسجيل الرد.");
       await e.ref.update(answer === "YES"
         ? { status: "CONSENTED", consent: { name: str(dd.parentName, 80), relation: str(dd.relation, 30), via: "STAFF", note: str(dd.note, 300), at: now, ...by }, decline: FieldValue.delete() }
-        : { status: "DECLINED", groupId: "", decline: { name: str(dd.parentName, 80), relation: str(dd.relation, 30), reason: str(dd.note, 300), via: "STAFF", at: now, ...by } });
+        : { status: "DECLINED", groupId: "", extraGroups: [], decline: { name: str(dd.parentName, 80), relation: str(dd.relation, 30), reason: str(dd.note, 300), via: "STAFF", at: now, ...by } });
       res.done = 1;
     } else if (a === "consentMany") {
       // The parents' consent recorded by hand, for one student or many (the
@@ -660,12 +699,12 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       // Attendance taken so far stays.
       const rows = list.filter((e) => e.status === "CONSENTED");
       await write(rows, (e) => ({
-        status: "PENDING_CONSENT", groupId: "", consent: FieldValue.delete(),
+        status: "PENDING_CONSENT", groupId: "", extraGroups: [], consent: FieldValue.delete(),
         consentUndone: FieldValue.arrayUnion({ at: Date.now(), byName: u.name || "", note: str(dd.note, 300), was: e.consent?.name || "" }),
       }));
       res.done = rows.length;
     } else if (a === "withdraw") {
-      await write(list, { status: "WITHDRAWN", withdrawnAt: now, withdrawNote: str(dd.note, 300), groupId: "" });
+      await write(list, { status: "WITHDRAWN", withdrawnAt: now, withdrawNote: str(dd.note, 300), groupId: "", extraGroups: [] });
       res.done = list.length;
     } else if (a === "restore") {
       const rows = list.filter((e) => e.status === "WITHDRAWN");
@@ -680,36 +719,63 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       }
       // A group for one curriculum takes only its students (and those with none).
       const fits = (e) => !g || (e.type === g.type && (!g.curriculum || !enrollCurriculum(e) || enrollCurriculum(e) === g.curriculum));
-      const rows = list.filter((e) => e.status === "CONSENTED" && fits(e));
+      // `add`: into this group as well (another subject), keeping their groups.
+      const add = dd.mode === "add";
+      if (add && !g) throw new HttpsError("invalid-argument", "اختر المجموعة.");
+      const rows = list.filter((e) => e.status === "CONSENTED" && fits(e) && !(add && inGroupE(e, gid)));
       res.otherCurriculum = list.filter((e) => e.status === "CONSENTED" && g && e.type === g.type && !fits(e)).length;
       if (g && g.capacity) {
-        const inGroup = (await ref.collection("students").where("groupId", "==", gid).get()).size;
-        if (inGroup + rows.filter((e) => e.groupId !== gid).length > g.capacity) throw new HttpsError("failed-precondition", `المجموعة تتسع لـ ${g.capacity} طالباً فقط.`);
+        const inGroup = (await groupDocs(ref, gid)).filter((x) => x.data().status === "CONSENTED").length;
+        if (inGroup + rows.filter((e) => !inGroupE(e, gid)).length > g.capacity) throw new HttpsError("failed-precondition", `المجموعة تتسع لـ ${g.capacity} طالباً فقط.`);
       }
-      await write(rows, { groupId: gid });
+      await write(rows, (e) => {
+        if (!gid) return { groupId: "", extraGroups: [] };
+        if (add && e.groupId) return { extraGroups: FieldValue.arrayUnion(gid) };
+        return { groupId: gid, ...((e.extraGroups || []).includes(gid) ? { extraGroups: FieldValue.arrayRemove(gid) } : {}) };
+      });
       res.done = rows.length;
       if (g && dd.notify) {
         const settings = await waSettings();
         const first = sessionDays(c).find((x) => x >= riyadhDay() && (g.days || c.weekdays || [1, 4]).includes(new Date(`${x}T12:00:00Z`).getUTCDay())) || "";
         if (settings) Object.assign(res, await sendMany(settings, ref, c, rows, "confirmed", () => ({ group: g.name, room: g.room, first: first ? `${DAY_AR[new Date(`${first}T12:00:00Z`).getUTCDay()]} ${first}` : "" })));
       }
+    } else if (a === "leaveGroup") {
+      // Out of one group only (their other groups stay).
+      const gid = String(dd.groupId || "");
+      const rows = list.filter((e) => inGroupE(e, gid));
+      await write(rows, (e) => leavePatch(e, gid));
+      res.done = rows.length;
     } else if (a === "setType") {
       // Remedial ⇄ enrichment. Groups are of one kind, so a student moved
       // leaves their group (attendance and answers stay).
       if (!isActiveType(dd.type)) throw new HttpsError("invalid-argument", "اختر نوع البرنامج.");
       const rows = list.filter((e) => e.type !== dd.type && e.status !== "WITHDRAWN");
-      await write(rows, { type: dd.type, groupId: "", typeChangedAt: now, typeChangedByName: u.name || "" });
+      await write(rows, { type: dd.type, groupId: "", extraGroups: [], typeChangedAt: now, typeChangedByName: u.name || "" });
       res.done = rows.length;
-      res.ungrouped = rows.filter((e) => e.groupId).length;
+      res.ungrouped = rows.filter((e) => groupsOfE(e).length).length;
     } else if (a === "remove") {
       // Taken off the list for good: only those with no class marked yet (a
       // student who attended is withdrawn instead, keeping their record).
       // Their waiting calls are dropped; their parent link is kept, marked
       // removed (the parent is told so), and comes back if they are
       // nominated again — the link already sent keeps working.
+      // With `force` (asked again on the page), one who attended is removed
+      // too, and their marks and ratings with them.
       const marked = (e) => MARKS.some((k) => (e.att?.[k] || 0) > 0) || Object.keys(e.hist || {}).length > 0;
-      const rows = list.filter((e) => !marked(e));
+      const rows = dd.force === true ? list : list.filter((e) => !marked(e));
       res.kept = list.length - rows.length;
+      const gone = new Set(rows.filter(marked).map((e) => e.studentId));
+      if (gone.size) {
+        const [ss, ls] = await Promise.all([ref.collection("sessions").get(), ref.collection("lessons").get()]);
+        const fixes = [];
+        ss.docs.forEach((x) => { const ids = Object.keys(x.data().marks || {}).filter((sid) => gone.has(sid)); if (ids.length) fixes.push([x.ref, Object.fromEntries(ids.flatMap((sid) => [[`marks.${sid}`, FieldValue.delete()], [`notified.${sid}`, FieldValue.delete()]]))]); });
+        ls.docs.forEach((x) => { const ids = Object.keys(x.data().ratings || {}).filter((sid) => gone.has(sid)); if (ids.length) fixes.push([x.ref, Object.fromEntries(ids.map((sid) => [`ratings.${sid}`, FieldValue.delete()]))]); });
+        for (let i = 0; i < fixes.length; i += 400) {
+          const batch = db.batch();
+          fixes.slice(i, i + 400).forEach(([r, patch]) => batch.update(r, patch));
+          await batch.commit();
+        }
+      }
       const callIds = rows.flatMap((e) => (e.calls || []).map((x) => x.id)).filter(Boolean);
       const calls = [];
       for (let i = 0; i < callIds.length; i += 300) calls.push(...await db.getAll(...callIds.slice(i, i + 300).map((x) => db.collection("callTasks").doc(x))));
@@ -734,6 +800,12 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     } else if (a === "setRound") {
       const round = roundOf(dd.round);
       await write(list, { round: round || FieldValue.delete() });
+      res.done = list.length;
+    } else if (a === "setSubjects") {
+      // The subjects of one student or many (moved to another subject).
+      const subjects = subjectsOf(dd.subjects);
+      if (!subjects.length) throw new HttpsError("invalid-argument", "اختر المادة.");
+      await write(list, { subjects, subjectsChangedAt: now, subjectsChangedByName: u.name || "" });
       res.done = list.length;
     } else if (a === "edit") {
       if (list.length !== 1) throw new HttpsError("invalid-argument", "طلب غير صالح.");
@@ -825,12 +897,12 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const u = await caller(request);
     const { ref } = await loadCycle(request.data?.id, u, { manage: true });
     const gid = String(request.data?.groupId || "");
-    const inside = await ref.collection("students").where("groupId", "==", gid).get();
+    const inside = await groupDocs(ref, gid);
     const batch = db.batch();
-    inside.docs.forEach((x) => batch.update(x.ref, { groupId: "" }));
+    inside.forEach((x) => batch.update(x.ref, leavePatch(x.data(), gid)));
     batch.delete(ref.collection("groups").doc(gid));
     await batch.commit();
-    return { ok: true, freed: inside.size };
+    return { ok: true, freed: inside.length };
   });
   // Groups made by themselves: the consented students with no group, by
   // branch, programme, curriculum, stage and (first) subject (`curriculum`
@@ -1028,7 +1100,9 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     if (curricula.size > 1) throw new HttpsError("invalid-argument", "لا يمكن دمج مجموعتين من منهجين مختلفين (أمريكي وبريطاني).");
     const target = gs.find((g) => g.id === dd.targetId) || gs[0];
     const others = gs.filter((g) => g !== target);
-    const inside = await ref.collection("students").where("groupId", "in", ids).get();
+    const [inMain, inExtra] = await Promise.all([ref.collection("students").where("groupId", "in", ids).get(), ref.collection("students").where("extraGroups", "array-contains-any", ids).get()]);
+    const insideMap = new Map([...inMain.docs, ...inExtra.docs].map((x) => [x.id, x]));
+    const inside = { docs: [...insideMap.values()] };
     const count = inside.docs.filter((x) => x.data().status === "CONSENTED").length;
     const subjects = [...new Map(gs.filter((g) => g.subject).map((g) => [subjectKey(g.subject), g.subject])).values()];
     const pick = (k) => target[k] || others.find((g) => g[k])?.[k] || "";
@@ -1043,7 +1117,13 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       mergedFrom: FieldValue.arrayUnion(...others.map((g) => g.name)), updatedAt: Timestamp.now(),
     };
     const writes = [(batch) => batch.update(ref.collection("groups").doc(target.id), patch)];
-    inside.docs.filter((x) => x.data().groupId !== target.id).forEach((x) => writes.push((batch) => batch.update(x.ref, { groupId: target.id })));
+    // Each student's merged groups become the target (main or added).
+    inside.docs.forEach((x) => {
+      const e = x.data();
+      const main = ids.includes(e.groupId) ? target.id : e.groupId || "";
+      const extras = [...new Set((e.extraGroups || []).map((y) => (ids.includes(y) ? target.id : y)))].filter((y) => y && y !== main);
+      if (main !== (e.groupId || "") || extras.join() !== (e.extraGroups || []).join()) writes.push((batch) => batch.update(x.ref, { groupId: main, extraGroups: extras }));
+    });
     others.forEach((g) => writes.push((batch) => batch.delete(ref.collection("groups").doc(g.id))));
     for (let i = 0; i < writes.length; i += 400) {
       const batch = db.batch();
@@ -1051,6 +1131,68 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       await batch.commit();
     }
     return { id: target.id, name: patch.name, moved: writes.length - 1 - others.length, count };
+  });
+  // Re-distributing the students of chosen groups (one programme) among
+  // them: `by` grade (each grade kept together), class (each class kept
+  // together) or even (every group a mix of the same size). A group for one
+  // curriculum takes only its students; a full group (capacity) is passed
+  // over while another has room. Their main group only — groups added for
+  // another subject stay. `apply` false only returns the plan.
+  out.supportRedistribute = onCall({ timeoutSeconds: 120, memory: "512MiB" }, async (request) => {
+    const u = await caller(request);
+    const dd = request.data || {};
+    const { ref } = await loadCycle(dd.id, u, { manage: true });
+    const ids = [...new Set((Array.isArray(dd.groupIds) ? dd.groupIds : []).map(String))].filter((x) => /^[A-Za-z0-9]{6,40}$/.test(x)).slice(0, 30);
+    if (ids.length < 2) throw new HttpsError("invalid-argument", "اختر مجموعتين على الأقل.");
+    const snaps = await db.getAll(...ids.map((x) => ref.collection("groups").doc(x)));
+    if (snaps.some((x) => !x.exists)) throw new HttpsError("not-found", "المجموعة غير موجودة.");
+    const gs = snaps.map((x) => ({ id: x.id, ...x.data() }));
+    if (new Set(gs.map((g) => g.type)).size > 1) throw new HttpsError("invalid-argument", "اختر مجموعات من برنامج واحد.");
+    const by = ["grade", "class", "even"].includes(dd.by) ? dd.by : "grade";
+    const inside = (await ref.collection("students").where("groupId", "in", ids).get()).docs.map((x) => ({ id: x.id, ...x.data() })).filter((e) => e.status === "CONSENTED");
+    const sortKey = (e) => `${String(e.grade || "").padStart(4, "0")}|${e.className || ""}|${e.name || ""}`;
+    inside.sort((a, b) => sortKey(a).localeCompare(sortKey(b), "ar", { numeric: true }));
+    const load = new Map(gs.map((g) => [g.id, 0]));
+    const fitsG = (g, e) => !g.curriculum || !enrollCurriculum(e) || enrollCurriculum(e) === g.curriculum;
+    const room = (g, n) => !g.capacity || load.get(g.id) + n <= g.capacity;
+    // The emptiest group a bucket fits (with room, if any has).
+    const pick = (bucket) => {
+      const ok = gs.filter((g) => bucket.every((e) => fitsG(g, e)));
+      const pool = ok.length ? ok : gs;
+      const roomy = pool.filter((g) => room(g, bucket.length));
+      return (roomy.length ? roomy : pool).reduce((a, b) => (load.get(b.id) < load.get(a.id) ? b : a));
+    };
+    const to = new Map();
+    let overflow = 0;
+    const place = (bucket) => { const g = pick(bucket); if (!room(g, bucket.length)) overflow += bucket.length; load.set(g.id, load.get(g.id) + bucket.length); bucket.forEach((e) => to.set(e.id, g.id)); };
+    if (by === "even") inside.forEach((e) => place([e]));
+    else {
+      const buckets = new Map();
+      inside.forEach((e) => { const k = `${by === "class" ? `${e.grade || ""} ${e.className || ""}` : e.grade || ""}|${enrollCurriculum(e)}`; if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(e); });
+      // The biggest first, each into the emptiest group.
+      [...buckets.values()].sort((a, b) => b.length - a.length).forEach(place);
+    }
+    const moves = inside.filter((e) => to.get(e.id) !== e.groupId);
+    const plan = gs.map((g) => {
+      const mem = inside.filter((e) => to.get(e.id) === g.id);
+      return { id: g.id, name: g.name, capacity: g.capacity || 0, curriculum: curriculumOf(g.curriculum), count: mem.length, grades: [...new Set(mem.map((e) => e.grade).filter(Boolean))].sort(gradeSort),
+        classes: [...new Set(mem.map((e) => `${e.grade || ""} ${e.className || ""}`.trim()).filter(Boolean))].sort(gradeSort), moved: mem.filter((e) => e.groupId !== g.id).length };
+    });
+    if (dd.apply === true && moves.length) {
+      for (let i = 0; i < moves.length; i += 400) {
+        const batch = db.batch();
+        moves.slice(i, i + 400).forEach((e) => {
+          const gid = to.get(e.id);
+          batch.update(ref.collection("students").doc(e.id), { groupId: gid, ...((e.extraGroups || []).includes(gid) ? { extraGroups: FieldValue.arrayRemove(gid) } : {}) });
+        });
+        await batch.commit();
+      }
+      // The groups' grades follow their new students.
+      const batch = db.batch();
+      plan.forEach((p) => batch.update(ref.collection("groups").doc(p.id), { grades: p.grades.slice(0, 20), ...((gs.find((g) => g.id === p.id).classes || []).length ? { classes: p.classes.slice(0, 30) } : {}), updatedAt: Timestamp.now() }));
+      await batch.commit();
+    }
+    return { plan, students: inside.length, moved: moves.length, overflow, applied: dd.apply === true };
   });
   out.supportSaveSupervisor = onCall(async (request) => {
     const u = await caller(request);
@@ -1090,7 +1232,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     return {
       sessions: snap.docs.map((x) => {
         const s = x.data();
-        return { id: x.id, day: s.day, groupId: s.groupId, marks: s.marks || {}, byName: s.byName || "", at: ms(s.at),
+        return { id: x.id, day: s.day, groupId: s.groupId, marks: s.marks || {}, byName: s.byName || "", byKind: s.byKind || "supervisor", at: ms(s.at),
           notified: Object.fromEntries(Object.entries(s.notified || {}).map(([sid, n]) => [sid, { wa: n.wa || "", call: n.call || "", at: ms(n.at) }])) };
       }),
       calls: calls.docs.map((x) => callOut(x)),
@@ -1215,14 +1357,14 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const today = riyadhDay();
     const theDay = days.includes(day) ? day : (days.includes(today) ? today : days.filter((x) => x <= today).pop() || days[0] || today);
     const groups = (await cRef.collection("groups").where("supervisorId", "==", supervisorId).get()).docs.map((x) => ({ id: x.id, ...x.data() }));
-    const lists = await Promise.all(groups.map((g) => cRef.collection("students").where("groupId", "==", g.id).get()));
+    const lists = await Promise.all(groups.map((g) => groupDocs(cRef, g.id)));
     const sessions = await db.getAll(...(groups.length ? groups.map((g) => cRef.collection("sessions").doc(`${theDay}_${g.id}`)) : [cRef.collection("sessions").doc("_")]));
     return {
       supervisor: s.name, cycle: c.title, when: whenText(c), day: theDay, today, days: days.filter((x) => x <= today).slice(-30), isClassDay: days.includes(today),
       // Marking opens on the class day itself (and a past class day, until it is closed).
       groups: groups.map((g, i) => ({
         id: g.id, name: g.name, type: g.type, subject: g.subject || "", room: g.room || "", teacher: g.teacher || "",
-        students: lists[i].docs.map((x) => x.data()).filter((e) => e.status === "CONSENTED").map((e) => ({ id: e.studentId, name: e.name, nameEn: e.nameEn || "", grade: e.grade, className: e.className }))
+        students: lists[i].map((x) => x.data()).filter((e) => e.status === "CONSENTED").map((e) => ({ id: e.studentId, name: e.name, nameEn: e.nameEn || "", grade: e.grade, className: e.className }))
           .sort((a, b) => a.name.localeCompare(b.name, "ar")),
         marks: sessions[i]?.exists ? sessions[i].data().marks || {} : {}, savedAt: sessions[i]?.exists ? ms(sessions[i].data().at) : 0,
       })),
@@ -1270,7 +1412,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
           if (after) patch[`att.${after}`] = FieldValue.increment(1);
           if (after === "A" || after === "E") patch["att.lastAbsent"] = day;
         }
-        if (before !== after || (m?.note || "") !== (was?.note || "")) patch[`hist.${day}`] = m ? { s: m.s, note: m.note, g: gRef.id } : FieldValue.delete();
+        if (before !== after || (m?.note || "") !== (was?.note || "")) patch[`hist.${dayKey(e, day, gRef.id)}`] = m ? { s: m.s, note: m.note, g: gRef.id } : FieldValue.delete();
         if (Object.keys(patch).length) tx.update(cRef.collection("students").doc(e.studentId), patch);
       });
     });
@@ -1293,7 +1435,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const gRef = cRef.collection("groups").doc(String(dd.groupId || ""));
     const g = (await gRef.get()).data();
     if (!g || g.supervisorId !== supervisorId) throw new HttpsError("permission-denied", "المجموعة ليست من مجموعاتك.");
-    const members = (await cRef.collection("students").where("groupId", "==", gRef.id).get()).docs.map((x) => x.data()).filter((e) => e.status === "CONSENTED");
+    const members = (await groupDocs(cRef, gRef.id)).map((x) => x.data()).filter((e) => e.status === "CONSENTED");
     const r = await saveMarks(cRef, c, gRef, members, day, dd.marks, { id: supervisorId, name: s.name, kind: "supervisor" });
     return { ok: true, ...r, state: await supervisorState(cRef, c, s, supervisorId, day) };
   });
@@ -1342,7 +1484,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     });
     kids.forEach((e) => { const t = FINALS.includes(e.final?.r) ? one(e.final.byName) : null; if (t) { t.finals++; t.lastAt = Math.max(t.lastAt, ms(e.final.at)); } });
     const size = {};
-    kids.forEach((e) => { if (e.groupId) size[e.groupId] = (size[e.groupId] || 0) + 1; });
+    kids.forEach((e) => groupsOfE(e).forEach((gid) => { size[gid] = (size[gid] || 0) + 1; }));
     return {
       teachers: [...by.values()].map((t) => ({ ...t, groups: [...t.groups], subjects: [...t.subjects] })).sort((a, b) => b.lastAt - a.lastAt),
       groups: gr.docs.filter((x) => size[x.id]).map((x) => ({ name: x.data().name || "", written: lessons.filter((l) => l.groupId === x.id).length, due, students: size[x.id] }))
@@ -1396,7 +1538,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const lessons = new Map(ls.docs.map((x) => [x.id, x.data()]));
     const kids = st.docs.map((x) => x.data());
     const size = {};
-    kids.forEach((e) => { if (e.groupId) size[e.groupId] = (size[e.groupId] || 0) + 1; });
+    kids.forEach((e) => groupsOfE(e).forEach((gid) => { size[gid] = (size[gid] || 0) + 1; }));
     const groups = gr.docs.filter((x) => size[x.id]).map((x) => ({ id: x.id, ...x.data() }));
     const branchName = Object.fromEntries(br.docs.map((x) => [x.id, x.data().name || x.id]));
     const g = groupId ? groups.find((x) => x.id === groupId) : null;
@@ -1413,7 +1555,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
         // The day's attendance (by the supervisor or a class teacher), and whether it can still be changed.
         attendance: sess?.exists ? { byName: sess.data().byName || "", byKind: sess.data().byKind || "supervisor", at: ms(sess.data().at) } : null, canMark,
         lesson: lesson ? { subject: lesson.subject || "", topic: lesson.topic || "", note: lesson.note || "", byName: lesson.byName || "", at: ms(lesson.at) } : null,
-        students: kids.filter((e) => e.groupId === g.id).map((e) => ({
+        students: kids.filter((e) => inGroupE(e, g.id)).map((e) => ({
           k: teacherKey(tk, e.studentId), name: e.name, nameEn: e.nameEn || "", grade: e.grade || "", className: e.className || "", subjects: e.subjects || [], reason: e.reason || "",
           mark: marks[e.studentId]?.s || "", markNote: marks[e.studentId]?.note || "", rating: lesson?.ratings?.[e.studentId] || null, att: e.att || {}, perf: perfCount(e),
           final: e.final ? { r: e.final.r, note: e.final.note || "", byName: e.final.byName || "", at: ms(e.final.at) } : null,
@@ -1444,7 +1586,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const gRef = cRef.collection("groups").doc(String(dd.groupId || "-"));
     const g = (await gRef.get()).data();
     if (!g) throw new HttpsError("not-found", "المجموعة غير موجودة.");
-    const members = (await cRef.collection("students").where("groupId", "==", gRef.id).get()).docs.map((x) => x.data()).filter((e) => e.status === "CONSENTED");
+    const members = (await groupDocs(cRef, gRef.id)).map((x) => x.data()).filter((e) => e.status === "CONSENTED");
     const byKey = new Map(members.map((e) => [teacherKey(tk, e.studentId), e]));
     const now = Timestamp.now();
     if (dd.what === "final") {
@@ -1496,7 +1638,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
           const a = ratings[e.studentId];
           const b = prev[e.studentId];
           if (changed || (a?.r || "") !== (b?.r || "") || (a?.note || "") !== (b?.note || "")) {
-            tx.update(cRef.collection("students").doc(e.studentId), { [`perf.${day}`]: a ? { r: a.r, note: a.note, g: gRef.id, subj: subject, by: teacher } : FieldValue.delete() });
+            tx.update(cRef.collection("students").doc(e.studentId), { [`perf.${dayKey(e, day, gRef.id)}`]: a ? { r: a.r, note: a.note, g: gRef.id, subj: subject, by: teacher } : FieldValue.delete() });
           }
         });
       });
@@ -1616,8 +1758,8 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
         if ((c.notTaken || {})[today] == null && now >= addMin(closeTimeOf(c), 30)) {
           const [groups, taken] = await Promise.all([x.ref.collection("groups").get(), x.ref.collection("sessions").where("day", "==", today).get()]);
           const done = new Set(taken.docs.map((y) => y.data().groupId));
-          const members = await Promise.all(groups.docs.map((g) => x.ref.collection("students").where("groupId", "==", g.id).where("status", "==", "CONSENTED").limit(1).get()));
-          const missing = groups.docs.filter((g, i) => !done.has(g.id) && !members[i].empty).map((g) => g.data());
+          const members = await Promise.all(groups.docs.map((g) => groupDocs(x.ref, g.id)));
+          const missing = groups.docs.filter((g, i) => !done.has(g.id) && members[i].some((y) => y.data().status === "CONSENTED")).map((g) => g.data());
           await x.ref.update({ [`notTaken.${today}`]: missing.length });
           const byBranch = {};
           missing.forEach((g) => { (byBranch[g.branch || ""] ||= []).push(g.name); });
@@ -1669,29 +1811,30 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
         (e.calls || []).length ? db.getAll(...e.calls.map((x) => db.collection("callTasks").doc(x.id))) : Promise.resolve([]),
         // Classes marked before the marks were kept on the enrollment.
         MARKS.reduce((n, k) => n + (e.att?.[k] || 0), 0) > Object.keys(e.hist || {}).length ? cRef.collection("sessions").get() : Promise.resolve(null),
-        perf.length ? db.getAll(...perf.map(([day, p]) => cRef.collection("lessons").doc(`${day}_${p.g}`))) : Promise.resolve([]),
+        perf.length ? db.getAll(...perf.map(([k, p]) => cRef.collection("lessons").doc(`${keyDay(k)}_${p.g}`))) : Promise.resolve([]),
       ]);
       const topics = Object.fromEntries(lessonSnaps.filter((x) => x.exists).map((x) => [x.id, x.data().topic || ""]));
       const groups = Object.fromEntries(groupsSnap.docs.map((x) => [x.id, x.data()]));
       const g = e.groupId ? groups[e.groupId] : null;
       const hist = e.hist || {};
       const notified = {};
-      if (legacy) legacy.docs.forEach((x) => { const m = x.data().marks?.[sid]; if (m && !hist[x.data().day]) hist[x.data().day] = { s: m.s, note: m.note || "", g: x.data().groupId }; });
+      if (legacy) legacy.docs.forEach((x) => { const m = x.data().marks?.[sid]; const k = dayKey(e, x.data().day, x.data().groupId); if (m && !hist[k]) hist[k] = { s: m.s, note: m.note || "", g: x.data().groupId }; });
       // The absence messages of those classes.
       const absentDays = Object.entries(hist).filter(([, m]) => m.s === "A" || m.s === "E");
       if (absentDays.length) {
-        const ss = await db.getAll(...absentDays.map(([day, m]) => cRef.collection("sessions").doc(`${day}_${m.g}`)));
-        ss.forEach((x) => { const n = x.exists ? x.data().notified?.[sid] : null; if (n) notified[x.data().day] = { wa: n.wa || "", call: n.call || "", at: ms(n.at) }; });
+        const ss = await db.getAll(...absentDays.map(([k, m]) => cRef.collection("sessions").doc(`${keyDay(k)}_${m.g}`)));
+        ss.forEach((x, j) => { const n = x.exists ? x.data().notified?.[sid] : null; if (n) notified[absentDays[j][0]] = { wa: n.wa || "", call: n.call || "", at: ms(n.at) }; });
       }
       const days = sessionDays(c);
       items.push({
         cycleId: cRef.id, cycle: c.title, when: whenText(c), from: c.startDay, to: c.endDay, ...enrollOut(found[i], e, false),
         group: g ? { name: g.name, teacher: g.teacher || "", room: g.room || "", subject: g.subject || "" } : null,
+        extraGroupList: (e.extraGroups || []).filter((x) => x !== e.groupId && groups[x]).map((x) => ({ name: groups[x].name, teacher: groups[x].teacher || "", room: groups[x].room || "", subject: groups[x].subject || "" })),
         pledgeText: e.pledge?.text || "",
-        sessions: Object.entries(hist).sort(([a], [b]) => b.localeCompare(a)).map(([day, m]) => ({ day, s: m.s, note: m.note || "", group: groups[m.g]?.name || "", notified: notified[day] || null })),
+        sessions: Object.entries(hist).sort(([a], [b]) => b.localeCompare(a)).map(([k, m]) => ({ day: keyDay(k), s: m.s, note: m.note || "", group: groups[m.g]?.name || "", notified: notified[k] || null })),
         remaining: e.status === "CONSENTED" ? days.filter((x) => x > riyadhDay()).length : 0,
         callList: callSnaps.filter((x) => x.exists).map(callOut),
-        ratings: perf.sort(([a], [b]) => b.localeCompare(a)).map(([day, p]) => ({ day, r: p.r, note: p.note || "", topic: topics[`${day}_${p.g}`] || "", subject: p.subj || "", by: p.by || "", group: groups[p.g]?.name || "" })),
+        ratings: perf.sort(([a], [b]) => b.localeCompare(a)).map(([k, p]) => ({ day: keyDay(k), r: p.r, note: p.note || "", topic: topics[`${keyDay(k)}_${p.g}`] || "", subject: p.subj || "", by: p.by || "", group: groups[p.g]?.name || "" })),
       });
     }
     return { items };

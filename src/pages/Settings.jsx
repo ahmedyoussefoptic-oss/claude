@@ -17,6 +17,7 @@ import WhatsAppApiSettings from '../components/settings/WhatsAppApiSettings';
 import SlaSettings from '../components/settings/SlaSettings';
 import PublicDesignSettings from '../components/settings/PublicDesignSettings';
 import AppointmentSettings from '../components/settings/AppointmentSettings';
+import BranchDailyReportSettings from '../components/settings/BranchDailyReportSettings';
 import SettingsGate from '../components/settings/SettingsGate';
 import OwnerSettings from '../components/settings/OwnerSettings';
 import useAuthStore from '../stores/useAuthStore';
@@ -715,6 +716,7 @@ export default function Settings() {
       <AppointmentSettings />
       <MessageTemplatesEditor />
       <WhatsAppApiSettings />
+      <BranchDailyReportSettings />
     </div>
     </SettingsGate>
   );

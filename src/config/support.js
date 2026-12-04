@@ -49,7 +49,12 @@ export const STATUS_STYLE = {
   WITHDRAWN: 'bg-slate-100 text-slate-500 border-slate-200',
 };
 export const TYPE_STYLE = { REMEDIAL: COLOR_STYLE.amber, ENRICHMENT: COLOR_STYLE.sky };
-export const MARKS = ['P', 'L', 'A', 'E'];
+// P present, L late, A absent, E excused absence, D early leave (استئذان مبكر — counts as attended).
+export const MARKS = ['P', 'L', 'D', 'A', 'E'];
+// A student's groups: the main one and those added for another subject.
+export const groupsOf = (s) => [...new Set([s?.groupId, ...(s?.extraGroups || [])].filter(Boolean))];
+export const inGroup = (s, gid) => !!gid && (s?.groupId === gid || (s?.extraGroups || []).includes(gid));
+export const groupNames = (s, groupName) => groupsOf(s).map((g) => groupName[g]).filter(Boolean).join('، ');
 // The Cycle (round) a student came in with — Cycle 1 carried over, Cycle 2
 // new — in the same groups; only a tag.
 export const ROUNDS = [1, 2, 3, 4];
@@ -60,6 +65,7 @@ export const MARK_STYLE = {
   L: { on: 'bg-amber-500 text-white border-amber-500', off: 'text-amber-700 border-amber-200 bg-white' },
   A: { on: 'bg-rose-600 text-white border-rose-600', off: 'text-rose-700 border-rose-200 bg-white' },
   E: { on: 'bg-slate-600 text-white border-slate-600', off: 'text-slate-600 border-slate-200 bg-white' },
+  D: { on: 'bg-violet-600 text-white border-violet-600', off: 'text-violet-700 border-violet-200 bg-white' },
 };
 export const WEEKDAYS = [0, 1, 2, 3, 4];
 export const SUBJECTS = ['اللغة العربية', 'اللغة الإنجليزية', 'الرياضيات', 'العلوم', 'الفيزياء', 'الكيمياء', 'الأحياء', 'التربية الإسلامية', 'الدراسات الاجتماعية', 'الحاسب الآلي', 'اللغة الفرنسية'];
@@ -70,7 +76,9 @@ export const time12 = (t) => { const [h, m] = String(t || '').split(':').map(Num
 export const absentCount = (att = {}) => (att.A || 0) + (att.E || 0);
 export const excusedText = (att, t) => ((att?.E || 0) > 0 ? ` (${t('support.excusedOf', { n: att.E })})` : '');
 export const absentText = (att, t) => `${t('support.absentN', { n: absentCount(att) })}${excusedText(att, t)}`;
-export const attRate = (att = {}) => { const n = (att.P || 0) + (att.L || 0) + (att.A || 0) + (att.E || 0); return n ? Math.round((((att.P || 0) + (att.L || 0)) / n) * 100) : null; };
+// Attended: present, late or left early.
+export const attendedCount = (att = {}) => (att.P || 0) + (att.L || 0) + (att.D || 0);
+export const attRate = (att = {}) => { const n = attendedCount(att) + (att.A || 0) + (att.E || 0); return n ? Math.round((attendedCount(att) / n) * 100) : null; };
 // The class teachers' link: each student's rating at a class, and the final evaluation.
 export const RATINGS = ['EXCELLENT', 'GOOD', 'WEAK'];
 export const RATING_STYLE = {
@@ -106,4 +114,4 @@ export const studentMatches = (s, q) => {
   const hay = foldName([s.name, s.nameAr, s.nameEn, s.studentId, s.id, s.className, s.grade].filter(Boolean).join(' '));
   return words.every((w) => hay.includes(w));
 };
-export const hasClasses = (s) => ['P', 'L', 'A', 'E'].some((k) => (s.att?.[k] || 0) > 0);
+export const hasClasses = (s) => ['P', 'L', 'A', 'E', 'D'].some((k) => (s.att?.[k] || 0) > 0);

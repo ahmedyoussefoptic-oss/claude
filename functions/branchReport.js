@@ -1,0 +1,307 @@
+// «التقرير اليومي للفروع» — each branch's morning report, sent on WhatsApp
+// at 8:00 on school days (Sunday–Thursday) to the numbers set for the branch
+// (settings/branchDailyReport.phones.{branch}). The message (template
+// «branchDailyReport») carries the counts; its link opens the full report:
+//   - feedback (الملاحظات) and tech tickets (البلاغات): late, escalated, reopened
+//   - today's visits: new customers (registration visits) and current students' parents
+//   - visits not closed (past days still open, parents waiting at the branch)
+//   - the branch's trips today, school programmes today, facilities maintenance
+//   branchReports/{token}   one branch's report for one day (the data as sent; no phones or IDs)
+// Read and written only here (firestore.rules deny the collection). Two
+// functions: branchReportRun (the schedule) and branchReport (open a report
+// by its link; preview / send now for admins).
+
+const RESOLVED = ["SOLVED", "CLOSED", "REJECTED"];
+const TECH_OPEN = ["NEW", "ASSIGNED", "IN_PROGRESS", "REOPENED"];
+const LEAD_VISIT_OPEN = ["REQUESTED", "SCHEDULED", "CONFIRMED", "ARRIVED"];
+const MNT_OPEN = ["NEW", "ASSIGNED", "IN_PROGRESS", "WAITING_PARTS"];
+const TZ = 3 * 3600e3;
+const KEEP_DAYS = 14;
+const LIST_MAX = 25;
+
+module.exports = function branchReportModule(d) {
+  const {
+    db, Timestamp, HttpsError, onCall, onSchedule, crypto, taqnyatSend, waParam, toIntlNumber,
+    WA_API_ENABLED, WA_SECRETS = [], PUBLIC_APP_URL, SCHOOL_NAME, riyadhDay,
+  } = d;
+  const out = {};
+  const ms = (t) => (t?.toMillis ? t.toMillis() : 0);
+  const dayOf = (t) => (ms(t) ? new Date(ms(t) + TZ).toISOString().slice(0, 10) : "");
+  const plusDays = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86400e3).toISOString().slice(0, 10);
+  const timeOf = (t) => (ms(t) ? new Date(ms(t) + TZ).toISOString().slice(11, 16) : "");
+  const ageDays = (t, day) => (ms(t) ? Math.max(0, Math.round((Date.parse(`${day}T12:00:00Z`) - (ms(t) + TZ)) / 86400e3)) : 0);
+  const token = () => Array.from(crypto.randomBytes(24), (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
+  const DAY_AR = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+  const dayLabel = (day) => `${DAY_AR[new Date(`${day}T12:00:00Z`).getUTCDay()]} ⁦${day}⁩`;
+  const cleanPhone = (p) => toIntlNumber(p) || "";
+
+  // A school programme cycle's class days (as in functions/support.js).
+  const classDay = (c, day) => day >= c.startDay && day <= c.endDay && (c.weekdays || [1, 4]).includes(new Date(`${day}T12:00:00Z`).getUTCDay()) && !(c.holidays || []).includes(day);
+
+  // --- the report of every branch for one day ----------------------------------
+  async function build(day) {
+    const from = Timestamp.fromMillis(Date.parse(`${day}T00:00:00+03:00`));
+    const to = Timestamp.fromMillis(Date.parse(`${day}T23:59:59+03:00`));
+    const weekAgo = Timestamp.fromMillis(Date.parse(`${plusDays(day, -7)}T00:00:00+03:00`));
+    const [branchesSnap, complaints, tickets, appts, pastAppts, leadToday, leadPast, waiting, trips, cycles, mnt] = await Promise.all([
+      db.collection("branches").get(),
+      db.collection("complaints").where("status", "not-in", RESOLVED).get(),
+      db.collection("techSupportTickets").where("status", "in", TECH_OPEN).get(),
+      db.collection("appointments").where("start", ">=", from).where("start", "<=", to).get(),
+      db.collection("appointments").where("start", ">=", weekAgo).where("start", "<", from).get(),
+      db.collection("leadVisits").where("dayKey", "==", day).get(),
+      db.collection("leadVisits").where("dayKey", ">=", plusDays(day, -KEEP_DAYS)).where("dayKey", "<", day).get(),
+      db.collection("complaints").where("viaVisitQr", "==", true).where("visitStatus", "==", "WAITING").get(),
+      db.collection("trips").where("date", "==", day).get(),
+      db.collection("supportCycles").where("status", "==", "ACTIVE").get(),
+      db.collection("mntTickets").where("status", "in", MNT_OPEN).get(),
+    ]);
+    const names = Object.fromEntries(branchesSnap.docs.map((x) => [x.id, String(x.data().name || x.id)]));
+    const reports = new Map();
+    const of = (b) => {
+      if (!b || !names[b]) return null;
+      if (!reports.has(b)) {
+        reports.set(b, {
+          branch: b, branchName: names[b], day, school: SCHOOL_NAME,
+          feedback: { late: [], escalated: [], reopened: [] }, tech: { late: [], escalated: [], reopened: [] },
+          visits: [], openVisits: [], trips: [], programmes: [], maintenance: { open: 0, late: 0, urgent: 0, unassigned: 0, list: [] },
+        });
+      }
+      return reports.get(b);
+    };
+    Object.keys(names).forEach(of);
+
+    // Feedback and tech tickets still open.
+    complaints.docs.forEach((x) => {
+      const c = x.data();
+      const r = of(c.branch);
+      if (!r || c.deletedAt) return;
+      const item = { no: c.complaintId || "", student: c.studentName || "", type: c.complaintType || "", subType: c.subType || "", status: c.status || "", days: ageDays(c.createdAt, day), staff: (c.assignedToNames || []).slice(0, 3).join("، ") };
+      if (c.isOverdue) r.feedback.late.push(item);
+      if (c.status === "ESCALATED" || c.wasEscalated) r.feedback.escalated.push(item);
+      if (c.reopened || c.status === "REOPENED") r.feedback.reopened.push(item);
+    });
+    tickets.docs.forEach((x) => {
+      const t = x.data();
+      const r = of(t.branch);
+      if (!r) return;
+      const item = { no: t.ticketId || "", student: t.studentName || "", type: t.problemType || "", subType: t.platform || "", status: t.status || "", days: ageDays(t.createdAt, day), staff: (t.assignedToNames || []).slice(0, 3).join("، ") };
+      if (t.isOverdue) r.tech.late.push(item);
+      if ((t.escalation || 0) >= 1) r.tech.escalated.push(item);
+      if (t.status === "REOPENED" || (t.reopenCount || 0) > 0) r.tech.reopened.push(item);
+    });
+
+    // Today's visits: new customers from their registration visits, current
+    // students' parents from the visits booked on a feedback record.
+    leadToday.docs.forEach((x) => {
+      const v = x.data();
+      const r = of(v.branch);
+      if (!r || v.status === "CANCELLED") return;
+      r.visits.push({ kind: "NEW", time: timeOf(v.at), name: v.parentName || "", students: v.students || "", status: v.status || "", purpose: v.type || "" });
+    });
+    const complaintIds = [...new Set([...appts.docs, ...pastAppts.docs].map((x) => x.data()).filter((a) => a.complaintDocId && a.kind !== "NEW_STUDENT").map((a) => a.complaintDocId))];
+    const recs = new Map();
+    for (let i = 0; i < complaintIds.length; i += 300) {
+      const snaps = await db.getAll(...complaintIds.slice(i, i + 300).map((id) => db.collection("complaints").doc(id)));
+      snaps.forEach((s) => { if (s.exists) recs.set(s.id, s.data()); });
+    }
+    appts.docs.forEach((x) => {
+      const a = x.data();
+      if (!a.complaintDocId || a.kind === "NEW_STUDENT" || !["REQUESTED", "CONFIRMED", "CHECKED_IN"].includes(a.status)) return;
+      const c = recs.get(a.complaintDocId) || {};
+      const r = of(a.branch || c.branch);
+      if (!r) return;
+      r.visits.push({ kind: "CURRENT", time: timeOf(a.start), name: c.parentName || "", students: c.studentName || "", status: a.status, purpose: c.complaintId ? `ملاحظة ${c.complaintId}` : "" });
+    });
+    // Not closed: registration visits of the last two weeks still open, a
+    // current student's booked visit of the last week never checked in, and
+    // parents who checked in at the branch (QR) and were not met yet.
+    leadPast.docs.forEach((x) => {
+      const v = x.data();
+      const r = of(v.branch);
+      if (!r || !LEAD_VISIT_OPEN.includes(v.status)) return;
+      r.openVisits.push({ kind: "NEW", day: v.dayKey, time: timeOf(v.at), name: v.parentName || "", students: v.students || "", status: v.status });
+    });
+    pastAppts.docs.forEach((x) => {
+      const a = x.data();
+      if (!a.complaintDocId || a.kind === "NEW_STUDENT" || !["REQUESTED", "CONFIRMED"].includes(a.status)) return;
+      const c = recs.get(a.complaintDocId) || {};
+      if (RESOLVED.includes(c.status)) return;
+      const r = of(a.branch || c.branch);
+      if (!r) return;
+      r.openVisits.push({ kind: "CURRENT", day: dayOf(a.start), time: timeOf(a.start), name: c.parentName || "", students: c.studentName || "", status: a.status });
+    });
+    waiting.docs.forEach((x) => {
+      const c = x.data();
+      const r = of(c.branch);
+      if (!r || dayOf(c.visitArrivedAt || c.createdAt) >= day) return;
+      r.openVisits.push({ kind: "CURRENT", day: dayOf(c.visitArrivedAt || c.createdAt), time: timeOf(c.visitArrivedAt || c.createdAt), name: c.parentName || "", students: c.studentName || "", status: "WAITING" });
+    });
+
+    // The branch's trips today (approved ones).
+    trips.docs.forEach((x) => {
+      const t = x.data();
+      if (!["OPEN", "CLOSED", "COMPLETED"].includes(t.status)) return;
+      (t.branches || []).forEach((b) => { const r = of(b); if (r) r.trips.push({ title: t.title || "", destination: t.destination || "", depart: t.departTime || "", back: t.returnTime || "", code: t.tripCode || "" }); });
+    });
+
+    // School programmes with a class today: the branch's groups and students.
+    const todays = cycles.docs.filter((x) => classDay(x.data(), day));
+    const [groupSnaps, studentSnaps] = await Promise.all([
+      Promise.all(todays.map((x) => x.ref.collection("groups").get())),
+      Promise.all(todays.map((x) => x.ref.collection("students").where("status", "==", "CONSENTED").get())),
+    ]);
+    todays.forEach((x, i) => {
+      const c = x.data();
+      const size = {};
+      studentSnaps[i].docs.forEach((s) => { const e = s.data(); [...new Set([e.groupId, ...(e.extraGroups || [])].filter(Boolean))].forEach((g) => { size[g] = (size[g] || 0) + 1; }); });
+      const byBranch = {};
+      groupSnaps[i].docs.forEach((g) => {
+        const gd = g.data();
+        if (!size[g.id]) return;
+        const wd = Array.isArray(gd.days) && gd.days.length ? gd.days : null;
+        if (wd && !wd.includes(new Date(`${day}T12:00:00Z`).getUTCDay())) return;
+        (byBranch[gd.branch || ""] ||= []).push({ name: gd.name || "", subject: gd.subject || "", teacher: gd.teacher || "", room: gd.room || "", students: size[g.id] });
+      });
+      Object.entries(byBranch).forEach(([b, groups]) => {
+        const r = of(b);
+        if (!r) return;
+        r.programmes.push({ cycle: c.title || "", start: c.startTime || "", end: c.endTime || "", groups: groups.sort((a, z) => a.name.localeCompare(z.name, "ar")), students: groups.reduce((n, g) => n + g.students, 0) });
+      });
+    });
+
+    // Facilities maintenance still open.
+    const now = Date.now();
+    mnt.docs.forEach((x) => {
+      const t = x.data();
+      const r = of(t.branch);
+      if (!r) return;
+      const late = ms(t.dueAt) > 0 && ms(t.dueAt) < now;
+      const m = r.maintenance;
+      m.open++;
+      if (late) m.late++;
+      if (t.priority === "URGENT") m.urgent++;
+      if (t.status === "NEW") m.unassigned++;
+      m.list.push({ no: t.number || "", title: t.title || "", place: t.place || "", priority: t.priority || "NORMAL", status: t.status || "", late, days: ageDays(t.createdAt, day), tech: t.techName || "" });
+    });
+
+    // Sorted, and the long lists cut (the counts stay).
+    const PRI = { URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 };
+    reports.forEach((r) => {
+      ["feedback", "tech"].forEach((k) => Object.keys(r[k]).forEach((s) => { r[k][`${s}N`] = r[k][s].length; r[k][s] = r[k][s].sort((a, b) => b.days - a.days).slice(0, LIST_MAX); }));
+      r.visits.sort((a, b) => a.time.localeCompare(b.time));
+      r.openVisitsN = r.openVisits.length;
+      r.openVisits = r.openVisits.sort((a, b) => b.day.localeCompare(a.day)).slice(0, LIST_MAX);
+      r.maintenance.list = r.maintenance.list.sort((a, b) => Number(b.late) - Number(a.late) || (PRI[a.priority] ?? 2) - (PRI[b.priority] ?? 2) || b.days - a.days).slice(0, LIST_MAX);
+    });
+    return reports;
+  }
+
+  // The message: {{1}} branch, {{2}} the day, {{3}} feedback and tickets,
+  // {{4}} visits, trips, programmes and maintenance, {{5}} the full report.
+  const lines = (r) => {
+    const f = r.feedback;
+    const t = r.tech;
+    const newN = r.visits.filter((v) => v.kind === "NEW").length;
+    return [
+      `الملاحظات: متأخرة ${f.lateN}، مصعّدة ${f.escalatedN}، معاد فتحها ${f.reopenedN} | البلاغات التقنية: متأخرة ${t.lateN}، مصعّدة ${t.escalatedN}، معاد فتحها ${t.reopenedN}`,
+      `زيارات اليوم ${r.visits.length} (عملاء جدد ${newN}، طلاب حاليون ${r.visits.length - newN}) | زيارات غير مقفلة ${r.openVisitsN} | رحلات اليوم ${r.trips.length} | البرامج الدراسية اليوم ${r.programmes.reduce((n, p) => n + p.groups.length, 0)} مجموعة | الصيانة: مفتوحة ${r.maintenance.open}، متأخرة ${r.maintenance.late}`,
+    ];
+  };
+  async function waSettings() {
+    if (!WA_API_ENABLED) return null;
+    const s = (await db.collection("settings").doc("whatsappApi").get()).data() || {};
+    const name = (s.templates || {}).branchDailyReport || "";
+    return s.enabled && name ? { name, language: s.language || "ar" } : null;
+  }
+  async function save(r, extra = {}) {
+    const tk = token();
+    await db.collection("branchReports").doc(tk).set({ ...r, ...extra, createdAt: Timestamp.now(), expiresAt: Timestamp.fromMillis(Date.now() + KEEP_DAYS * 86400e3) });
+    return tk;
+  }
+  // One branch's report saved and sent to its numbers; returns { sent, failed }.
+  async function sendOne(r, phones, wa) {
+    const tk = await save(r, { sentTo: phones.length });
+    const link = `${PUBLIC_APP_URL}/branch-report/${tk}`;
+    const res = { sent: 0, failed: 0, errors: [] };
+    if (!wa) return { ...res, noTemplate: true, link };
+    const [l3, l4] = lines(r);
+    for (const to of phones) {
+      try {
+        await taqnyatSend({
+          to, type: "template", template: { name: wa.name, language: { code: wa.language } },
+          components: [
+            { type: "body", parameters: [r.branchName, dayLabel(r.day), l3, l4, link].map((v) => ({ type: "text", text: waParam(v) })) },
+            { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: `BR-${r.branch}` }] },
+          ],
+        }, { kind: "branchReport", branch: r.branch });
+        res.sent++;
+      } catch (err) {
+        res.failed++;
+        res.errors.push(`${to.slice(0, 5)}…${to.slice(-2)}: ${String(err.message || err).slice(0, 150)}`);
+      }
+    }
+    return { ...res, link };
+  }
+  async function runAll(day, onlyBranch = "") {
+    const cfg = (await db.collection("settings").doc("branchDailyReport").get()).data() || {};
+    const wa = await waSettings();
+    const reports = await build(day);
+    const result = { day, branches: 0, sent: 0, failed: 0, noTemplate: !wa, errors: [] };
+    for (const [b, r] of reports) {
+      if (onlyBranch && b !== onlyBranch) continue;
+      const phones = [...new Set((cfg.phones?.[b] || []).map(cleanPhone).filter(Boolean))];
+      if (!phones.length) continue;
+      const x = await sendOne(r, phones, wa);
+      result.branches++;
+      result.sent += x.sent;
+      result.failed += x.failed;
+      result.errors.push(...x.errors.map((e) => `${r.branchName}: ${e}`));
+    }
+    await db.collection("settings").doc("branchDailyReport").set({ lastRun: { ...result, errors: result.errors.slice(0, 20), at: Timestamp.now() } }, { merge: true });
+    return result;
+  }
+
+  // 8:00 on school days.
+  out.branchReportRun = onSchedule({ schedule: "0 8 * * 0-4", timeZone: "Asia/Riyadh", secrets: WA_SECRETS, timeoutSeconds: 540, memory: "1GiB" }, async () => {
+    const cfg = (await db.collection("settings").doc("branchDailyReport").get()).data() || {};
+    if (cfg.enabled !== true) return;
+    const r = await runAll(riyadhDay());
+    console.log("branch daily report", JSON.stringify({ ...r, errors: r.errors.length }));
+    // Old reports go.
+    const old = await db.collection("branchReports").where("expiresAt", "<", Timestamp.now()).limit(400).get();
+    if (!old.empty) { const batch = db.batch(); old.docs.forEach((x) => batch.delete(x.ref)); await batch.commit(); }
+  });
+
+  // { token } → the report (anyone with the link, until it expires).
+  // { action: "preview", branch } → today's report built now, not sent (its link).
+  // { action: "send", branch? } → today's report sent now (one branch or all).
+  // Preview and send: admins and the owner.
+  out.branchReport = onCall({ secrets: WA_SECRETS, timeoutSeconds: 540, memory: "1GiB" }, async (request) => {
+    const dd = request.data || {};
+    if (!dd.action) {
+      const tk = String(dd.token || "");
+      if (!/^[a-z0-9]{20,40}$/.test(tk)) throw new HttpsError("not-found", "الرابط غير صحيح.");
+      const r = (await db.collection("branchReports").doc(tk).get()).data();
+      if (!r || ms(r.expiresAt) < Date.now()) throw new HttpsError("not-found", "انتهت صلاحية رابط التقرير.");
+      const { createdAt, expiresAt, sentTo, ...data } = r; // eslint-disable-line no-unused-vars
+      return { ...data, createdAt: ms(createdAt) };
+    }
+    if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
+    const u = (await db.collection("users").doc(request.auth.uid).get()).data();
+    if (!u || u.active === false || !(u.role === "ADMIN" || u.isOwner === true)) throw new HttpsError("permission-denied", "للإدارة فقط.");
+    const day = riyadhDay();
+    const branch = typeof dd.branch === "string" ? dd.branch : "";
+    if (dd.action === "preview") {
+      const reports = await build(day);
+      const r = reports.get(branch);
+      if (!r) throw new HttpsError("not-found", "الفرع غير موجود.");
+      const tk = await save(r, { preview: true });
+      return { link: `${PUBLIC_APP_URL}/branch-report/${tk}`, token: tk, lines: lines(r) };
+    }
+    if (dd.action === "send") return runAll(day, branch);
+    throw new HttpsError("invalid-argument", "طلب غير صالح.");
+  });
+
+  return out;
+};

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus, Pencil, Trash2, Loader2, Users, DoorOpen, UserCheck, GraduationCap, ChevronLeft, ArrowRight, Layers, TrendingUp, Sparkles, Wand2, Combine, BookOpen, Copy, Check, MessageCircle, Power, RefreshCw } from 'lucide-react';
-import { callSupport, SUPPORT_CURRICULA, CURRICULUM_STYLE, SUBJECTS, typeLabel, typeStyle, activeTypes, allPrograms, programOf } from '../../config/support';
+import { Plus, Pencil, Trash2, Loader2, Users, DoorOpen, UserCheck, GraduationCap, ChevronLeft, ArrowRight, Layers, TrendingUp, Sparkles, Wand2, Combine, BookOpen, Copy, Check, MessageCircle, Power, RefreshCw, Shuffle } from 'lucide-react';
+import { callSupport, SUPPORT_CURRICULA, CURRICULUM_STYLE, SUBJECTS, typeLabel, typeStyle, activeTypes, allPrograms, programOf, inGroup, groupsOf } from '../../config/support';
 import { Modal, Field, Pill, inputCls, btn } from '../platform/ui';
 import { subjectKey, subjectFamily } from '../../utils/supportSubjects';
 
@@ -106,7 +106,7 @@ export function SupportProgramTypes({ data, onOpen, branchName, reload }) {
   const [auto, setAuto] = useState(false);
   const [done, setDone] = useState(null);
   const [classLink, setClassLink] = useState(false);
-  const waitingAll = data.students.filter((s) => s.status === 'CONSENTED' && !s.groupId).length;
+  const waitingAll = data.students.filter((s) => s.status === 'CONSENTED' && !groupsOf(s).length).length;
   return (
     <div className="space-y-3">
     {data.cycle.canManage && (
@@ -123,8 +123,8 @@ export function SupportProgramTypes({ data, onOpen, branchName, reload }) {
       {allPrograms().filter((p) => p.active || data.groups.some((g) => g.type === p.id) || data.students.some((s) => s.type === p.id)).map(({ id: type, builtin, nameAr, nameEn, color }) => {
         const groups = data.groups.filter((g) => g.type === type);
         const ids = new Set(groups.map((g) => g.id));
-        const inGroups = data.students.filter((s) => s.status === 'CONSENTED' && ids.has(s.groupId)).length;
-        const waiting = data.students.filter((s) => s.status === 'CONSENTED' && !s.groupId && s.type === type).length;
+        const inGroups = data.students.filter((s) => s.status === 'CONSENTED' && groupsOf(s).some((g) => ids.has(g))).length;
+        const waiting = data.students.filter((s) => s.status === 'CONSENTED' && !groupsOf(s).length && s.type === type).length;
         const Icon = PROGRAM_ICON[type] || BookOpen;
         return (
           <button key={type} type="button" onClick={() => onOpen(type)} className={`text-start bg-gradient-to-b ${TONE[color] || TONE.slate} to-white border rounded-2xl p-5 hover:shadow-md transition`}>
@@ -159,13 +159,15 @@ export default function SupportGroups({ data, type, branchName, reload, onOpen, 
   const [busy, setBusy] = useState('');
   const [auto, setAuto] = useState(false);
   const [done, setDone] = useState(null);
-  const [picking, setPicking] = useState(false);
+  // Picking groups to merge ('merge') or to share their students out again ('spread').
+  const [picking, setPicking] = useState('');
   const [picked, setPicked] = useState([]);
   const [merging, setMerging] = useState(false);
+  const [spreading, setSpreading] = useState(false);
   const [autoMerge, setAutoMerge] = useState(false);
   const groups = data.groups.filter((g) => g.type === type);
-  const members = (gid) => data.students.filter((s) => s.groupId === gid && s.status === 'CONSENTED');
-  const waiting = data.students.filter((s) => s.status === 'CONSENTED' && !s.groupId && s.type === type);
+  const members = (gid) => data.students.filter((s) => inGroup(s, gid) && s.status === 'CONSENTED');
+  const waiting = data.students.filter((s) => s.status === 'CONSENTED' && !groupsOf(s).length && s.type === type);
   const supName = (id) => data.supervisors.find((s) => s.id === id)?.name || '';
   const remove = async (g) => {
     if (!window.confirm(t('support.groups.deleteConfirm', { name: g.name }))) return;
@@ -183,18 +185,23 @@ export default function SupportGroups({ data, type, branchName, reload, onOpen, 
         {c.canManage && waiting.length > 0 && <button type="button" onClick={() => setAuto(true)} className={btn.ghost}><Wand2 className="w-4 h-4" />{t('support.auto.button')}</button>}
         {c.canManage && groups.length > 1 && (picking ? (
           <>
-            <button type="button" disabled={picked.length < 2} onClick={() => setMerging(true)} className={btn.primary}><Combine className="w-4 h-4" />{t('support.merge.selected', { n: picked.length })}</button>
-            <button type="button" onClick={() => { setPicking(false); setPicked([]); }} className={btn.ghost}>{t('common.cancel')}</button>
+            {picking === 'merge'
+              ? <button type="button" disabled={picked.length < 2} onClick={() => setMerging(true)} className={btn.primary}><Combine className="w-4 h-4" />{t('support.merge.selected', { n: picked.length })}</button>
+              : <button type="button" disabled={picked.length < 2} onClick={() => setSpreading(true)} className={btn.primary}><Shuffle className="w-4 h-4" />{t('support.spread.selected', { n: picked.length })}</button>}
+            <button type="button" onClick={() => setPicked(picked.length === groups.length ? [] : groups.map((g) => g.id))} className={btn.ghost}>{t(picked.length === groups.length ? 'support.spread.none' : 'support.spread.all')}</button>
+            <button type="button" onClick={() => { setPicking(''); setPicked([]); }} className={btn.ghost}>{t('common.cancel')}</button>
           </>
         ) : <>
           <button type="button" onClick={() => setAutoMerge(true)} className={btn.ghost}><Wand2 className="w-4 h-4" />{t('support.autoMerge.button')}</button>
-          <button type="button" onClick={() => setPicking(true)} className={btn.ghost}><Combine className="w-4 h-4" />{t('support.merge.button')}</button>
+          <button type="button" onClick={() => setPicking('merge')} className={btn.ghost}><Combine className="w-4 h-4" />{t('support.merge.button')}</button>
+          <button type="button" onClick={() => setPicking('spread')} className={btn.ghost}><Shuffle className="w-4 h-4" />{t('support.spread.button')}</button>
         </>)}
         <p className={`text-sm ${waiting.length ? 'text-amber-700' : 'text-slate-500'}`}>{t('support.groups.waiting', { n: waiting.length })}</p>
       </div>
-      {picking && <p className="text-xs text-slate-500">{t('support.merge.pickHint')}</p>}
-      {done && <p className="text-sm rounded-xl p-3 border bg-emerald-50 text-emerald-800 border-emerald-100">{done.autoMerged != null ? t('support.autoMerge.done', { n: done.autoMerged, groups: done.removed }) : done.merged ? t('support.merge.done', { name: done.name, n: done.count }) : t('support.auto.done', { groups: done.created, n: done.placed })}</p>}
-      {merging && <MergeModal cycle={c} groups={groups.filter((g) => picked.includes(g.id))} members={members} branchName={branchName} onClose={() => setMerging(false)} onDone={async (r) => { setMerging(false); setPicking(false); setPicked([]); setDone({ merged: true, ...r }); await reload(); }} />}
+      {picking && <p className="text-xs text-slate-500">{t(picking === 'merge' ? 'support.merge.pickHint' : 'support.spread.pickHint')}</p>}
+      {done && <p className="text-sm rounded-xl p-3 border bg-emerald-50 text-emerald-800 border-emerald-100">{done.spread ? t('support.spread.done', { n: done.moved, groups: done.plan.length }) : done.autoMerged != null ? t('support.autoMerge.done', { n: done.autoMerged, groups: done.removed }) : done.merged ? t('support.merge.done', { name: done.name, n: done.count }) : t('support.auto.done', { groups: done.created, n: done.placed })}</p>}
+      {merging && <MergeModal cycle={c} groups={groups.filter((g) => picked.includes(g.id))} members={members} branchName={branchName} onClose={() => setMerging(false)} onDone={async (r) => { setMerging(false); setPicking(''); setPicked([]); setDone({ merged: true, ...r }); await reload(); }} />}
+      {spreading && <SpreadModal cycle={c} groups={groups.filter((g) => picked.includes(g.id))} onClose={() => setSpreading(false)} onDone={async (r) => { setSpreading(false); setPicking(''); setPicked([]); setDone({ spread: true, ...r }); await reload(); }} />}
       {auto && <AutoGroupsModal cycle={c} type={type} branchName={branchName} onClose={() => setAuto(false)} onDone={async (r) => { setAuto(false); setDone(r); await reload(); }} />}
       {autoMerge && <AutoMergeModal cycle={c} groups={groups} members={members} branchName={branchName} onClose={() => setAutoMerge(false)} onDone={async (r) => { setAutoMerge(false); setDone(r); await reload(); }} />}
       {!groups.length ? <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-slate-500">{t('support.programs.empty')}</div> : (
@@ -232,6 +239,61 @@ export default function SupportGroups({ data, type, branchName, reload, onOpen, 
       )}
       {editing && <GroupEditor data={data} branchName={branchName} group={editing} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await reload(); }} />}
     </div>
+  );
+}
+
+// «Share out again»: the students of the chosen groups (their main group)
+// put back among them — by grade (each grade kept together), by class (each
+// class kept together) or evenly (mixed groups of the same size). Shows the
+// plan from the server, then applies it.
+function SpreadModal({ cycle, groups, onClose, onDone }) {
+  const { t } = useTranslation();
+  const [by, setBy] = useState('grade');
+  const [plan, setPlan] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const ids = groups.map((g) => g.id);
+  useEffect(() => {
+    let alive = true;
+    setPlan(null);
+    setError(null);
+    callSupport('supportRedistribute', { id: cycle.id, groupIds: ids, by, apply: false }).then((r) => { if (alive) setPlan(r); }).catch((err) => { if (alive) setError(err.message); });
+    return () => { alive = false; };
+  }, [by]); // eslint-disable-line react-hooks/exhaustive-deps
+  const apply = async () => {
+    setBusy(true);
+    try { onDone(await callSupport('supportRedistribute', { id: cycle.id, groupIds: ids, by, apply: true })); } catch (err) { setError(err.message); setBusy(false); }
+  };
+  const chip = (on) => `px-3 py-1.5 rounded-lg border text-sm ${on ? 'bg-primary text-white border-primary' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`;
+  return (
+    <Modal title={t('support.spread.title')} subtitle={groups.map((g) => g.name).join('، ')} onClose={onClose} size="max-w-2xl"
+      footer={<button type="button" disabled={busy || !plan || !plan.moved} onClick={apply} className={btn.primary}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Shuffle className="w-4 h-4" />}{t('support.spread.apply', { n: plan?.moved || 0 })}</button>}>
+      <Field label={t('support.spread.by')}>
+        <div className="flex flex-wrap gap-1.5">{['grade', 'class', 'even'].map((x) => <button key={x} type="button" onClick={() => setBy(x)} className={chip(by === x)}>{t(`support.spread.by_${x}`)}</button>)}</div>
+        <p className="text-xs text-slate-500 mt-1">{t(`support.spread.hint_${by}`)}</p>
+      </Field>
+      {error && <p className="text-sm text-rose-600">{error}</p>}
+      {!plan && !error ? <div className="flex justify-center py-6"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div> : plan && (
+        <>
+          <p className="text-sm text-slate-700">{t('support.spread.summary', { n: plan.students, moved: plan.moved })}</p>
+          {plan.overflow > 0 && <p className="text-sm text-amber-700">{t('support.spread.overflow', { n: plan.overflow })}</p>}
+          <table className="w-full text-sm border border-slate-100 rounded-xl overflow-hidden">
+            <thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="px-2 py-1.5 text-start">{t('support.col.group')}</th><th className="px-2 py-1.5">{t('support.spread.count')}</th><th className="px-2 py-1.5 text-start">{t(by === 'class' ? 'support.spread.classes' : 'support.spread.grades')}</th><th className="px-2 py-1.5">{t('support.spread.moved')}</th></tr></thead>
+            <tbody>
+              {plan.plan.map((p) => (
+                <tr key={p.id} className="border-t border-slate-100">
+                  <td className="px-2 py-1.5">{p.name}{p.curriculum && <Pill className={`ms-1 ${CURRICULUM_STYLE[p.curriculum]}`}>{t(`support.curriculum.${p.curriculum}`)}</Pill>}</td>
+                  <td className={`px-2 py-1.5 text-center tabular-nums ${p.capacity && p.count > p.capacity ? 'text-rose-700 font-bold' : ''}`}>{p.count}{p.capacity ? ` / ${p.capacity}` : ''}</td>
+                  <td className="px-2 py-1.5 text-xs text-slate-600" dir="ltr">{(by === 'class' ? p.classes : p.grades).join('، ') || '—'}</td>
+                  <td className="px-2 py-1.5 text-center tabular-nums text-primary">{p.moved}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="text-xs text-slate-500">{t('support.spread.note')}</p>
+        </>
+      )}
+    </Modal>
   );
 }
 

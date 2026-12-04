@@ -76,6 +76,11 @@ export default function SupportPrograms() {
                       <Pill className="bg-emerald-50 text-emerald-700 border-emerald-200">{t('support.status.CONSENTED')}: {c.counts.CONSENTED || 0}</Pill>
                       {(c.counts.PENDING_CONSENT || 0) > 0 && <Pill className="bg-amber-50 text-amber-800 border-amber-200">{t('support.status.PENDING_CONSENT')}: {c.counts.PENDING_CONSENT}</Pill>}
                     </div>
+                    {/* Who left the programme: withdrawn, and parents who did not consent (declined / pledge). */}
+                    <div className="grid grid-cols-2 gap-2 mt-3">
+                      <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-1.5 flex items-center justify-between text-xs"><span className="text-slate-600">{t('support.card.withdrawn')}</span><b className="text-slate-800 tabular-nums">{c.counts.WITHDRAWN || 0}</b></div>
+                      <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-1.5 flex items-center justify-between text-xs"><span className="text-rose-700">{t('support.card.notConsented')}</span><b className="text-rose-800 tabular-nums">{(c.counts.DECLINED || 0) + (c.counts.PLEDGE_SENT || 0) + (c.counts.PLEDGE_SIGNED || 0)}</b></div>
+                    </div>
                   </button>
                 ))}
               </div>
@@ -123,7 +128,7 @@ function CycleDetails({ id, branchName, onBack, groupId, prog, openProg, openGro
     try { await callSupport('supportDeleteCycle', { id, confirmTitle }); onBack(); } catch (err) { window.alert(err.message); setBusy(false); }
   };
   const openedGroup = groupId && data.groups.find((g) => g.id === groupId);
-  if (openedGroup) return <SupportGroupPage data={data} group={openedGroup} branchName={branchName} onBack={() => openGroup(null, prog || openedGroup.type)} />;
+  if (openedGroup) return <SupportGroupPage data={data} group={openedGroup} branchName={branchName} reload={load} onBack={() => openGroup(null, prog || openedGroup.type)} />;
   const tabs = [['dashboard', LayoutDashboard], ['students', Users], ['groups', Layers], ...(c.canManage ? [['supervisors', UserCheck]] : []), ['attendance', ClipboardList]];
 
   return (
@@ -153,7 +158,7 @@ function CycleDetails({ id, branchName, onBack, groupId, prog, openProg, openGro
         ? <SupportGroups data={data} type={prog} branchName={branchName} reload={load} onBack={() => openProg(null)} onOpen={(g) => openGroup(g, prog)} />
         : <SupportProgramTypes data={data} onOpen={openProg} branchName={branchName} reload={load} />)}
       {tab === 'supervisors' && c.canManage && <SupportSupervisors data={data} branchName={branchName} reload={load} />}
-      {tab === 'attendance' && <SupportAttendance data={data} groupName={groupName} />}
+      {tab === 'attendance' && <SupportAttendance data={data} groupName={groupName} branchName={branchName} />}
       {editing && <CycleEditor initial={c} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load(); }} />}
     </div>
   );

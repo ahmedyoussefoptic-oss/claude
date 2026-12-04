@@ -615,7 +615,9 @@ service cloud.firestore {
         // Purchasing: read and written only by functions/procurement.js.
         'procRequests', 'procSuppliers', 'procBudgets', 'procLinks', 'invItems', 'invStock', 'invMoves',
         // Withdrawal requests: read and written only by functions/withdrawals.js.
-        'withdrawals', 'withdrawnStudents', 'withdrawVerify'
+        'withdrawals', 'withdrawnStudents', 'withdrawVerify',
+        // Branch daily reports: read and written only by functions/branchReport.js.
+        'branchReports'
       ]);
     }
   }
