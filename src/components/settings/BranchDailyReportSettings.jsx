@@ -1,24 +1,28 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { doc, onSnapshot, setDoc, deleteField } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
-import { ClipboardList, Save, Check, Loader2, Eye, Send, Plus, X } from 'lucide-react';
+import { ClipboardList, Save, Check, Loader2, Eye, Send, X, AlertTriangle } from 'lucide-react';
 import { db, functions } from '../../config/firebase';
 import { useBranches } from '../../hooks/useOrgData';
+import { useUsers } from '../../hooks/useUsers';
+import { userBranches } from '../../utils/scope';
 
 const inputCls = 'w-full border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-primary bg-white';
-const clean = (p) => String(p || '').replace(/[^\d+]/g, '');
 
 // The branches' daily report (functions/branchReport.js): sent on WhatsApp
-// at 8:00 Sunday–Thursday to each branch's own numbers, kept here in
-// settings/branchDailyReport { enabled, phones: { branchId: [..] }, lastRun }.
+// at 8:00 Sunday–Thursday to the system accounts picked for each branch (the
+// mobile on their profile), kept in settings/branchDailyReport
+// { enabled, users: { branchId: [uid] }, lastRun }.
 export default function BranchDailyReportSettings() {
   const { t } = useTranslation();
   const branches = useBranches();
+  const allUsers = useUsers();
+  const active = allUsers.filter((u) => u.active !== false).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
+  const byId = new Map(allUsers.map((u) => [u.id, u]));
   const [enabled, setEnabled] = useState(false);
-  const [phones, setPhones] = useState({});
+  const [picked, setPicked] = useState({});
   const [lastRun, setLastRun] = useState(null);
-  const [adding, setAdding] = useState({});
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState('');
@@ -28,25 +32,26 @@ export default function BranchDailyReportSettings() {
   useEffect(() => onSnapshot(doc(db, 'settings', 'branchDailyReport'), (snap) => {
     const d = snap.exists() ? snap.data() : {};
     setEnabled(d.enabled === true);
-    setPhones(d.phones || {});
+    setPicked(d.users || {});
     setLastRun(d.lastRun || null);
   }, () => {}), []);
 
-  const add = (b) => {
-    const p = clean(adding[b]);
-    if (p.replace(/\D/g, '').length < 9) { setError(t('branchReportSettings.badPhone')); return; }
-    setError(null);
-    setPhones((x) => ({ ...x, [b]: [...new Set([...(x[b] || []), p])] }));
-    setAdding((x) => ({ ...x, [b]: '' }));
+  const add = (b, uid) => { if (uid) setPicked((x) => ({ ...x, [b]: [...new Set([...(x[b] || []), uid])] })); };
+  const drop = (b, uid) => setPicked((x) => ({ ...x, [b]: (x[b] || []).filter((y) => y !== uid) }));
+  // The branch's own staff first, then everyone else.
+  const options = (b) => {
+    const has = new Set(picked[b] || []);
+    const free = active.filter((u) => !has.has(u.id));
+    const own = free.filter((u) => userBranches(u).includes(b));
+    return [own, free.filter((u) => !userBranches(u).includes(b))];
   };
-  const drop = (b, p) => setPhones((x) => ({ ...x, [b]: (x[b] || []).filter((y) => y !== p) }));
 
   const save = async () => {
     setSaving(true);
     setError(null);
     try {
-      const out = Object.fromEntries(Object.entries(phones).map(([b, l]) => [b, (l || []).map(clean).filter(Boolean)]).filter(([, l]) => l.length));
-      await setDoc(doc(db, 'settings', 'branchDailyReport'), { enabled, phones: out }, { merge: true });
+      const users = Object.fromEntries(branches.map((b) => [b.id, (picked[b.id] || []).filter((id) => byId.has(id))]));
+      await setDoc(doc(db, 'settings', 'branchDailyReport'), { enabled, users, phones: deleteField() }, { merge: true });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (err) { setError(err.message); } finally { setSaving(false); }
@@ -94,19 +99,34 @@ export default function BranchDailyReportSettings() {
               <p className="font-medium text-slate-800">{b.name}</p>
               <div className="flex gap-1.5">
                 <button type="button" disabled={!!busy} onClick={() => preview(b.id)} className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-1 disabled:opacity-50">{busy === `p-${b.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Eye className="w-3.5 h-3.5" />}{t('branchReportSettings.preview')}</button>
-                <button type="button" disabled={!!busy || !(phones[b.id] || []).length} onClick={() => sendNow(b.id)} className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-1 disabled:opacity-50">{busy === `s-${b.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}{t('branchReportSettings.sendNow')}</button>
+                <button type="button" disabled={!!busy || !(picked[b.id] || []).length} onClick={() => sendNow(b.id)} className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-1 disabled:opacity-50">{busy === `s-${b.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}{t('branchReportSettings.sendNow')}</button>
               </div>
             </div>
             <div className="flex flex-wrap gap-1.5 mb-2">
-              {(phones[b.id] || []).map((p) => (
-                <span key={p} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 text-xs text-slate-700"><span dir="ltr">{p}</span><button type="button" onClick={() => drop(b.id, p)} className="text-slate-400 hover:text-rose-600"><X className="w-3 h-3" /></button></span>
+              {(picked[b.id] || []).map((id) => {
+                const u = byId.get(id);
+                const noPhone = u && !u.phone;
+                const off = u && u.active === false;
+                return (
+                  <span key={id} className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs ${noPhone || off || !u ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-700'}`}>
+                    {(noPhone || off || !u) && <AlertTriangle className="w-3 h-3" />}
+                    {u ? u.name || u.email : t('branchReportSettings.deletedUser')}
+                    {noPhone && <span>({t('branchReportSettings.noPhone')})</span>}
+                    {off && <span>({t('branchReportSettings.inactive')})</span>}
+                    <button type="button" onClick={() => drop(b.id, id)} className="text-slate-400 hover:text-rose-600"><X className="w-3 h-3" /></button>
+                  </span>
+                );
+              })}
+              {!(picked[b.id] || []).length && <span className="text-xs text-slate-400">{t('branchReportSettings.noUsers')}</span>}
+            </div>
+            <select value="" onChange={(e) => add(b.id, e.target.value)} className={inputCls}>
+              <option value="">{t('branchReportSettings.addUser')}</option>
+              {options(b.id).map((list, i) => list.length > 0 && (
+                <optgroup key={i} label={i === 0 ? t('branchReportSettings.branchStaff') : t('branchReportSettings.otherStaff')}>
+                  {list.map((u) => <option key={u.id} value={u.id}>{u.name || u.email}{u.phone ? '' : ` — ${t('branchReportSettings.noPhone')}`}</option>)}
+                </optgroup>
               ))}
-              {!(phones[b.id] || []).length && <span className="text-xs text-slate-400">{t('branchReportSettings.noPhones')}</span>}
-            </div>
-            <div className="flex gap-2">
-              <input dir="ltr" inputMode="tel" value={adding[b.id] || ''} onChange={(e) => setAdding((x) => ({ ...x, [b.id]: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(b.id); } }} placeholder="05xxxxxxxx" className={inputCls} />
-              <button type="button" onClick={() => add(b.id)} className="px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-1 whitespace-nowrap"><Plus className="w-4 h-4" />{t('branchReportSettings.add')}</button>
-            </div>
+            </select>
           </div>
         ))}
       </div>

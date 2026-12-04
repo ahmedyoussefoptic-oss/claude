@@ -6,6 +6,7 @@
 //   - today's visits: new customers (registration visits) and current students' parents
 //   - visits not closed (past days still open, parents waiting at the branch)
 //   - the branch's trips today, school programmes today, facilities maintenance
+//   settings/branchDailyReport { enabled, users: { branch: [uid] }, lastRun }
 //   branchReports/{token}   one branch's report for one day (the data as sent; no phones or IDs)
 // Read and written only here (firestore.rules deny the collection). Two
 // functions: branchReportRun (the schedule) and branchReport (open a report
@@ -248,9 +249,19 @@ module.exports = function branchReportModule(d) {
     const wa = await waSettings();
     const reports = await build(day);
     const result = { day, branches: 0, sent: 0, failed: 0, noTemplate: !wa, errors: [] };
+    // Recipients: the system's user accounts picked for each branch
+    // (settings users: { branch: [uid] }); sent to the mobile on their profile.
+    const uids = [...new Set(Object.values(cfg.users || {}).flat().filter((x) => typeof x === "string" && x))];
+    const people = new Map();
+    for (let i = 0; i < uids.length; i += 300) {
+      const snaps = await db.getAll(...uids.slice(i, i + 300).map((id) => db.collection("users").doc(id)));
+      snaps.forEach((x) => { if (x.exists) people.set(x.id, x.data()); });
+    }
     for (const [b, r] of reports) {
       if (onlyBranch && b !== onlyBranch) continue;
-      const phones = [...new Set((cfg.phones?.[b] || []).map(cleanPhone).filter(Boolean))];
+      const picked = (cfg.users?.[b] || []).map((id) => people.get(id)).filter((u) => u && u.active !== false);
+      picked.filter((u) => !cleanPhone(u.phone)).forEach((u) => result.errors.push(`${r.branchName}: ${u.name || u.email || "—"} — لا يوجد رقم جوال في حسابه`));
+      const phones = [...new Set(picked.map((u) => cleanPhone(u.phone)).filter(Boolean))];
       if (!phones.length) continue;
       const x = await sendOne(r, phones, wa);
       result.branches++;

@@ -7362,21 +7362,25 @@
   },
   "branchReportSettings": {
     "title": "Branches' daily report (WhatsApp)",
-    "subtitle": "Sent on school days, Sunday to Thursday at 8:00, to each branch's numbers: late, escalated and reopened feedback and tickets, today's visits (new customer / current student), visits not closed, today's trips, school programmes and maintenance — with a link to the full report.",
+    "subtitle": "Sent on school days, Sunday to Thursday at 8:00, to the CRM accounts picked for each branch: late, escalated and reopened feedback and tickets, today's visits (new customer / current student), visits not closed, today's trips, school programmes and maintenance — with a link to the full report.",
     "enabled": "Send daily",
     "preview": "Preview today",
     "sendNow": "Send now",
     "sendAll": "Send to all branches now",
-    "add": "Add",
-    "noPhones": "No numbers",
-    "badPhone": "Invalid mobile number.",
     "allBranches": "all branches",
-    "sendConfirm": "Send today's report now on WhatsApp ({{name}}) to the saved numbers?",
+    "sendConfirm": "Send today's report now on WhatsApp ({{name}}) to the picked accounts?",
     "sentResult": "Sent for {{branches}} branches: {{sent}} messages, {{failed}} failed.",
     "noTemplate": "The «Branch daily report» template is not set in the WhatsApp settings (or sending is off) — the report was saved, not sent.",
-    "hint": "Save the numbers before «Send now». Needs the «Branch daily report» WhatsApp template. The link works for two weeks.",
+    "hint": "Sent to the mobile on each user's account (Users page). Save before «Send now». The link works for two weeks.",
     "lastRun": "Last run: {{day}} — {{branches}} branches, {{sent}} messages, {{failed}} failed",
     "save": "Save",
-    "saved": "Saved"
+    "saved": "Saved",
+    "addUser": "+ Add a system account…",
+    "branchStaff": "Branch staff",
+    "otherStaff": "Other users",
+    "noUsers": "No accounts picked",
+    "noPhone": "no mobile",
+    "inactive": "inactive",
+    "deletedUser": "deleted account"
   }
 }
