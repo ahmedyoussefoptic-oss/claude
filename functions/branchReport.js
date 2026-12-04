@@ -227,15 +227,21 @@ module.exports = function branchReportModule(d) {
     const res = { sent: 0, failed: 0, errors: [] };
     if (!wa) return { ...res, noTemplate: true, link };
     const [l3, l4] = lines(r);
+    const body = { type: "body", parameters: [r.branchName, dayLabel(r.day), l3, l4, link].map((v) => ({ type: "text", text: waParam(v) })) };
+    const button = { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: `BR-${r.branch}` }] };
+    const send = (to) => taqnyatSend({ to, type: "template", template: { name: wa.name, language: { code: wa.language } }, components: wa.noButton ? [body] : [body, button] }, { kind: "branchReport", branch: r.branch });
     for (const to of phones) {
       try {
-        await taqnyatSend({
-          to, type: "template", template: { name: wa.name, language: { code: wa.language } },
-          components: [
-            { type: "body", parameters: [r.branchName, dayLabel(r.day), l3, l4, link].map((v) => ({ type: "text", text: waParam(v) })) },
-            { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: `BR-${r.branch}` }] },
-          ],
-        }, { kind: "branchReport", branch: r.branch });
+        try {
+          await send(to);
+        } catch (err) {
+          // A template made without the «contact the branch» URL button
+          // rejects the button parameter (Invalid Parameter, 100): sent
+          // again without it, and so for the rest of this run.
+          if (wa.noButton || !/Invalid Parameter|رمز 100/i.test(`${err.message} ${err.providerBody || ""}`)) throw err;
+          wa.noButton = true;
+          await send(to);
+        }
         res.sent++;
       } catch (err) {
         res.failed++;
