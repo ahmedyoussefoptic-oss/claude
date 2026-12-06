@@ -1,11 +1,12 @@
 import { useTranslation } from 'react-i18next';
-import { useHeardFromOptions } from '../../config/platform';
+import { useHeardFromOptions, AD_HEARD_FROM } from '../../config/platform';
 
 // «كيف تعرفت على المدرسة» on the public registration links: a dropdown, and
 // a second one when the chosen option has a sub-list (e.g. the groups).
-export default function HeardFromField({ value, sub, onChange, inputCls, required = false }) {
+export default function HeardFromField({ value, sub, onChange, inputCls, required = false, ads = false }) {
   const { t } = useTranslation();
-  const options = useHeardFromOptions();
+  const saved = useHeardFromOptions();
+  const options = ads ? AD_HEARD_FROM : saved;
   const subs = options.find((o) => o.label === value)?.subs || [];
   if (!options.length) return null;
   return (

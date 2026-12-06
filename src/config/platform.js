@@ -98,6 +98,8 @@ export const DEFAULT_HEARD_FROM = [
   { label: 'أبناء في المدرسة', subs: [] },
   { label: 'جروبات', subs: ['Dima', 'Idea', 'najwa'] },
 ];
+// The advertising-campaign links (?src=CAMPAIGN or ?c=…): «how did you hear» lists the platforms' names.
+export const AD_HEARD_FROM = ['Instagram', 'Facebook', 'TikTok', 'Snapchat', 'X (Twitter)', 'YouTube', 'Google', 'WhatsApp', 'LinkedIn', 'Threads', 'Telegram', 'مواقع أخرى'].map((label) => ({ label, subs: [] }));
 const cleanHeardFrom = (list) => (Array.isArray(list) ? list : [])
   .map((o) => ({ label: String(o?.label || '').trim(), subs: (Array.isArray(o?.subs) ? o.subs : []).map((x) => String(x || '').trim()).filter(Boolean) }))
   .filter((o) => o.label);

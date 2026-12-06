@@ -119,7 +119,7 @@ export default function SchoolVisitRequest() {
                   {!lockedBranch && (
                     <div><label className="block text-sm font-medium text-slate-700 mb-1">{t('join.branch')} *</label><select required value={form.branch} onChange={(e) => { set('branch')(e); setSlot(null); }} className={inputCls}><option value="">—</option>{branches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b.id)}</option>)}</select></div>
                   )}
-                  <HeardFromField value={form.heardFrom} sub={form.heardFromSub} onChange={(heardFrom, heardFromSub) => setForm((f) => ({ ...f, heardFrom, heardFromSub }))} inputCls={inputCls} />
+                  <HeardFromField ads={params.get('src') === 'CAMPAIGN' || !!params.get('c')} value={form.heardFrom} sub={form.heardFromSub} onChange={(heardFrom, heardFromSub) => setForm((f) => ({ ...f, heardFrom, heardFromSub }))} inputCls={inputCls} />
                 </div>
               </section>
               <section className="space-y-3">
