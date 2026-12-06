@@ -8,7 +8,7 @@ import { UserPlus, AlertTriangle, BellRing, CalendarCheck, UserX, PhoneOff, Grad
 import { db } from '../../config/firebase';
 import { useBranches } from '../../hooks/useOrgData';
 import { useSlaSettings } from '../../utils/businessTime';
-import { LEAD_STAGES, STAGE_COLORS, VISIT_STATUS_STYLES, usePlatformSettings } from '../../config/platform';
+import { LEAD_STAGES, STAGE_COLORS, VISIT_STATUS_STYLES, usePlatformSettings, isSpecialLead, branchLabel } from '../../config/platform';
 import { leadOpen, stageOverdue, followUpOverdue, tsMs } from '../platform/leadUtils';
 import { dayKeyOf } from '../platform/LeadVisits';
 import { Tile, Pill } from '../platform/ui';
@@ -25,12 +25,13 @@ export default function NewCustomersDashboard() {
   const navigate = useNavigate();
   const dateLocale = i18n.language === 'ar' ? ar : enUS;
   const branches = useBranches();
-  const branchName = (id) => branches.find((b) => b.id === id)?.name || id || '—';
+  const branchName = (id) => branchLabel(id, branches.find((b) => b.id === id)?.name);
   const settings = usePlatformSettings();
   const slaCfg = useSlaSettings();
   const [leads, setLeads] = useState(null);
   const [visits, setVisits] = useState([]);
   const [branch, setBranch] = useState('');
+  const [track, setTrack] = useState('GENERAL'); // GENERAL | SPECIAL | ALL — special education kept apart
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 60e3); return () => clearInterval(id); }, []);
 
@@ -48,9 +49,10 @@ export default function NewCustomersDashboard() {
     const todayEnd = endOfDay(now).getTime();
     const weekStart = startOfDay(addDays(now, -6)).getTime();
     const monthStart = startOfMonth(now).getTime();
-    const list = leads.filter((l) => !branch || l.branch === branch);
+    const inTrack = (l) => track === 'ALL' || isSpecialLead(l) === (track === 'SPECIAL');
+    const list = leads.filter((l) => (!branch || l.branch === branch) && inTrack(l));
     const byId = Object.fromEntries(leads.map((l) => [l.id, l]));
-    const vis = visits.filter((v) => !branch || v.branch === branch).sort((a, b) => tsMs(a.at) - tsMs(b.at));
+    const vis = visits.filter((v) => (!branch || v.branch === branch) && (!byId[v.leadId] || inTrack(byId[v.leadId]))).sort((a, b) => tsMs(a.at) - tsMs(b.at));
     const open = list.filter(leadOpen);
     const late = (l) => stageOverdue(l, settings, slaCfg, now) || followUpOverdue(l, now);
     const followAt = (l) => tsMs(l.nextFollowUp);
@@ -102,7 +104,7 @@ export default function NewCustomersDashboard() {
       stages: LEAD_STAGES.filter((s) => s !== 'ENROLLED').map((s) => [s, open.filter((l) => l.stage === s && !l.sideStatus).length]),
       side: open.filter((l) => l.sideStatus).length,
     };
-  }, [leads, visits, branch, settings, slaCfg, now]);
+  }, [leads, visits, branch, track, settings, slaCfg, now]);
 
   if (!d) return null;
   const openLead = (id) => id && navigate(`/platform/leads?openId=${id}`);
@@ -122,11 +124,16 @@ export default function NewCustomersDashboard() {
           <h2 className="text-sm font-bold text-slate-400 uppercase tracking-wide flex items-center gap-1.5"><UserPlus className="w-4 h-4" />{t('dashboard.leads.title')}</h2>
           <p className="text-xs text-slate-400 mt-0.5">{t('dashboard.leads.subtitle')}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex bg-slate-100 rounded-lg p-0.5">
+            {[['GENERAL', 'trackGeneral', 'bg-white shadow-sm text-primary'], ['SPECIAL', 'trackSpecial', 'bg-violet-600 text-white'], ['ALL', 'trackAll', 'bg-white shadow-sm text-slate-700']].map(([k, label, on]) => (
+              <button key={k} type="button" onClick={() => setTrack(k)} className={`px-3 py-1 rounded-md text-xs font-medium ${track === k ? on : k === 'SPECIAL' ? 'text-violet-700' : 'text-slate-600'}`}>{t(`platform.leads.${label}`)}</button>
+            ))}
+          </div>
           {branches.length > 1 && (
             <select value={branch} onChange={(e) => setBranch(e.target.value)} className="px-3 py-1.5 border border-slate-200 rounded-lg text-sm bg-white">
               <option value="">{t('common.allBranches')}</option>
-              {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              {branches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b.id, b.name)}</option>)}
             </select>
           )}
           <button type="button" onClick={() => navigate('/platform/leads')} className="text-sm text-primary font-medium flex items-center gap-1 hover:underline">{t('dashboard.leads.openAll')}<ChevronLeft className="w-4 h-4 ltr:rotate-180" /></button>

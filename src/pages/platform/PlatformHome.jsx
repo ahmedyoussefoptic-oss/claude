@@ -6,7 +6,7 @@ import { LayoutDashboard, DoorOpen, UserPlus, GraduationCap, Settings2, FileText
 import { isToday } from 'date-fns';
 import { db } from '../../config/firebase';
 import { useSlaSettings } from '../../utils/businessTime';
-import { usePlatformSettings } from '../../config/platform';
+import { usePlatformSettings, isSpecialLead } from '../../config/platform';
 import { leadOpen, stageOverdue, followUpOverdue } from '../../components/platform/leadUtils';
 import { dayKeyOf } from '../../components/platform/LeadVisits';
 import PageHero from '../../components/common/PageHero';
@@ -38,8 +38,11 @@ export default function PlatformHome() {
   }, []);
 
   const todayLeaves = leaves.filter((l) => l.requestedAt?.toDate && isToday(l.requestedAt.toDate()));
-  const openLeads = leads.filter(leadOpen);
-  const enrolled = leads.filter((l) => l.stage === 'ENROLLED').length;
+  // General education only; special education is counted apart.
+  const generalLeads = leads.filter((l) => !isSpecialLead(l));
+  const specialOpen = leads.filter((l) => isSpecialLead(l) && leadOpen(l)).length;
+  const openLeads = generalLeads.filter(leadOpen);
+  const enrolled = generalLeads.filter((l) => l.stage === 'ENROLLED').length;
   const overdueLeads = openLeads.filter((l) => stageOverdue(l, settings, slaCfg) || followUpOverdue(l)).length;
   const returning = reenroll.filter((r) => r.intent === 'RETURNING').length;
   const notReturning = reenroll.filter((r) => r.intent === 'NOT_RETURNING').length;
@@ -47,7 +50,7 @@ export default function PlatformHome() {
 
   const modules = [
     { to: '/platform/leaves', icon: DoorOpen, color: 'from-amber-400 to-orange-500', title: t('platform.leaves.title'), stats: [[t('platform.leaves.statPending'), leaves.filter((l) => l.status === 'PENDING').length], [t('platform.home.leavesToday'), todayLeaves.length], [t('platform.leaves.statExited'), todayLeaves.filter((l) => ['EXITED', 'RETURNED'].includes(l.status)).length]] },
-    { to: '/platform/leads', icon: UserPlus, color: 'from-sky-500 to-blue-600', title: t('platform.leads.title'), stats: [[t('platform.leads.statOpen'), openLeads.length], [t('platform.leads.statOverdue'), overdueLeads], [t('platform.leads.report.conversion'), pct(enrolled, leads.length)]] },
+    { to: '/platform/leads', icon: UserPlus, color: 'from-sky-500 to-blue-600', title: t('platform.leads.title'), stats: [[t('platform.leads.statOpen'), openLeads.length], [t('platform.leads.statOverdue'), overdueLeads], [t('platform.leads.report.conversion'), pct(enrolled, generalLeads.length)], [t('platform.leads.trackSpecial'), specialOpen]] },
     { to: '/platform/leads?view=visits', icon: CalendarCheck, color: 'from-cyan-500 to-teal-600', title: t('platform.visits.homeTitle'), stats: [[t('platform.visits.tiles.total'), visits.length], [t('platform.visits.tiles.attended'), visits.filter((v) => v.status === 'ATTENDED').length], [t('platform.visits.tiles.toRemind'), visits.filter((v) => ['SCHEDULED', 'CONFIRMED'].includes(v.status) && !v.reminderCount).length]] },
     { to: '/platform/students', icon: GraduationCap, color: 'from-emerald-500 to-teal-600', title: t('platform.students.title'), stats: [[t('platform.home.students'), counts.students ?? '…'], [t('platform.reenroll.intents.RETURNING'), `${returning} (${pct(returning, counts.students)})`], [t('platform.reenroll.intents.NOT_RETURNING'), notReturning]] },
     { to: '/complaints', icon: FileText, color: 'from-violet-500 to-purple-600', title: t('nav.complaints'), stats: [[t('platform.home.openComplaints'), counts.openComplaints ?? '…']] },
