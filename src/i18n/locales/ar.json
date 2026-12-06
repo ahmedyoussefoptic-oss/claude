@@ -3057,7 +3057,8 @@
       "payFirst": "سداد الرسوم قبل المستندات",
       "trackAll": "الكل",
       "trackGeneral": "التعليم العام",
-      "trackSpecial": "التربية الخاصة"
+      "trackSpecial": "التربية الخاصة",
+      "cardParent": "ولي الأمر"
     },
     "students": {
       "title": "الطلاب الحاليون",

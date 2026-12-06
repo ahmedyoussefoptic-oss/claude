@@ -3052,7 +3052,8 @@
       "payFirst": "Fees paid before documents",
       "trackAll": "All",
       "trackGeneral": "General education",
-      "trackSpecial": "Special education"
+      "trackSpecial": "Special education",
+      "cardParent": "Parent"
     },
     "students": {
       "title": "Current students",
