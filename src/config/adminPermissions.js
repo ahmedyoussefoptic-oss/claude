@@ -23,10 +23,14 @@ export const isOwner = (userData) => userData?.isOwner === true;
 // «نشاط المستخدمين»: the owner and the users the owner shared it with.
 export const canSeeActivity = (userData) => isOwner(userData) || (userData?.activityAccess === true && userData?.active !== false);
 export const canSeePlatform = (userData) => isOwner(userData) || (userData?.platformAccess === true && userData?.active !== false);
+// Per-user pages of the platform for staff who are not platform users (reception,
+// customer service...): granted by the owner only (users.platformPages).
+export const PLATFORM_PAGES = ['leads', 'withdrawals', 'leaves', 'students', 'sped'];
+export const canSeePlatformPage = (userData, page) => canSeePlatform(userData) || (userData?.active !== false && userData?.platformPages?.[page] === true);
 // Leave requests (الاستئذانات): the platform users hold every step; other
 // staff the steps given to them on the Users page (approve / call / exit).
 export const LEAVE_ROLES = ['approve', 'call', 'exit'];
-export const leaveRoleOf = (userData, role) => canSeePlatform(userData) || (userData?.active !== false && userData?.leaveRoles?.[role] === true);
+export const leaveRoleOf = (userData, role) => canSeePlatformPage(userData, 'leaves') || (userData?.active !== false && userData?.leaveRoles?.[role] === true);
 export const canSeeLeaves = (userData) => LEAVE_ROLES.some((r) => leaveRoleOf(userData, r));
 // «مهام الاتصال»: admins and the owner hold both roles; other staff the
 // roles given on the Users page (calling agent / call supervisor).

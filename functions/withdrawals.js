@@ -31,7 +31,7 @@ const DECISIONS = ["APPROVE", "THINK", "EXEC", "RETAIN"];
 module.exports = function withdrawalsModule(d) {
   const {
     db, Timestamp, FieldValue, HttpsError, onCall, onSchedule, str, callerHasBranch, callerAll, normalizeDigits, studentGrade, studentSection,
-    branchResolver, notifyUsers, loadActiveUsers, nextRecordNumber, uploadPublicAttachment, getBucket, coversStage, coversCurriculum, hasPlatform,
+    branchResolver, notifyUsers, loadActiveUsers, nextRecordNumber, uploadPublicAttachment, getBucket, coversStage, coversCurriculum, hasPlatform, hasPage,
     taqnyatSend, waParam, toIntlNumber, WA_API_ENABLED, WA_SECRETS = [], PUBLIC_APP_URL = "", SCHOOL_NAME = "",
   } = d;
   const out = {};
@@ -46,7 +46,7 @@ module.exports = function withdrawalsModule(d) {
   // --- who ------------------------------------------------------------------
   const isAcademic = (u) => u.role === "SPECIALIST" && u.department === "ACADEMIC";
   const isAdmin = (u) => u.role === "ADMIN" || u.isOwner === true;
-  const full = (u) => isAdmin(u) || hasPlatform(u);
+  const full = (u) => isAdmin(u) || hasPage(u, "withdrawals");
   const filesTeam = (u) => full(u) || u.perms?.withdrawFiles === true;
   const execTeam = (u) => full(u) || u.perms?.withdrawExec === true;
   // The section: the platform's users, principals and academics, the files

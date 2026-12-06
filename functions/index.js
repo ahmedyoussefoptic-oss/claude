@@ -192,7 +192,7 @@ exports.createStaffUser = onCall(async (request) => {
     throw new HttpsError("permission-denied", "هذا الإجراء متاح لمدير النظام فقط.");
   }
 
-  const { name, email, password, role, branches, access, perms, phone, jobTitle, department, active, isPrincipal, isQuality, isCounselor, stages, curricula, notificationPrefs, notificationChannels, tripsAccess, modules, recordScope, platformAccess, activityAccess, leaveRoles, callRoles, attendanceAccess } = request.data || {};
+  const { name, email, password, role, branches, access, perms, phone, jobTitle, department, active, isPrincipal, isQuality, isCounselor, stages, curricula, notificationPrefs, notificationChannels, tripsAccess, modules, recordScope, platformAccess, platformPages, activityAccess, leaveRoles, callRoles, attendanceAccess } = request.data || {};
   if (!name || !email || !password || !role) {
     throw new HttpsError("invalid-argument", "الاسم والبريد الإلكتروني وكلمة المرور والصلاحية مطلوبة.");
   }
@@ -254,6 +254,8 @@ exports.createStaffUser = onCall(async (request) => {
     tripsAccess: ["tripsOnly", "none"].includes(tripsAccess) && role !== "ADMIN" ? tripsAccess : "all",
     // Only the owner shares منصة المكتشف.
     platformAccess: caller.isOwner === true && platformAccess === true,
+    // Single pages of the platform for staff who are not platform users (owner only).
+    platformPages: Object.fromEntries(["leads", "withdrawals", "leaves", "students", "sped"].map((k) => [k, caller.isOwner === true && platformPages?.[k] === true])),
     activityAccess: caller.isOwner === true && activityAccess === true,
     // Leave requests: approve / call the student / hand over at the exit.
     leaveRoles: Object.fromEntries(["approve", "call", "exit"].map((k) => [k, leaveRoles?.[k] === true])),
@@ -4979,10 +4981,12 @@ exports.setTripMedia = onCall(async (request) => {
 // ===========================================================================
 // The owner, or a user the owner shared the platform with (users.platformAccess).
 const hasPlatform = (u) => u.isOwner === true || (u.platformAccess === true && u.active !== false);
-async function ownerCaller(request) {
+// A single page of the platform (users.platformPages, granted by the owner only): the platform's users hold every page.
+const hasPage = (u, page) => hasPlatform(u) || (u.active !== false && u.platformPages?.[page] === true);
+async function ownerCaller(request, ...pages) {
   if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
   const snap = await db.collection("users").doc(request.auth.uid).get();
-  if (!snap.exists || !hasPlatform(snap.data())) throw new HttpsError("permission-denied", "منصة المكتشف متاحة لمن يحددهم System Builder فقط.");
+  if (!snap.exists || !(pages.length ? pages.some((p) => hasPage(snap.data(), p)) : hasPlatform(snap.data()))) throw new HttpsError("permission-denied", "منصة المكتشف متاحة لمن يحددهم System Builder فقط.");
   return { uid: request.auth.uid, ...snap.data() };
 }
 // Who is notified of platform events: the owner and the users with access.
@@ -5048,7 +5052,7 @@ const PARENT_LEAVE = "ولي الأمر (رابط الاستئذان)";
 
 function leaveCan(u, role, branch) {
   if (!u || u.active === false) return false;
-  if (hasPlatform(u)) return true;
+  if (hasPage(u, "leaves")) return true;
   return u.leaveRoles?.[role] === true && (u.access === "all" || (u.branches || []).includes(branch) || u.branch === branch);
 }
 // Staff holding a leave role in a branch (platform users are told of new
@@ -5503,10 +5507,10 @@ async function applyLeadVisitOutcome(visitRef, visit, status, actor, { reason = 
 exports.listBranchLeadVisits = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
   const u = (await db.collection("users").doc(request.auth.uid).get()).data();
-  if (!u || u.active === false || !(hasPlatform(u) || seesVisits(u))) throw new HttpsError("permission-denied", "لا تملك صلاحية عرض زيارات الفروع.");
+  if (!u || u.active === false || !(hasPage(u, "leads") || seesVisits(u))) throw new HttpsError("permission-denied", "لا تملك صلاحية عرض زيارات الفروع.");
   const snap = await db.collection("leadVisits").where("dayKey", ">=", riyadhDay(-30)).where("dayKey", "<=", riyadhDay(30)).get();
   const ms = (t) => t?.toMillis?.() || null;
-  const platform = hasPlatform(u);
+  const platform = hasPage(u, "leads");
   return {
     platform,
     visits: snap.docs.map((d) => ({ id: d.id, ...d.data() }))
@@ -5534,7 +5538,7 @@ exports.leadVisitAction = onCall(async (request) => {
   const visitRef = db.collection("leadVisits").doc(String(visitId || "_"));
   const visit = (await visitRef.get()).data();
   if (!visit) throw new HttpsError("not-found", "لم يتم العثور على الزيارة.");
-  const platform = hasPlatform(u);
+  const platform = hasPage(u, "leads");
   const branchStaff = seesVisits(u) && coversBranch(u, visit.branch);
   const manager = canManageAppointment(u, { branch: visit.branch, assignedTo: [] }, request.auth.uid);
   const allowed = platform || (["arrived", "attended", "noShow"].includes(action) ? branchStaff : action !== "release" && branchStaff && manager);
@@ -5584,7 +5588,7 @@ exports.leadVisitAction = onCall(async (request) => {
 // Everything about one current student across the system (complaints, tech,
 // lost & found, trips, leaves, re-enrollment) for the 360° profile.
 exports.getStudent360 = onCall(async (request) => {
-  await ownerCaller(request);
+  await ownerCaller(request, "students", "leads", "leaves", "withdrawals");
   const studentId = normalizeDigits(request.data?.studentId);
   if (!studentId) throw new HttpsError("invalid-argument", "رقم الطالب مطلوب.");
   const [student, complaints, tickets, lost, enroll, leaves, pickups, reenroll, calls] = await Promise.all([
@@ -5734,7 +5738,7 @@ async function remindLeadVisits(docs, kind, actorName, actorId, cfg, extra = {})
 }
 
 exports.sendLeadVisitReminders = onCall({ secrets: WA_SECRETS, timeoutSeconds: 300 }, async (request) => {
-  const caller = await ownerCaller(request);
+  const caller = await ownerCaller(request, "leads");
   const ids = Array.isArray(request.data?.ids) ? [...new Set(request.data.ids.filter((x) => typeof x === "string" && x))].slice(0, 100) : [];
   const kind = request.data?.kind === "confirm" ? "confirm" : "reminder";
   if (!ids.length) throw new HttpsError("invalid-argument", "لا توجد مواعيد محددة.");
@@ -8672,7 +8676,7 @@ Object.assign(exports, require("./maintenance")({
 // «طلبات السحب» — see functions/withdrawals.js.
 Object.assign(exports, require("./withdrawals")({
   db, Timestamp, FieldValue, HttpsError, onCall, onSchedule, str, callerHasBranch, callerAll, normalizeDigits, studentGrade, studentSection,
-  branchResolver, notifyUsers, loadActiveUsers, nextRecordNumber, uploadPublicAttachment, getBucket: () => getStorage().bucket(), coversStage, coversCurriculum, hasPlatform,
+  branchResolver, notifyUsers, loadActiveUsers, nextRecordNumber, uploadPublicAttachment, getBucket: () => getStorage().bucket(), coversStage, coversCurriculum, hasPlatform, hasPage,
   taqnyatSend, waParam, toIntlNumber, WA_API_ENABLED, WA_SECRETS, PUBLIC_APP_URL, SCHOOL_NAME,
 }));
 // «التقرير اليومي للفروع» — see functions/branchReport.js.

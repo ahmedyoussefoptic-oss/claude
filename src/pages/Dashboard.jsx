@@ -18,7 +18,7 @@ import PublicLinkModal from '../components/common/PublicLinkModal';
 import { canAccessTechSupport, canSeeModule, scopeConstraints } from '../utils/scope';
 import { isComplaintOverdue, complaintHasType, complaintTypesOf } from '../config/complaintTypes';
 import { useSlaSettings, businessMs } from '../utils/businessTime';
-import { canSeePlatform } from '../config/adminPermissions';
+import { canSeePlatformPage } from '../config/adminPermissions';
 import NewCustomersDashboard from '../components/dashboard/NewCustomersDashboard';
 import WithdrawalsSummary from '../components/dashboard/WithdrawalsSummary';
 import { canSeeWithdrawals } from '../config/withdrawals';
@@ -435,7 +435,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {canSeePlatform(userData) && <NewCustomersDashboard />}
+      {canSeePlatformPage(userData, 'leads') && <NewCustomersDashboard />}
 
       {canSeeWithdrawals(userData) && <WithdrawalsSummary />}
 

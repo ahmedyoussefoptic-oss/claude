@@ -42,7 +42,7 @@ import PurchaseOrderPublic from './pages/PurchaseOrderPublic';
 import Settings from './pages/Settings';
 import DeletedComplaints from './pages/DeletedComplaints';
 import { ROLES } from './config/roles';
-import { isOwner, canSeePlatform, canSeeActivity, canSeeLeaves, canSeeCallTasks, canSeeAttendance } from './config/adminPermissions';
+import { isOwner, canSeePlatform, canSeePlatformPage, canSeeActivity, canSeeLeaves, canSeeCallTasks, canSeeAttendance } from './config/adminPermissions';
 import VirtualAttendance from './pages/VirtualAttendance';
 import CallTasks from './pages/CallTasks';
 import UserActivity from './pages/UserActivity';
@@ -95,6 +95,11 @@ function WithdrawalsOnly({ children }) {
   const { userData } = useAuthStore();
   if (!userData) return null;
   return canSeeWithdrawals(userData) ? children : <Navigate to="/dashboard" replace />;
+}
+function PlatformPageOnly({ page, children }) {
+  const { userData } = useAuthStore();
+  if (!userData) return null;
+  return canSeePlatformPage(userData, page) ? children : <Navigate to="/dashboard" replace />;
 }
 function PlatformOnly({ children }) {
   const { userData } = useAuthStore();
@@ -174,9 +179,9 @@ function App() {
           <Route path="platform" element={<Navigate to="/platform/home" replace />} />
           <Route path="platform/home" element={<PlatformOnly><PlatformHome /></PlatformOnly>} />
           <Route path="platform/leaves" element={<LeavesOnly><Leaves /></LeavesOnly>} />
-          <Route path="platform/leads" element={<PlatformOnly><Leads /></PlatformOnly>} />
-          <Route path="platform/students" element={<PlatformOnly><CurrentStudents /></PlatformOnly>} />
-          <Route path="platform/sped" element={<PlatformOnly><SpecialEducation /></PlatformOnly>} />
+          <Route path="platform/leads" element={<PlatformPageOnly page="leads"><Leads /></PlatformPageOnly>} />
+          <Route path="platform/students" element={<PlatformPageOnly page="students"><CurrentStudents /></PlatformPageOnly>} />
+          <Route path="platform/sped" element={<PlatformPageOnly page="sped"><SpecialEducation /></PlatformPageOnly>} />
           <Route path="platform/withdrawals" element={<WithdrawalsOnly><Withdrawals /></WithdrawalsOnly>} />
           <Route path="platform/settings" element={<OwnerOnly><PlatformSettings /></OwnerOnly>} />
           <Route path="branch-qr" element={

@@ -7,7 +7,7 @@ import { useEffect, useState, useRef } from 'react';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../../config/firebase';
 import { canSeeWithdrawals } from '../../config/withdrawals';
-import { useAdminPermissions, adminCan, isOwner, canSeePlatform, canSeeActivity, canSeeLeaves, canSeeCallTasks, canSeeAttendance } from '../../config/adminPermissions';
+import { useAdminPermissions, adminCan, isOwner, canSeePlatform, canSeePlatformPage, canSeeActivity, canSeeLeaves, canSeeCallTasks, canSeeAttendance } from '../../config/adminPermissions';
 import { startPresence } from '../../utils/presence';
 import NotificationBell from './NotificationBell';
 import Watermark from '../common/Watermark';
@@ -149,6 +149,12 @@ export default function AppLayout() {
   // Withdrawal requests for the principals, academics, files team and CEO-decision holders outside the platform.
   if (!canSeePlatform(userData) && canSeeWithdrawals(userData)) {
     navItems.push({ name: t('withdrawals.title'), path: '/platform/withdrawals', icon: FileMinus2 });
+  }
+  // Staff given single platform pages (users.platformPages: leads, students, special education).
+  if (!canSeePlatform(userData)) {
+    [['leads', '/platform/leads', 'platform.leads.title', UserPlus], ['students', '/platform/students', 'platform.students.title', GraduationCap], ['sped', '/platform/sped', 'platform.sped.title', HeartHandshake]]
+      .filter(([page]) => canSeePlatformPage(userData, page))
+      .forEach(([, path, label, icon]) => navItems.push({ name: t(label), path, icon }));
   }
   // منصة المكتشف — the owner and the users the owner shared it with; its
   // settings, the owner only (also enforced in firestore.rules).

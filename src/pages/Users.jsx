@@ -4,7 +4,7 @@ import { collection, onSnapshot, doc, updateDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../config/firebase';
 import { ROLES, ROLE_LABELS } from '../config/roles';
-import { useAdminPermissions, adminCan, isOwner } from '../config/adminPermissions';
+import { useAdminPermissions, adminCan, isOwner, PLATFORM_PAGES } from '../config/adminPermissions';
 import { useBranches, useDepartments } from '../hooks/useOrgData';
 import useAuthStore from '../stores/useAuthStore';
 import { userBranches, MODULE_KEYS, canSeeModule } from '../utils/scope';
@@ -51,6 +51,7 @@ const emptyForm = {
   isQuality: false,
   isCounselor: false,
   platformAccess: false,
+  platformPages: { leads: false, withdrawals: false, leaves: false, students: false, sped: false },
   activityAccess: false,
   leaveRoles: { approve: false, call: false, exit: false },
   callRoles: { agent: false, supervisor: false },
@@ -147,6 +148,7 @@ export default function Users() {
       isQuality: u.isQuality === true,
       isCounselor: u.isCounselor === true,
       platformAccess: u.platformAccess === true,
+      platformPages: Object.fromEntries(PLATFORM_PAGES.map((k) => [k, u.platformPages?.[k] === true])),
       activityAccess: u.activityAccess === true,
       leaveRoles: { approve: u.leaveRoles?.approve === true, call: u.leaveRoles?.call === true, exit: u.leaveRoles?.exit === true },
       callRoles: { agent: u.callRoles?.agent === true, supervisor: u.callRoles?.supervisor === true },
@@ -194,7 +196,7 @@ export default function Users() {
         }
         await updateDoc(doc(db, 'users', editingId), {
           // منصة المكتشف is shared by the owner only (firestore.rules).
-          ...(isOwner(me) ? { platformAccess: form.platformAccess, activityAccess: form.activityAccess } : {}),
+          ...(isOwner(me) ? { platformAccess: form.platformAccess, platformPages: form.platformPages, activityAccess: form.activityAccess } : {}),
           name: form.name,
           phone: form.phone || null,
           jobTitle: form.jobTitle || null,
@@ -246,6 +248,7 @@ export default function Users() {
           modules,
           recordScope,
           platformAccess: isOwner(me) && form.platformAccess,
+          platformPages: isOwner(me) ? form.platformPages : {},
           activityAccess: isOwner(me) && form.activityAccess,
           notificationPrefs: form.notificationPrefs,
           notificationChannels: form.notificationChannels,
@@ -769,6 +772,20 @@ export default function Users() {
                   👑 {t('users.platformAccessLabel')}
                 </label>
                 <p className="text-xs text-slate-600 mt-2">{t('users.platformAccessHint')}</p>
+              </div>
+            )}
+            {isOwner(me) && !form.platformAccess && (
+              <div className="md:col-span-2 bg-amber-50/60 border border-amber-200 rounded-xl p-4">
+                <p className="text-sm font-bold text-slate-800">{t('users.platformPagesLabel')}</p>
+                <p className="text-xs text-slate-600 mt-1 mb-2">{t('users.platformPagesHint')}</p>
+                <div className="flex flex-wrap gap-x-5 gap-y-2">
+                  {PLATFORM_PAGES.map((k) => (
+                    <label key={k} className="flex items-center gap-2 text-sm text-slate-800">
+                      <input type="checkbox" checked={!!form.platformPages?.[k]} onChange={(e) => setForm((p) => ({ ...p, platformPages: { ...p.platformPages, [k]: e.target.checked } }))} />
+                      {t(`users.platformPage.${k}`)}
+                    </label>
+                  ))}
+                </div>
               </div>
             )}
             {isOwner(me) && (

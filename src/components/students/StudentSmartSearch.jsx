@@ -8,7 +8,7 @@ import { format } from 'date-fns';
 import { db, functions } from '../../config/firebase';
 import useAuthStore from '../../stores/useAuthStore';
 import { useBranches } from '../../hooks/useOrgData';
-import { useAdminPermissions, adminCan, canSeePlatform } from '../../config/adminPermissions';
+import { useAdminPermissions, adminCan, canSeePlatform, canSeePlatformPage } from '../../config/adminPermissions';
 import { canSeeTrips, canSeeModule } from '../../utils/scope';
 import StudentSurveys from '../surveys/StudentSurveys';
 import StudentSupport from '../support/StudentSupport';
@@ -157,7 +157,7 @@ function StudentFile({ student: s, records, branchName, canEdit, onEdit, onOpen,
   const navigate = useNavigate();
   const go = (path, id) => { onClose(); navigate(`${path}?openId=${encodeURIComponent(id)}`); };
   const { userData } = useAuthStore();
-  const platform = canSeePlatform(userData);
+  const platform = canSeePlatform(userData) || canSeePlatformPage(userData, 'students') || canSeePlatformPage(userData, 'leads');
   const tripsOk = canSeeTrips(userData);
   const [siblings, setSiblings] = useState(null);
   const [trips, setTrips] = useState(tripsOk ? null : []);

@@ -97,6 +97,14 @@ service cloud.firestore {
     function platformUser() {
       return isOwner() || (myDoc() != null && myDoc().get('platformAccess', false) == true && myDoc().get('active', true) != false);
     }
+    // A single page of the platform for staff who are not platform users
+    // (users.platformPages, set by the owner only).
+    function platformPage(p) {
+      return platformUser() || (myDoc() != null && myDoc().get('active', true) != false && myDoc().get('platformPages', {}).get(p, false) == true);
+    }
+    function anyPlatformPage() {
+      return platformPage('leads') || platformPage('students') || platformPage('sped') || platformPage('leaves') || platformPage('withdrawals');
+    }
     function leaveStaffUser() {
       let r = myDoc() != null && myDoc().get('active', true) != false ? myDoc().get('leaveRoles', {}) : {};
       return r.get('approve', false) == true || r.get('call', false) == true || r.get('exit', false) == true;
@@ -196,7 +204,7 @@ service cloud.firestore {
       // or admins allowed to (adminPermissions.manageAdmins).
       // platformAccess (منصة المكتشف) and activityAccess (نشاط المستخدمين)
       // are granted by the owner only.
-      allow create: if request.resource.data.get('isOwner', false) != true && ((request.resource.data.get('platformAccess', false) != true && request.resource.data.get('activityAccess', false) != true) || isOwner()) && (
+      allow create: if request.resource.data.get('isOwner', false) != true && ((request.resource.data.get('platformAccess', false) != true && request.resource.data.get('activityAccess', false) != true && request.resource.data.get('platformPages', {}) == {}) || isOwner()) && (
         (adminPerm('users') && (request.resource.data.role != 'ADMIN' || adminPerm('manageAdmins'))) ||
         (!isAdmin() && myPerm('users') && !grantsAdminPower(request.resource.data))
       );
@@ -204,7 +212,7 @@ service cloud.firestore {
         (adminPerm('users') && (resource.data.role != 'ADMIN' || adminPerm('manageAdmins'))) ||
         (!isAdmin() && myPerm('users') && resource.data.role != 'ADMIN')
       );
-      allow update: if request.resource.data.get('isOwner', false) == resource.data.get('isOwner', false) && ((request.resource.data.get('platformAccess', false) == resource.data.get('platformAccess', false) && request.resource.data.get('activityAccess', false) == resource.data.get('activityAccess', false)) || isOwner()) && ((
+      allow update: if request.resource.data.get('isOwner', false) == resource.data.get('isOwner', false) && ((request.resource.data.get('platformAccess', false) == resource.data.get('platformAccess', false) && request.resource.data.get('activityAccess', false) == resource.data.get('activityAccess', false) && request.resource.data.get('platformPages', {}) == resource.data.get('platformPages', {})) || isOwner()) && ((
         (resource.data.get('isOwner', false) != true || request.auth.uid == userId) &&
         adminPerm('users') &&
         ((resource.data.role != 'ADMIN' && request.resource.data.role != 'ADMIN') || adminPerm('manageAdmins') || request.auth.uid == userId)
@@ -456,7 +464,7 @@ service cloud.firestore {
     // national ID or name and auto-fill the rest; only an admin may bulk
     // import/edit it (see Settings > import).
     match /students/{studentId} {
-      allow read: if isAuthenticated() && !isReceptionist() && !isTripsOnly();
+      allow read: if isAuthenticated() && ((!isReceptionist() && !isTripsOnly()) || platformPage('students'));
       allow write: if canWriteSettings();
     }
 
@@ -475,8 +483,8 @@ service cloud.firestore {
     // (users.leaveRoles — approve / call / exit) read their branches'; staff
     // steps go through leaveAction, parents through the /leave functions.
     match /leaveRequests/{id} {
-      allow read: if platformUser() || (leaveStaffUser() && inMyScope(resource.data.branch));
-      allow write: if platformUser();
+      allow read: if platformPage('leaves') || (leaveStaffUser() && inMyScope(resource.data.branch));
+      allow write: if platformPage('leaves');
     }
     // «مهام الاتصال»: campaigns are read by call staff (the script and
     // outcomes); each agent reads the calls assigned to them. Everything is
@@ -490,30 +498,30 @@ service cloud.firestore {
       allow write: if false;
     }
     match /deletedLeaveRequests/{id} {
-      allow read: if platformUser();
+      allow read: if platformPage('leaves');
       allow write: if false;
     }
     match /authorizedPickups/{id} {
-      allow read, write: if platformUser();
+      allow read, write: if platformPage('leaves');
     }
     // Ministry special-education templates and the parents' entries
     // (created through submitSpedEntry only).
     match /spedForms/{id} {
-      allow read, write: if platformUser();
+      allow read, write: if platformPage('sped');
     }
     match /spedSubmissions/{id} {
-      allow read, delete: if platformUser();
+      allow read, delete: if platformPage('sped');
       allow create, update: if false;
     }
     match /leads/{id} {
-      allow read, write: if platformUser();
+      allow read, write: if platformPage('leads');
       match /activity/{a} {
-        allow read, create: if platformUser();
+        allow read, create: if platformPage('leads');
         allow update, delete: if false;
       }
     }
     match /reenrollments/{id} {
-      allow read, write: if platformUser();
+      allow read, write: if platformPage('students');
     }
     // Student platform logins: never readable by clients — only through
     // getStudentAccounts / sendStudentAccounts; imported by an admin.
@@ -583,10 +591,10 @@ service cloud.firestore {
       allow write: if false;
     }
     match /leadVisits/{id} {
-      allow read, write: if platformUser();
+      allow read, write: if platformPage('leads');
     }
     match /platformSettings/{id} {
-      allow read: if platformUser();
+      allow read: if anyPlatformPage();
       allow write: if isOwner();
     }
     // The registration form's options («كيف تعرفت على المدرسة»), read by

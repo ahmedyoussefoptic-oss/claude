@@ -7,7 +7,7 @@ import { DoorOpen, Plus, Loader2, Clock, CheckCircle2, XCircle, Megaphone, LogOu
 import { format, isToday, startOfMonth } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
 import { db, functions } from '../../config/firebase';
-import { canSeePlatform, leaveRoleOf } from '../../config/adminPermissions';
+import { canSeePlatformPage, leaveRoleOf } from '../../config/adminPermissions';
 import useAuthStore from '../../stores/useAuthStore';
 import { useBranches } from '../../hooks/useOrgData';
 import { waLink } from '../../utils/whatsapp';
@@ -164,7 +164,7 @@ export default function Leaves() {
   const branches = useBranches();
   const branchName = (id) => branches.find((b) => b.id === id)?.name || id || '—';
   const settings = usePlatformSettings();
-  const platform = canSeePlatform(userData);
+  const platform = canSeePlatformPage(userData, 'leaves');
   const can = { approve: leaveRoleOf(userData, 'approve'), call: leaveRoleOf(userData, 'call'), exit: leaveRoleOf(userData, 'exit') };
   // Leave-role staff read their own branches only (firestore.rules).
   const myBranches = platform || userData?.access === 'all' ? null : [...new Set([...(userData?.branches || []), ...(userData?.branch ? [userData.branch] : [])])].slice(0, 30);

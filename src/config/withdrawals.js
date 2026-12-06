@@ -24,7 +24,7 @@ export const callW = (name, data) => httpsCallable(functions, name)(data).then((
 
 // The section: the platform's users, principals, academic specialists, the
 // files team and the CEO-decision holders (also enforced server-side).
-export const canSeeWithdrawals = (u) => !!u && u.active !== false && (canSeePlatform(u) || u.role === 'ADMIN'
+export const canSeeWithdrawals = (u) => !!u && u.active !== false && (canSeePlatform(u) || u.platformPages?.withdrawals === true || u.role === 'ADMIN'
   || u.isPrincipal === true || (u.role === 'SPECIALIST' && u.department === 'ACADEMIC') || u.perms?.withdrawFiles === true || u.perms?.withdrawExec === true);
 
 export const withdrawLink = () => `${window.location.origin}/withdraw`;

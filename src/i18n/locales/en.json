@@ -1111,6 +1111,15 @@
       "delete": "Delete",
       "deleteConfirm": "Delete «{{name}}»? Its {{n}} users keep their current permissions without the role name.",
       "manageOnly": "Creating and editing roles is for admins allowed to manage users."
+    },
+    "platformPagesLabel": "Platform pages (optional)",
+    "platformPagesHint": "For reception and other staff: specific pages of the platform instead of all of it. Granted by the owner only, with full access inside the page.",
+    "platformPage": {
+      "leads": "New customers",
+      "withdrawals": "Withdrawal requests",
+      "leaves": "Leave requests",
+      "students": "Current students",
+      "sped": "Special education"
     }
   },
   "settings": {
