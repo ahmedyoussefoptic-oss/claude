@@ -3049,7 +3049,10 @@
       "usualNext": "usual next",
       "manualHint": "Manual stage change (e.g. visited and took the test the same day).",
       "manualTag": "(manual)",
-      "payFirst": "Fees paid before documents"
+      "payFirst": "Fees paid before documents",
+      "trackAll": "All",
+      "trackGeneral": "General education",
+      "trackSpecial": "Special education"
     },
     "students": {
       "title": "Current students",
@@ -3344,7 +3347,8 @@
     "heardFromSub": "Choose {{name}}",
     "email": "Email (optional)",
     "emailShort": "Email",
-    "currentGrade": "Current grade"
+    "currentGrade": "Current grade",
+    "specialEd": "Special education"
   },
   "ticketConvert": {
     "title": "Convert ticket to feedback",

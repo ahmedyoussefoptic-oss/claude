@@ -11,7 +11,7 @@ import { waLink } from '../../utils/whatsapp';
 import { uploadStaffFile } from '../../utils/uploadStaffFile';
 import { useSlaSettings } from '../../utils/businessTime';
 import {
-  LEAD_STAGES, LEAD_SIDE, LOSS_REASONS, INTEREST_LEVELS, ACTIVITY_TYPES, TEST_RESULTS, LEAD_DOCUMENTS, STAGE_COLORS, SIDE_STYLES, usePlatformSettings,
+  LEAD_STAGES, LEAD_SIDE, LOSS_REASONS, INTEREST_LEVELS, ACTIVITY_TYPES, TEST_RESULTS, LEAD_DOCUMENTS, STAGE_COLORS, SIDE_STYLES, usePlatformSettings, branchLabel,
 } from '../../config/platform';
 import { Modal, Field, Pill, inputCls, btn } from './ui';
 import LeadForm from './LeadForm';
@@ -41,7 +41,7 @@ export default function LeadDetails({ lead, onClose }) {
   const departments = useDepartments();
   const settings = usePlatformSettings();
   const slaCfg = useSlaSettings();
-  const branchName = (id) => branches.find((b) => b.id === id)?.name || id || '—';
+  const branchName = (id) => branchLabel(id, branches.find((b) => b.id === id)?.name);
   const deptName = (id) => departments.find((d) => d.id === id)?.name || id || '';
   const [activity, setActivity] = useState([]);
   const [editing, setEditing] = useState(false);

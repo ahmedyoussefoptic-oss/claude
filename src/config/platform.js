@@ -131,3 +131,17 @@ export function rosterGrade(s) {
   if (/^sen$/i.test(g)) return 'SEN';
   return g;
 }
+
+// التربية الخاصة: the branch(es) that serve only special education, shown apart
+// from general education (a different colour and its own tab in العملاء الجدد).
+export const SPECIAL_ED_BRANCHES = ['AL_SALAMA_BOYS'];
+export const SPECIAL_ED_SUFFIX = 'تربية خاصة';
+export const SPECIAL_ED_STYLE = 'bg-violet-50 text-violet-700 border-violet-200';
+export const isSpecialBranch = (id) => SPECIAL_ED_BRANCHES.includes(id);
+// «السلامة بنين - تربية خاصة»: the branch's name with the special-education suffix.
+export const branchLabel = (id, name) => {
+  const n = String(name || id || '—');
+  return isSpecialBranch(id) && !n.includes(SPECIAL_ED_SUFFIX) ? `${n.replace(/^فرع\s+/, '')} - ${SPECIAL_ED_SUFFIX}` : n;
+};
+// A file is special education when it is at that branch or any of its students is in the special-education department.
+export const isSpecialLead = (l) => isSpecialBranch(l?.branch) || (l?.students || []).some((s) => s.curriculum === 'SPECIAL_EDUCATION');

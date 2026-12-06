@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import { Link2, Copy, Check, QrCode, ChevronDown } from 'lucide-react';
 import { useBranches } from '../../hooks/useOrgData';
 import { btn } from './ui';
+import { isSpecialBranch, branchLabel } from '../../config/platform';
 
 export const joinLink = (branchId, src) => {
   const q = new URLSearchParams();
@@ -37,7 +38,7 @@ export default function JoinLinksMenu() {
     a.download = `join-${name}.png`;
     a.click();
   };
-  const rows = [['', t('platform.leads.links.all')], ...branches.map((b) => [b.id, b.name])];
+  const rows = [['', t('platform.leads.links.all')], ...branches.map((b) => [b.id, branchLabel(b.id, b.name)])];
 
   return (
     <div className="relative" ref={ref}>
@@ -49,7 +50,7 @@ export default function JoinLinksMenu() {
             const link = joinLink(id);
             return (
               <div key={id || 'all'} className="flex items-center gap-1 px-2 py-1.5 rounded-lg hover:bg-slate-50">
-                <span className="flex-1 min-w-0 text-sm text-slate-800 truncate" title={link}>{name}</span>
+                <span className={`flex-1 min-w-0 text-sm truncate ${isSpecialBranch(id) ? 'text-violet-700 font-medium bg-violet-50 rounded-md px-1.5 py-0.5' : 'text-slate-800'}`} title={link}>{name}</span>
                 <button type="button" onClick={() => copy(id || 'all', link)} title={t('platform.leads.links.copy')} className="p-1.5 text-slate-500 hover:text-primary">{copied === (id || 'all') ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}</button>
                 <button type="button" onClick={() => qr(id || 'all', link)} title={t('platform.leads.links.qr')} className="p-1.5 text-slate-500 hover:text-primary"><QrCode className="w-4 h-4" /></button>
               </div>

@@ -8,7 +8,7 @@ import useAuthStore from '../../stores/useAuthStore';
 import { useBranches, useDepartments } from '../../hooks/useOrgData';
 import { useUsers } from '../../hooks/useUsers';
 import { STAGES } from '../../config/complaintTypes';
-import { LEAD_SOURCES, INTEREST_LEVELS, normalizePhone, randomCode } from '../../config/platform';
+import { LEAD_SOURCES, INTEREST_LEVELS, normalizePhone, randomCode, branchLabel } from '../../config/platform';
 import { Modal, Field, inputCls, btn } from './ui';
 import HeardFromField from './HeardFromField';
 
@@ -117,7 +117,7 @@ export default function LeadForm({ lead, onClose, onSaved }) {
 
       <h3 className="text-sm font-bold text-slate-800">{t('platform.leads.form.routing')}</h3>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <Field label={t('platform.leads.form.branch')}><select value={form.branch} onChange={set('branch')} className={inputCls}><option value="">—</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+        <Field label={t('platform.leads.form.branch')}><select value={form.branch} onChange={set('branch')} className={inputCls}><option value="">—</option>{branches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b.id, b.name)}</option>)}</select></Field>
         <Field label={t('platform.leads.form.source')}><select value={form.source} onChange={set('source')} className={inputCls}>{LEAD_SOURCES.map((s) => <option key={s} value={s}>{t(`platform.leads.sources.${s}`)}</option>)}</select></Field>
         <Field label={t('platform.leads.form.campaign')}><input value={form.campaign} onChange={set('campaign')} className={inputCls} /></Field>
         <Field label={t('platform.leads.form.referrer')}><input value={form.referrer} onChange={set('referrer')} className={inputCls} /></Field>
