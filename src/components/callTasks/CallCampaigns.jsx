@@ -427,6 +427,11 @@ function CampaignDetails({ id, onBack }) {
   const lateCount = tasks.filter(late).length;
   const maxOutcome = Math.max(1, ...Object.values(c.outcomeCounts));
 
+  const clearNoReply = async () => {
+    if (!window.confirm(t('callTasks.clearNoReply.confirm'))) return;
+    setBusy(true);
+    try { const r = await call('clearNoReplyCalls', { id }); setNotice(t('callTasks.clearNoReply.done', { n: r.deleted })); await load(); } catch (err) { setError(err.message); } finally { setBusy(false); }
+  };
   const setStatus = async (status) => { setBusy(true); try { await call('setCallCampaignStatus', { id, status }); await load(); } catch (err) { setError(err.message); } finally { setBusy(false); } };
   const assign = async () => {
     setBusy(true);
@@ -478,6 +483,7 @@ function CampaignDetails({ id, onBack }) {
           {c.status !== 'CLOSED' && <button disabled={busy} onClick={() => { if (window.confirm(t('callTasks.closeConfirm'))) setStatus('CLOSED'); }} className={btn.ghost}><Lock className="w-4 h-4" />{t('callTasks.close')}</button>}
           <button onClick={exportExcel} className={btn.ghost}><FileDown className="w-4 h-4" />{t('platform.exportExcel')}</button>
           <button onClick={print} className={btn.ghost}><Printer className="w-4 h-4" />{t('callTasks.print')}</button>
+          {id.startsWith('support_') && <button disabled={busy} onClick={clearNoReply} className={btn.ghost}><Trash2 className="w-4 h-4" />{t('callTasks.clearNoReply.button')}</button>}
           <button disabled={busy} onClick={() => setDeleting(true)} className={btn.danger}><Trash2 className="w-4 h-4" />{t('callTasks.del.button')}</button>
         </div>
       </div>

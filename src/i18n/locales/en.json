@@ -4163,6 +4163,11 @@
     "search": {
       "placeholder": "Search by student name, mobile or ID…",
       "count": "{{n}} results"
+    },
+    "clearNoReply": {
+      "button": "Delete waiting consent-request calls",
+      "confirm": "Deletes the waiting «no reply to the consent request» calls not yet tried. Calls already tried stay. Continue?",
+      "done": "{{n}} calls deleted"
     }
   },
   "spedForm": {
@@ -5575,8 +5580,8 @@
       "alertAtHint": "Number of absences (0 = no alert).",
       "absentCall": "A call to each absent student's parent",
       "absentCallHint": "Added to «Call tasks» for customer service, with its result recorded.",
-      "noReplyCall": "A call to parents who haven't answered or signed the pledge",
-      "noReplyCallHint": "72 hours after sending (a WhatsApp reminder after 48). An answer recorded on the call updates the student.",
+      "noReplyCall": "A call to parents who haven't signed the pledge",
+      "noReplyCallHint": "72 hours after the pledge is sent (a WhatsApp reminder after 48). An answer recorded on the call updates the student.",
       "callAgents": "Call agents",
       "callAgentsHint": "Calls are dealt to them for the same day. None chosen: they wait unassigned for the call supervisor.",
       "noAgents": "No call agents (the «call agent» role on the Users page)."

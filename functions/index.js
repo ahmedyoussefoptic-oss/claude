@@ -7366,6 +7366,28 @@ exports.deleteCallCampaign = onCall({ timeoutSeconds: 300, memory: "512MiB" }, a
   return { ok: true, deletedTasks: tasks.size };
 });
 
+// Supervisor: remove the school programmes' «did not answer the consent
+// request» calls still waiting and never tried (those made before the cycles
+// stopped making them), and their trace on the student's enrollment. A call
+// already tried stays. The campaign's counts are recounted when it is opened.
+exports.clearNoReplyCalls = onCall({ timeoutSeconds: 300, memory: "512MiB" }, async (request) => {
+  const caller = await callCaller(request, "supervisor");
+  const { ref } = await loadCallCampaign(caller, request.data?.id);
+  if (!ref.id.startsWith("support_")) throw new HttpsError("failed-precondition", "هذا الإجراء لحملة برامج الدعم فقط.");
+  const snap = await db.collection("callTasks").where("campaignId", "==", ref.id).where("status", "==", "PENDING").get();
+  const drop = snap.docs.filter((x) => { const k = x.data(); return k.support?.kind === "NO_REPLY" && !(k.attempts > 0) && !(k.history || []).length; });
+  const cycleRef = db.collection("supportCycles").doc(ref.id.slice(8));
+  for (let i = 0; i < drop.length; i += 200) {
+    const part = drop.slice(i, i + 200);
+    const studs = await db.getAll(...part.map((x) => cycleRef.collection("students").doc(String(x.data().support.studentId))));
+    const batch = db.batch();
+    part.forEach((x) => batch.delete(x.ref));
+    studs.forEach((s) => { if (s.exists) batch.update(s.ref, { calls: (s.data().calls || []).filter((c) => c.kind !== "NO_REPLY" || !part.some((x) => x.id === c.id)) }); });
+    await batch.commit();
+  }
+  return { ok: true, deleted: drop.length };
+});
+
 // Supervisor: edit a campaign's details — name, goal, script, outcomes,
 // priority, end day, daily quota and its agents. The name and priority are
 // copied onto its calls; `reschedule` spreads each agent's remaining calls

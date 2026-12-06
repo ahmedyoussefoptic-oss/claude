@@ -1868,7 +1868,8 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
 
   // Every morning: a reminder to parents who haven't answered the consent
   // request in two days, or signed the pledge in two days (once each); after
-  // three days, a call for the call team (when on for the cycle).
+  // three days, a call for the call team for the unsigned pledge (when on for
+  // the cycle). No call is made for an unanswered consent request.
   out.supportReminders = onSchedule({ secrets: WA_SECRETS, schedule: "0 10 * * 0-4", timeZone: "Asia/Riyadh", timeoutSeconds: 300, memory: "512MiB" }, async () => {
     const settings = await waSettings();
     const active = await cycles().where("status", "==", "ACTIVE").get();
@@ -1886,7 +1887,6 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
         }
         if (c.noReplyCall !== false) {
           await addCalls(x.ref, c, [
-            ...waiting.filter((e) => older(e.sentAt, 72) && !hasCall(e, "NO_REPLY")).map((e) => ({ e, kind: "NO_REPLY", detail: `أُرسل طلب الموافقة ${new Date(ms(e.sentAt) + 3 * 3600e3).toISOString().slice(0, 10)}` })),
             ...pledges.filter((e) => older(e.pledgeSentAt, 72) && !hasCall(e, "PLEDGE")).map((e) => ({ e, kind: "PLEDGE", detail: `أُرسل التعهد ${new Date(ms(e.pledgeSentAt) + 3 * 3600e3).toISOString().slice(0, 10)}` })),
           ]);
         }
