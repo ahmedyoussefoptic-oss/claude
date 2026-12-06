@@ -9,6 +9,9 @@
 //   - each agent (calls, answer rate, what they still owe, idle agents)
 //   - each active campaign (progress, today's calls, late, days left)
 //   - each branch's calls and what is left
+//   - the call analysis (the calls page: Bevatel's calls): inbound answered /
+//     missed and the numbers not called back, waits and talk times, each branch,
+//     agent and queue, the busy hours, and the last week day by day
 // Counts only: no parent names, phones or IDs are stored in the report.
 // Two functions: callsReportRun (the schedule) and callsReport (open a report
 // by its link; preview / send now for admins).
@@ -29,6 +32,53 @@ module.exports = function callReportModule(d) {
   const cleanPhone = (p) => toIntlNumber(p) || "";
   const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
   const daysBetween = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400e3);
+
+  // --- the call analysis (collection «calls», filled from Bevatel) -------------
+  // Counts only: the numbers are used to see which missed calls nobody
+  // returned, and are not kept.
+  const avg = (list) => (list.length ? Math.round(list.reduce((s, v) => s + v, 0) / list.length) : null);
+  async function analyse(day) {
+    const from = new Date(Date.parse(`${day}T12:00:00Z`) - 6 * 86400e3).toISOString().slice(0, 10);
+    const [snap, cfgSnap, branchesSnap] = await Promise.all([
+      db.collection("calls").where("day", ">=", from).where("day", "<=", day).get(),
+      db.collection("settings").doc("bevatel").get(),
+      db.collection("branches").get(),
+    ]);
+    const branchName = Object.fromEntries(branchesSnap.docs.map((x) => [x.id, String(x.data().name || x.id)]));
+    const all = snap.docs.map((x) => x.data());
+    const week = all;
+    const today = all.filter((c) => c.day === day);
+    const timed = (l) => l.filter((c) => c.talkSec > 0);
+    const group = (list, key) => list.reduce((m, c) => { const k = key(c) || ""; (m[k] ||= []).push(c); return m; }, {});
+    const figures = (list) => {
+      const inb = list.filter((c) => c.dir === "in");
+      const ans = inb.filter((c) => c.answered);
+      return { inbound: inb.length, answered: ans.length, missed: inb.length - ans.length, rate: pct(ans.length, inb.length), outbound: list.length - inb.length, wait: avg(timed(ans).map((c) => c.waitSec || 0)), talk: avg(timed(ans).map((c) => c.talkSec)) };
+    };
+    // A missed call counts as returned once the number was called back or got through later.
+    const handled = new Map();
+    today.forEach((c) => { if (c.phone && (c.dir === "out" || c.answered)) handled.set(c.phone, Math.max(handled.get(c.phone) || 0, ms(c.at))); });
+    const notReturnedOf = (list) => new Set(list.filter((c) => c.dir === "in" && !c.answered && c.phone && !((handled.get(c.phone) || 0) > ms(c.at))).map((c) => c.phone)).size;
+    const t = figures(today);
+    const inbToday = today.filter((c) => c.dir === "in");
+    const byHour = group(inbToday.filter((c) => Number.isInteger(c.hour)), (c) => c.hour);
+    const hours = Object.entries(byHour).map(([h, l]) => ({ hour: Number(h), inbound: l.length, missed: l.filter((c) => !c.answered).length })).sort((a, b) => a.hour - b.hour);
+    const peak = hours.slice().sort((a, b) => b.inbound - a.inbound)[0];
+    const agents = Object.entries(group(today.filter((c) => c.agent && (c.dir === "out" || c.answered)), (c) => c.agent)).map(([name, l]) => {
+      const inb = l.filter((c) => c.dir === "in");
+      return { name, answered: inb.length, outbound: l.length - inb.length, talk: avg(timed(l).map((c) => c.talkSec)) };
+    }).sort((a, b) => (b.answered + b.outbound) - (a.answered + a.outbound));
+    const queues = Object.entries(group(inbToday, (c) => c.queueName || c.queue)).map(([name, l]) => ({ name: name || "—", ...figures(l) })).sort((a, b) => b.inbound - a.inbound);
+    const branches = Object.entries(group(today, (c) => c.branch)).map(([b, l]) => ({ name: branchName[b] || (b ? b : "بدون فرع"), ...figures(l), notReturned: notReturnedOf(l) })).sort((a, b) => b.inbound - a.inbound);
+    const trend = Object.entries(group(week, (c) => c.day)).map(([d, l]) => ({ day: d, ...figures(l) })).sort((a, b) => (a.day < b.day ? -1 : 1));
+    const repeat = Object.values(group(inbToday.filter((c) => c.phone), (c) => c.phone)).filter((l) => l.length >= 3).length;
+    const cfg = cfgSnap.data() || {};
+    return {
+      available: all.length > 0, connected: cfg.connected === true,
+      ...t, notReturned: notReturnedOf(today), repeat, untimed: today.filter((c) => c.answered && !(c.talkSec > 0)).length,
+      peakHour: peak ? peak.hour : null, peakCalls: peak ? peak.inbound : 0, hours, agents, queues, branches, trend,
+    };
+  }
 
   // --- the report for one day -------------------------------------------------
   async function build(day) {
@@ -105,6 +155,7 @@ module.exports = function callReportModule(d) {
       r.agents = (c.agents || []).length;
     });
 
+    const calls = await analyse(day).catch((err) => { console.error("call analysis", err); return { available: false }; });
     const rate = (r) => pct(r.answered, r.attempts);
     const agents = Object.values(per).filter((r) => r.attempts || r.pending || r.done).map((r) => ({ ...r, rate: rate(r), talkMin: Math.round(r.talkSec / 60) }))
       .sort((a, b) => b.attempts - a.attempts || b.answered - a.answered);
@@ -115,17 +166,21 @@ module.exports = function callReportModule(d) {
     return {
       day, school: SCHOOL_NAME,
       totals: { ...total, rate: rate(total), talkMin: Math.round(total.talkSec / 60), agentsCalled: agents.filter((r) => r.attempts).length, campaigns: campaigns.filter((r) => r.active).length },
-      agents, idle, campaigns, branches,
+      agents, idle, campaigns, branches, calls,
     };
   }
 
   // The message: {{1}} the day, {{2}} today's calls, {{3}} what is left,
   // {{4}} the campaigns, {{5}} the full report.
+  const mmss = (sec) => (sec == null ? "—" : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`);
+  const analysisLine = (c) => (c && c.available
+    ? `تحليل المكالمات: واردة ${c.inbound} (أُجيب ${c.answered} = ${c.rate}%، فائتة ${c.missed}، لم يُعاد الاتصال بها ${c.notReturned}) | صادرة ${c.outbound} | متوسط الانتظار ${mmss(c.wait)}${c.peakHour != null ? ` | ذروة الاتصالات الساعة ${c.peakHour}:00 (${c.peakCalls})` : ""}`
+    : "تحليل المكالمات: لا توجد بيانات اليوم");
   const lines = (r) => {
     const t = r.totals;
     const camps = r.campaigns.filter((c) => c.active).slice(0, 4).map((c) => `${c.title} ${c.donePct}%`).join("، ");
     return [
-      `اتصالات اليوم ${t.attempts} (ردّ ${t.answered}، لم يردّ ${t.noAnswer}، معاودة ${t.callback}، رقم خاطئ ${t.wrong}) | مهام منجزة ${t.done} | موظفون اتصلوا ${t.agentsCalled} | رسائل واتساب ${t.whatsapp}`,
+      `اتصالات اليوم ${t.attempts} (ردّ ${t.answered}، لم يردّ ${t.noAnswer}، معاودة ${t.callback}، رقم خاطئ ${t.wrong}) | مهام منجزة ${t.done} | موظفون اتصلوا ${t.agentsCalled} | رسائل واتساب ${t.whatsapp} | ${analysisLine(r.calls)}`,
       `المتبقي ${t.pending} (مستحق اليوم ${t.dueToday}، متأخر ${t.late}، بلا موظف ${t.unassigned}) | موظفون لم يتصلوا اليوم ${r.idle.length}`,
       camps ? `حملات نشطة ${t.campaigns}: ${camps}${t.campaigns > 4 ? " …" : ""}` : "لا توجد حملات نشطة",
     ];

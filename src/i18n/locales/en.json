@@ -7459,6 +7459,29 @@
       "total": "Total",
       "attemptsToday": "Calls today",
       "daysLeft": "To the end"
+    },
+    "an": {
+      "title": "Call analysis",
+      "inbound": "Inbound calls",
+      "answered": "Answered",
+      "missed": "Missed",
+      "notReturned": "Missed, not called back",
+      "outbound": "Outbound",
+      "wait": "Average wait",
+      "talk": "Average talk time",
+      "peak": "Peak hour",
+      "repeat": "{{n}} numbers called 3 times or more today.",
+      "hours": "Inbound by hour (red: missed)",
+      "trend": "Last 7 days",
+      "day": "Day",
+      "rate": "Answer rate",
+      "agents": "Agents (Bevatel calls)",
+      "answeredCalls": "Inbound answered",
+      "queues": "Queues",
+      "queue": "Queue",
+      "none": "No calls recorded for this day.",
+      "webhookNote": "Calls arrive through the webhook and may not include every Bevatel call.",
+      "untimed": "{{n}} answered calls without a recorded talk time."
     }
   },
   "callsReportSettings": {

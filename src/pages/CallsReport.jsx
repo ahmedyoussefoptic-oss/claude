@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
 import { httpsCallable } from 'firebase/functions';
-import { Loader2, Printer, PhoneCall, AlertTriangle, Users, Megaphone, Building2, UserX } from 'lucide-react';
+import { Loader2, Printer, PhoneCall, PhoneIncoming, AlertTriangle, Users, Megaphone, Building2, UserX } from 'lucide-react';
 import { functions } from '../config/firebase';
 import PublicHeader from '../components/common/PublicHeader';
 
@@ -13,6 +13,18 @@ const td = 'px-2 py-1.5 border-b border-slate-100 align-top';
 const dayLabel = (day, lang) => {
   try { return new Date(`${day}T12:00:00Z`).toLocaleDateString(lang === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }); } catch { return day; }
 };
+
+const mmss = (sec) => (sec == null ? '—' : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`);
+function AnTable({ title, head, rows }) {
+  if (!rows.length) return null;
+  return (
+    <div>
+      <p className="text-sm font-medium text-slate-700 mb-1">{title}</p>
+      <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr>{head.map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+        <tbody>{rows.map((row, i) => <tr key={i}>{row.map((v, j) => <td key={j} className={`${td} ${j === 0 ? 'font-medium' : ''}`}>{v}</td>)}</tr>)}</tbody></table></div>
+    </div>
+  );
+}
 
 function Section({ icon: Icon, title, count, tone = 'text-primary', children }) {
   return (
@@ -41,6 +53,8 @@ export default function CallsReport() {
   if (!r) return <div className="min-h-screen bg-slate-50 flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
 
   const T = r.totals;
+  const C = r.calls || {};
+  const maxHour = Math.max(1, ...(C.hours || []).map((h) => h.inbound));
   const tiles = [
     [t('callsReport.tile.attempts'), T.attempts, 'text-sky-700'],
     [t('callsReport.tile.answered'), `${T.answered} (${T.rate}%)`, 'text-emerald-700'],
@@ -77,6 +91,50 @@ export default function CallsReport() {
             </div>
           ))}
         </div>
+
+        <Section icon={PhoneIncoming} title={t('callsReport.an.title')} tone="text-sky-600">
+          {r.calls?.available ? (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  [t('callsReport.an.inbound'), C.inbound, 'text-sky-700'],
+                  [t('callsReport.an.answered'), `${C.answered} (${C.rate}%)`, 'text-emerald-700'],
+                  [t('callsReport.an.missed'), C.missed, 'text-rose-700'],
+                  [t('callsReport.an.notReturned'), C.notReturned, 'text-rose-700'],
+                  [t('callsReport.an.outbound'), C.outbound, 'text-violet-700'],
+                  [t('callsReport.an.wait'), mmss(C.wait), 'text-slate-700'],
+                  [t('callsReport.an.talk'), mmss(C.talk), 'text-slate-700'],
+                  [t('callsReport.an.peak'), C.peakHour != null ? `${C.peakHour}:00` : '—', 'text-amber-700'],
+                ].map(([label, n, tone]) => (
+                  <div key={label} className="rounded-xl border border-slate-200 p-3 text-center"><p className={`text-xl font-bold ${tone}`}>{n}</p><p className="text-xs text-slate-600 mt-0.5">{label}</p></div>
+                ))}
+              </div>
+              {C.repeat > 0 && <p className="text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded-lg p-2">{t('callsReport.an.repeat', { n: C.repeat })}</p>}
+              {C.hours.length > 0 && (
+                <div>
+                  <p className="text-sm font-medium text-slate-700 mb-1">{t('callsReport.an.hours')}</p>
+                  <div className="flex items-end gap-1 h-24">
+                    {C.hours.map((h) => (
+                      <div key={h.hour} className="flex-1 flex flex-col items-center justify-end h-full" title={`${h.hour}:00 — ${h.inbound} (${t('callsReport.an.missed')}: ${h.missed})`}>
+                        <div className="w-full flex flex-col justify-end" style={{ height: `${(h.inbound / maxHour) * 100}%` }}><div className="bg-rose-400" style={{ height: `${h.inbound ? (h.missed / h.inbound) * 100 : 0}%` }} /><div className="bg-sky-500 flex-1" /></div>
+                        <span className="text-[10px] text-slate-500 mt-0.5">{h.hour}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <AnTable title={t('callsReport.an.trend')} head={[t('callsReport.an.day'), t('callsReport.an.inbound'), t('callsReport.an.answered'), t('callsReport.an.rate'), t('callsReport.an.missed'), t('callsReport.an.outbound')]}
+                rows={C.trend.map((x) => [x.day, x.inbound, x.answered, x.inbound ? `${x.rate}%` : '—', x.missed, x.outbound])} />
+              <AnTable title={t('callsReport.branches')} head={[t('callsReport.branch'), t('callsReport.an.inbound'), t('callsReport.an.answered'), t('callsReport.an.rate'), t('callsReport.an.missed'), t('callsReport.an.notReturned'), t('callsReport.an.outbound'), t('callsReport.an.wait')]}
+                rows={C.branches.map((x) => [x.name, x.inbound, x.answered, x.inbound ? `${x.rate}%` : '—', x.missed, x.notReturned, x.outbound, mmss(x.wait)])} />
+              <AnTable title={t('callsReport.an.agents')} head={[t('callsReport.agent'), t('callsReport.an.answeredCalls'), t('callsReport.an.outbound'), t('callsReport.an.talk')]}
+                rows={C.agents.map((x) => [x.name, x.answered, x.outbound, mmss(x.talk)])} />
+              <AnTable title={t('callsReport.an.queues')} head={[t('callsReport.an.queue'), t('callsReport.an.inbound'), t('callsReport.an.answered'), t('callsReport.an.rate'), t('callsReport.an.missed'), t('callsReport.an.wait'), t('callsReport.an.talk')]}
+                rows={C.queues.map((x) => [x.name, x.inbound, x.answered, x.inbound ? `${x.rate}%` : '—', x.missed, mmss(x.wait), mmss(x.talk)])} />
+              {(C.untimed > 0 || !C.connected) && <p className="text-xs text-slate-500">{!C.connected ? t('callsReport.an.webhookNote') : ''} {C.untimed > 0 ? t('callsReport.an.untimed', { n: C.untimed }) : ''}</p>}
+            </div>
+          ) : <p className="text-sm text-slate-400">{t('callsReport.an.none')}</p>}
+        </Section>
 
         <Section icon={Users} title={t('callsReport.agents')} count={r.agents.length}>
           {r.agents.length ? (
