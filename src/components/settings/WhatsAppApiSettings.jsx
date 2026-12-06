@@ -8,7 +8,7 @@ import { useWhatsAppApi, DEFAULT_WA_API } from '../../hooks/useWhatsAppApi';
 import { toWhatsAppNumber } from '../../utils/whatsapp';
 import WhatsAppDiagnostics from './WhatsAppDiagnostics';
 
-const TEMPLATE_KEYS = ['complaintReceipt', 'complaintResolution', 'techReceipt', 'techResolution', 'visitMet', 'appointmentConfirmed', 'appointmentRescheduled', 'appointmentReminder', 'lostFoundReceipt', 'lostFoundFound', 'lostFoundReturned', 'tripNotice', 'tripAnnouncementImage', 'meetingNotice', 'supportNotice', 'supportConsent', 'mntTechAssigned', 'procPurchaseOrder', 'withdrawalNotice', 'branchDailyReport'];
+const TEMPLATE_KEYS = ['complaintReceipt', 'complaintResolution', 'techReceipt', 'techResolution', 'visitMet', 'appointmentConfirmed', 'appointmentRescheduled', 'appointmentReminder', 'lostFoundReceipt', 'lostFoundFound', 'lostFoundReturned', 'tripNotice', 'tripAnnouncementImage', 'meetingNotice', 'supportNotice', 'supportConsent', 'mntTechAssigned', 'procPurchaseOrder', 'withdrawalNotice', 'branchDailyReport', 'callDailyReport'];
 
 // Suggested template bodies to submit for approval in the Taqnyat portal.
 // All four share the same variables (see sendWhatsAppApiMessage):
@@ -34,6 +34,7 @@ const SUGGESTED = {
   supportConsent: `ولي أمر الطالب/ة {{1}} المحترم،\n\nيسرّ مدارس المكتشف العالمية إشعاركم بترشيح الطالب/ة للمشاركة في *حصص {{2}} لمواد {{3}}* بفرع {{4}} بعد انتهاء اليوم الدراسي.\n\n📅 *الأيام:* {{5}}\n🕐 *الوقت:* {{6}}\n\nيرجى الاطلاع على التفاصيل وتأكيد الموافقة أو عدمها عبر الرابط:\n{{7}}\n\n*ملاحظة:* هذا الرقم مخصص للإشعارات فقط ولا يستقبل الردود. للتواصل، يرجى الضغط على زر «تواصل مع الفرع» أدناه.\n\n*مدارس المكتشف العالمية*`,
   mntTechAssigned: `مرحباً {{1}}،\nأُسند إليك أمر عمل صيانة رقم {{2}}:\n{{3}}\n{{4}}\nلفتح المهمة وتحديثها (بالرمز السري الذي لديك): {{5}}`,
   branchDailyReport: `التقرير اليومي لفرع {{1}}\nالتاريخ: {{2}}\n\nالملاحظات والبلاغات: {{3}}\n\nالزيارات والرحلات والبرامج والصيانة: {{4}}\n\nلعرض التقرير كاملاً: {{5}}\n\nمدارس المكتشف العالمية`,
+  callDailyReport: `التقرير اليومي لمهام الاتصالات\nالتاريخ: {{1}}\n\nملخص اليوم: {{2}}\n\nالمتبقي: {{3}}\n\nالحملات: {{4}}\n\nلعرض التقرير كاملاً: {{5}}\n\nمدارس المكتشف العالمية`,
   withdrawalNotice: `ولي أمر الطالب/ة {{1}} المحترم،\nبخصوص {{2}} في {{3}}:\n{{4}}\nللاطلاع على الطلب ومتابعته: {{5}}\n\n${NOTICE}`,
   procPurchaseOrder: `السادة {{1}}،\nصدر لكم أمر الشراء رقم {{2}} بإجمالي {{3}} شامل الضريبة.\n{{4}}\nلعرض أمر الشراء وطباعته: {{5}}`,
   tripAnnouncementImage: `رحلات مدارس المكتشف العالمية\nولي أمر الطالب/ة {{1}}،\nيسعدنا دعوتكم لرحلة «{{2}}» يوم {{3}}.\n{{4}}\nتفاصيل الرحلة والموافقة: {{5}}\n\n${NOTICE}`,
@@ -44,7 +45,7 @@ const VAR_HINT = {
   complaintReceipt: 'receiptVars', techReceipt: 'receiptVars',
   complaintResolution: 'resolutionVars', techResolution: 'resolutionVars',
   visitMet: 'visitVars', appointmentConfirmed: 'appointmentVars', appointmentRescheduled: 'appointmentVars', appointmentReminder: 'appointmentVars', lostFoundReceipt: 'lostReceiptVars', lostFoundFound: 'lostFoundVars', lostFoundReturned: 'lostReturnedVars', tripNotice: 'tripVars', tripAnnouncementImage: 'tripImageVars', meetingNotice: 'meetingVars', supportNotice: 'supportNoticeVars', supportConsent: 'supportConsentVars', mntTechAssigned: 'mntTechVars', procPurchaseOrder: 'procPoVars',
-  withdrawalNotice: 'withdrawalNoticeVars', branchDailyReport: 'branchReportVars',
+  withdrawalNotice: 'withdrawalNoticeVars', branchDailyReport: 'branchReportVars', callDailyReport: 'callReportVars',
 };
 
 function CopyBox({ text }) {

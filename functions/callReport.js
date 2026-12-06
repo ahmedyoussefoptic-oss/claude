@@ -1,0 +1,221 @@
+// «التقرير اليومي لمهام الاتصالات» — the call centre's end-of-day report, sent
+// on WhatsApp at 15:00 on school days (Sunday–Thursday) to the system accounts
+// picked in Settings (settings/callDailyReport { enabled, users: [uid], lastRun }),
+// the same way as the branches' report (functions/branchReport.js). The
+// message (template «callDailyReport») carries the counts; its link opens the
+// full report (callReports/{token}, kept two weeks):
+//   - today's calls: attempts and their results, calls finished, WhatsApp, notes
+//   - what is left: pending, due today, late, without an agent
+//   - each agent (calls, answer rate, what they still owe, idle agents)
+//   - each active campaign (progress, today's calls, late, days left)
+//   - each branch's calls and what is left
+// Counts only: no parent names, phones or IDs are stored in the report.
+// Two functions: callsReportRun (the schedule) and callsReport (open a report
+// by its link; preview / send now for admins).
+
+const TZ = 3 * 3600e3;
+const KEEP_DAYS = 14;
+
+module.exports = function callReportModule(d) {
+  const {
+    db, Timestamp, HttpsError, onCall, onSchedule, crypto, taqnyatSend, waParam, toIntlNumber,
+    WA_API_ENABLED, WA_SECRETS = [], PUBLIC_APP_URL, SCHOOL_NAME, riyadhDay,
+  } = d;
+  const out = {};
+  const ms = (t) => (t?.toMillis ? t.toMillis() : 0);
+  const token = () => Array.from(crypto.randomBytes(24), (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
+  const DAY_AR = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+  const dayLabel = (day) => `${DAY_AR[new Date(`${day}T12:00:00Z`).getUTCDay()]} ⁦${day}⁩`;
+  const cleanPhone = (p) => toIntlNumber(p) || "";
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  const daysBetween = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400e3);
+
+  // --- the report for one day -------------------------------------------------
+  async function build(day) {
+    const start = Date.parse(`${day}T00:00:00+03:00`);
+    const [touched, pending, camps, users, branchesSnap] = await Promise.all([
+      db.collection("callTasks").where("lastAttemptAt", ">=", Timestamp.fromMillis(start)).get(),
+      db.collection("callTasks").where("status", "==", "PENDING").get(),
+      db.collection("callCampaigns").where("status", "==", "ACTIVE").get(),
+      db.collection("users").get(),
+      db.collection("branches").get(),
+    ]);
+    const branchName = Object.fromEntries(branchesSnap.docs.map((x) => [x.id, String(x.data().name || x.id)]));
+    const activeCamp = new Map(camps.docs.map((x) => [x.id, x.data()]));
+
+    const blank = () => ({ attempts: 0, answered: 0, noAnswer: 0, callback: 0, wrong: 0, done: 0, failed: 0, whatsapp: 0, complaints: 0, talkSec: 0, talked: 0, pending: 0, dueToday: 0, late: 0, unassigned: 0 });
+    const per = {};
+    const agent = (id, name) => (per[id] ||= { id, name: name || "", ...blank() });
+    users.docs.map((x) => ({ id: x.id, ...x.data() })).filter((u) => u.active !== false && u.callRoles?.agent === true).forEach((u) => agent(u.id, u.name));
+    const camp = {};
+    const campRow = (id, title) => (camp[id] ||= { id, title: title || "", ...blank(), total: 0, left: 0, startDay: "", endDay: "", daysLeft: null, active: false });
+    const br = {};
+    const branch = (b) => (br[b || ""] ||= { id: b || "", name: branchName[b] || (b ? b : "—"), ...blank() });
+    const total = blank();
+    const bump = (rows, key, n = 1) => rows.forEach((r) => { r[key] += n; });
+
+    // Today's calls: each attempt written to a task's history today.
+    touched.docs.forEach((x) => {
+      const k = x.data();
+      const c = campRow(k.campaignId, k.campaignTitle);
+      const b = branch(k.branch);
+      (k.history || []).filter((h) => ms(h.at) >= start && h.byId).forEach((h) => {
+        const rows = [agent(h.byId, h.byName), c, b, total];
+        bump(rows, "attempts");
+        if (h.result === "ANSWERED") bump(rows, "answered");
+        else if (h.result === "NO_ANSWER") bump(rows, "noAnswer");
+        else if (h.result === "CALLBACK") bump(rows, "callback");
+        else if (h.result === "WRONG_NUMBER") bump(rows, "wrong");
+        if (h.verified === true && h.talkSec) { bump(rows, "talkSec", h.talkSec); bump(rows, "talked"); }
+      });
+      if (k.status !== "PENDING" && ms(k.completedAt) >= start) {
+        const rows = [c, b, total];
+        if (k.assignedTo) rows.push(agent(k.assignedTo, k.assignedName));
+        bump(rows, k.status === "DONE" ? "done" : "failed");
+      }
+      (k.actions || []).filter((a) => ms(a.at) >= start && a.byId).forEach((a) => {
+        const rows = [agent(a.byId, a.byName), c, b, total];
+        if (a.kind === "WHATSAPP") bump(rows, "whatsapp");
+        if (a.kind === "COMPLAINT") bump(rows, "complaints");
+      });
+    });
+
+    // What is left: the pending calls of the active campaigns.
+    pending.docs.forEach((x) => {
+      const k = x.data();
+      if (!activeCamp.has(k.campaignId)) return;
+      const c = campRow(k.campaignId, k.campaignTitle);
+      const rows = [c, branch(k.branch), total];
+      if (k.assignedTo) rows.push(agent(k.assignedTo, k.assignedName)); else bump(rows, "unassigned");
+      bump(rows, "pending");
+      if (k.dueDay === day) bump(rows, "dueToday");
+      if (k.dueDay && k.dueDay < day) bump(rows, "late");
+    });
+
+    // The campaigns' own progress.
+    activeCamp.forEach((c, id) => {
+      const r = campRow(id, c.title);
+      r.active = true;
+      r.title = c.title || r.title;
+      r.total = c.counts?.total || 0;
+      r.left = c.counts?.pending ?? r.pending;
+      r.startDay = c.startDay || "";
+      r.endDay = c.endDay || "";
+      r.daysLeft = c.endDay ? daysBetween(day, c.endDay) : null;
+      r.agents = (c.agents || []).length;
+    });
+
+    const rate = (r) => pct(r.answered, r.attempts);
+    const agents = Object.values(per).filter((r) => r.attempts || r.pending || r.done).map((r) => ({ ...r, rate: rate(r), talkMin: Math.round(r.talkSec / 60) }))
+      .sort((a, b) => b.attempts - a.attempts || b.answered - a.answered);
+    const idle = agents.filter((r) => !r.attempts && r.pending).map((r) => ({ name: r.name, pending: r.pending, dueToday: r.dueToday }));
+    const campaigns = Object.values(camp).filter((r) => r.active || r.attempts).map((r) => ({ ...r, rate: rate(r), donePct: r.total ? pct(r.total - r.left, r.total) : 0 }))
+      .sort((a, b) => Number(b.active) - Number(a.active) || b.late - a.late || b.attempts - a.attempts);
+    const branches = Object.values(br).filter((r) => r.attempts || r.pending).map((r) => ({ ...r, rate: rate(r) })).sort((a, b) => b.attempts - a.attempts);
+    return {
+      day, school: SCHOOL_NAME,
+      totals: { ...total, rate: rate(total), talkMin: Math.round(total.talkSec / 60), agentsCalled: agents.filter((r) => r.attempts).length, campaigns: campaigns.filter((r) => r.active).length },
+      agents, idle, campaigns, branches,
+    };
+  }
+
+  // The message: {{1}} the day, {{2}} today's calls, {{3}} what is left,
+  // {{4}} the campaigns, {{5}} the full report.
+  const lines = (r) => {
+    const t = r.totals;
+    const camps = r.campaigns.filter((c) => c.active).slice(0, 4).map((c) => `${c.title} ${c.donePct}%`).join("، ");
+    return [
+      `اتصالات اليوم ${t.attempts} (ردّ ${t.answered}، لم يردّ ${t.noAnswer}، معاودة ${t.callback}، رقم خاطئ ${t.wrong}) | مهام منجزة ${t.done} | موظفون اتصلوا ${t.agentsCalled} | رسائل واتساب ${t.whatsapp}`,
+      `المتبقي ${t.pending} (مستحق اليوم ${t.dueToday}، متأخر ${t.late}، بلا موظف ${t.unassigned}) | موظفون لم يتصلوا اليوم ${r.idle.length}`,
+      camps ? `حملات نشطة ${t.campaigns}: ${camps}${t.campaigns > 4 ? " …" : ""}` : "لا توجد حملات نشطة",
+    ];
+  };
+
+  async function waSettings() {
+    if (!WA_API_ENABLED) return null;
+    const s = (await db.collection("settings").doc("whatsappApi").get()).data() || {};
+    const name = (s.templates || {}).callDailyReport || "";
+    return s.enabled && name ? { name, language: s.language || "ar" } : null;
+  }
+  async function save(r, extra = {}) {
+    const tk = token();
+    await db.collection("callReports").doc(tk).set({ ...r, ...extra, createdAt: Timestamp.now(), expiresAt: Timestamp.fromMillis(Date.now() + KEEP_DAYS * 86400e3) });
+    return tk;
+  }
+  // Saved and sent to every number; returns { sent, failed }.
+  async function sendAll(r, phones, wa) {
+    const tk = await save(r, { sentTo: phones.length });
+    const link = `${PUBLIC_APP_URL}/calls-report/${tk}`;
+    const res = { sent: 0, failed: 0, errors: [], link };
+    if (!wa) return { ...res, noTemplate: true };
+    const [l2, l3, l4] = lines(r);
+    const body = { type: "body", parameters: [dayLabel(r.day), l2, l3, l4, link].map((v) => ({ type: "text", text: waParam(v) })) };
+    for (const to of phones) {
+      try {
+        await taqnyatSend({ to, type: "template", template: { name: wa.name, language: { code: wa.language } }, components: [body] }, { kind: "callsReport" });
+        res.sent++;
+      } catch (err) {
+        res.failed++;
+        res.errors.push(`${to.slice(0, 5)}…${to.slice(-2)}: ${String(err.message || err).slice(0, 150)}`);
+      }
+    }
+    return res;
+  }
+  async function runNow(day) {
+    const cfg = (await db.collection("settings").doc("callDailyReport").get()).data() || {};
+    const wa = await waSettings();
+    const result = { day, sent: 0, failed: 0, noTemplate: !wa, errors: [] };
+    const ids = [...new Set((cfg.users || []).filter((x) => typeof x === "string" && x))];
+    const snaps = ids.length ? await db.getAll(...ids.map((id) => db.collection("users").doc(id))) : [];
+    const people = snaps.filter((x) => x.exists).map((x) => x.data()).filter((u) => u.active !== false);
+    people.filter((u) => !cleanPhone(u.phone)).forEach((u) => result.errors.push(`${u.name || u.email || "—"} — لا يوجد رقم جوال في حسابه`));
+    const phones = [...new Set(people.map((u) => cleanPhone(u.phone)).filter(Boolean))];
+    if (phones.length) {
+      const x = await sendAll(await build(day), phones, wa);
+      result.sent = x.sent;
+      result.failed = x.failed;
+      result.errors.push(...x.errors);
+    }
+    await db.collection("settings").doc("callDailyReport").set({ lastRun: { ...result, errors: result.errors.slice(0, 20), at: Timestamp.now() } }, { merge: true });
+    return result;
+  }
+
+  // 15:00 on school days.
+  out.callsReportRun = onSchedule({ schedule: "0 15 * * 0-4", timeZone: "Asia/Riyadh", secrets: WA_SECRETS, timeoutSeconds: 540, memory: "1GiB" }, async () => {
+    const cfg = (await db.collection("settings").doc("callDailyReport").get()).data() || {};
+    if (cfg.enabled !== true) return;
+    const r = await runNow(riyadhDay());
+    console.log("calls daily report", JSON.stringify({ ...r, errors: r.errors.length }));
+    const old = await db.collection("callReports").where("expiresAt", "<", Timestamp.now()).limit(400).get();
+    if (!old.empty) { const batch = db.batch(); old.docs.forEach((x) => batch.delete(x.ref)); await batch.commit(); }
+  });
+
+  // { token } → the report (anyone with the link, until it expires).
+  // { action: "preview" } → today's report built now, not sent (its link).
+  // { action: "send" } → today's report sent now to the picked accounts.
+  // Preview and send: admins and the owner.
+  out.callsReport = onCall({ secrets: WA_SECRETS, timeoutSeconds: 540, memory: "1GiB" }, async (request) => {
+    const dd = request.data || {};
+    if (!dd.action) {
+      const tk = String(dd.token || "");
+      if (!/^[a-z0-9]{20,40}$/.test(tk)) throw new HttpsError("not-found", "الرابط غير صحيح.");
+      const r = (await db.collection("callReports").doc(tk).get()).data();
+      if (!r || ms(r.expiresAt) < Date.now()) throw new HttpsError("not-found", "انتهت صلاحية رابط التقرير.");
+      const { createdAt, expiresAt, sentTo, ...data } = r; // eslint-disable-line no-unused-vars
+      return { ...data, createdAt: ms(createdAt) };
+    }
+    if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
+    const u = (await db.collection("users").doc(request.auth.uid).get()).data();
+    if (!u || u.active === false || !(u.role === "ADMIN" || u.isOwner === true)) throw new HttpsError("permission-denied", "للإدارة فقط.");
+    const day = riyadhDay();
+    if (dd.action === "preview") {
+      const r = await build(day);
+      const tk = await save(r, { preview: true });
+      return { link: `${PUBLIC_APP_URL}/calls-report/${tk}`, token: tk, lines: lines(r) };
+    }
+    if (dd.action === "send") return runNow(day);
+    throw new HttpsError("invalid-argument", "طلب غير صالح.");
+  });
+
+  return out;
+};

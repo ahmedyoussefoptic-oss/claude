@@ -60,6 +60,7 @@ import JoinInquiry from './pages/JoinInquiry';
 import SchoolVisitRequest from './pages/SchoolVisitRequest';
 import WithdrawalRequest from './pages/WithdrawalRequest';
 import BranchReport from './pages/BranchReport';
+import CallsReport from './pages/CallsReport';
 import Withdrawals from './pages/platform/Withdrawals';
 import { canSeeWithdrawals } from './config/withdrawals';
 
@@ -135,6 +136,7 @@ function App() {
         <Route path="/leave" element={<LeaveRequest />} />
         <Route path="/withdraw" element={<WithdrawalRequest />} />
         <Route path="/branch-report/:token" element={<BranchReport />} />
+        <Route path="/calls-report/:token" element={<CallsReport />} />
         <Route path="/sped/:formId" element={<SpecialEducationForm />} />
         <Route path="/join" element={<JoinInquiry />} />
         <Route path="/school-visit" element={<SchoolVisitRequest />} />

@@ -8658,6 +8658,11 @@ Object.assign(exports, require("./branchReport")({
   db, Timestamp, HttpsError, onCall, onSchedule, crypto, taqnyatSend, waParam, toIntlNumber,
   WA_API_ENABLED, WA_SECRETS, PUBLIC_APP_URL, SCHOOL_NAME, riyadhDay: () => riyadhDay(),
 }));
+// «التقرير اليومي لمهام الاتصالات» — see functions/callReport.js.
+Object.assign(exports, require("./callReport")({
+  db, Timestamp, HttpsError, onCall, onSchedule, crypto, taqnyatSend, waParam, toIntlNumber,
+  WA_API_ENABLED, WA_SECRETS, PUBLIC_APP_URL, SCHOOL_NAME, riyadhDay: () => riyadhDay(),
+}));
 // «المشتريات» — see functions/procurement.js.
 Object.assign(exports, require("./procurement")({
   db, Timestamp, FieldValue, HttpsError, onCall, onSchedule, str, callerHasBranch, callerAll, normalizeDigits,

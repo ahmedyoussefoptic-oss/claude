@@ -617,7 +617,9 @@ service cloud.firestore {
         // Withdrawal requests: read and written only by functions/withdrawals.js.
         'withdrawals', 'withdrawnStudents', 'withdrawVerify',
         // Branch daily reports: read and written only by functions/branchReport.js.
-        'branchReports'
+        'branchReports',
+        // Call centre daily reports: read and written only by functions/callReport.js.
+        'callReports'
       ]);
     }
   }

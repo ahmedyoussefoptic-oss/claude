@@ -1733,7 +1733,8 @@
       "procPurchaseOrder": "Purchase order (supplier)",
       "supportConsent": "Support programmes — parent consent request",
       "withdrawalNotice": "Withdrawal notice",
-      "branchDailyReport": "Branch daily report"
+      "branchDailyReport": "Branch daily report",
+      "callDailyReport": "Call centre daily report"
     },
     "guideTitle": "Suggested template texts to submit for approval",
     "guideIntro": "Create these four templates in the Taqnyat portal (Message Templates) with the names above, and wait for WhatsApp approval before enabling.",
@@ -1772,7 +1773,8 @@
     "supportConsentVars": "{{1}} student — {{2}} programme (academic remedial / enrichment) — {{3}} subjects — {{4}} branch — {{5}} days — {{6}} time — {{7}} the parent's own link. «Contact the branch» button at /contact/{{1}}. Used for the consent request only; reminders, the pledge and absences stay on the support notice template.",
     "supportNoticeVars": "{{1}} student — {{2}} programme — {{3}} days and time — {{4}} the message — {{5}} the parent's link. «Contact the branch» button /contact/{{1}}. Used for the pledge, group confirmation and absence alerts (and the consent request and its reminder when no consent template is set). Left empty, the meeting template is used; otherwise these messages aren't sent.",
     "withdrawalNoticeVars": "{{1}} student — {{2}} the request and its number — {{3}} branch — {{4}} the message (received / approved / file ready) — {{5}} link. Plus the contact-the-branch button. Without it, the support or meeting notice template is used.",
-    "branchReportVars": "{{1}} branch — {{2}} the day and date — {{3}} feedback and tickets (late, escalated, reopened) — {{4}} visits, trips, programmes and maintenance — {{5}} link to the full report. «Contact the branch» button."
+    "branchReportVars": "{{1}} branch — {{2}} the day and date — {{3}} feedback and tickets (late, escalated, reopened) — {{4}} visits, trips, programmes and maintenance — {{5}} link to the full report. «Contact the branch» button.",
+    "callReportVars": "{{1}} the day and date — {{2}} today's calls and results — {{3}} what is left, late and idle agents — {{4}} active campaigns and progress — {{5}} link to the full report. No buttons."
   },
   "contactBranch": {
     "loading": "Opening the branch chat...",
@@ -7382,5 +7384,77 @@
     "noPhone": "no mobile",
     "inactive": "inactive",
     "deletedUser": "deleted account"
+  },
+  "callsReport": {
+    "title": "Call centre daily report",
+    "preview": "Preview",
+    "print": "Print",
+    "none": "None.",
+    "minutes": "{{n}} min",
+    "days": "{{n}} d",
+    "overdue": "{{n}} d overdue",
+    "closed": "inactive",
+    "leftN": "{{n}} left",
+    "tile": {
+      "attempts": "Calls today",
+      "answered": "Answered",
+      "noAnswer": "No answer",
+      "callback": "Call back",
+      "wrong": "Wrong number",
+      "done": "Calls finished",
+      "whatsapp": "WhatsApp",
+      "talk": "Talk time",
+      "pending": "Left",
+      "dueToday": "Due today",
+      "late": "Late",
+      "unassigned": "No agent"
+    },
+    "agents": "Call agents",
+    "agent": "Agent",
+    "idle": "Did not call today",
+    "idleHint": "Agents with calls left who logged no attempt today.",
+    "campaigns": "Campaigns",
+    "campaign": "Campaign",
+    "noCampaigns": "No active campaigns.",
+    "branches": "Branches",
+    "branch": "Branch",
+    "col": {
+      "attempts": "Calls",
+      "answered": "Answered",
+      "rate": "Answer rate",
+      "noAnswer": "No answer",
+      "done": "Finished",
+      "whatsapp": "WhatsApp",
+      "talk": "Minutes",
+      "pending": "Left",
+      "dueToday": "Due today",
+      "late": "Late",
+      "unassigned": "No agent",
+      "progress": "Progress",
+      "total": "Total",
+      "attemptsToday": "Calls today",
+      "daysLeft": "To the end"
+    }
+  },
+  "callsReportSettings": {
+    "title": "Call centre daily report (WhatsApp)",
+    "subtitle": "Sent on school days, Sunday to Thursday at 3:00 pm, to the picked accounts: today's calls and their results, calls left and late, each agent's work, campaign progress and branches — with a link to the full report (numbers only, no parents' data).",
+    "enabled": "Send daily",
+    "addUser": "+ Add a system account…",
+    "callManagers": "Call supervisors",
+    "otherStaff": "Other users",
+    "noUsers": "No accounts picked",
+    "noPhone": "no mobile",
+    "inactive": "inactive",
+    "deletedUser": "deleted account",
+    "hint": "Sent to the mobile on each user's account (Users page). Save before «Send now». Needs the «Call centre daily report» WhatsApp template (no buttons). The link works for two weeks.",
+    "preview": "Preview today",
+    "sendNow": "Send now",
+    "sendConfirm": "Send today's report now on WhatsApp to the picked accounts?",
+    "sentResult": "Sent: {{sent}} messages, {{failed}} failed.",
+    "noTemplate": "The «Call centre daily report» template is not set in the WhatsApp settings (or sending is off) — the report was saved, not sent.",
+    "lastRun": "Last run: {{day}} — {{sent}} messages, {{failed}} failed",
+    "save": "Save",
+    "saved": "Saved"
   }
 }

@@ -26,6 +26,7 @@ export const DEFAULT_WA_API = {
     mntTechAssigned: '', // empty until approved: managers send the technician's link from their own WhatsApp
     procPurchaseOrder: '', // empty until approved: procurement shares the order's link from their own WhatsApp
     withdrawalNotice: '', // empty: withdrawal messages go on the support / meeting notice template
+    callDailyReport: '', // empty: the call centre's daily report is not sent until its template is approved
     branchDailyReport: '', // empty: no daily branch report is sent until its template is approved
   },
 };
