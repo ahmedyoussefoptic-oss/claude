@@ -43,7 +43,7 @@ export default function SupportAttendance({ data, groupName, branchName = (b) =>
       const s = byKey[`${theDay}_${g.id}`];
       const l = lessonByKey[`${theDay}_${g.id}`];
       const n = Object.fromEntries(MARKS.map((k) => [k, count(s, k)]));
-      const all = { P: 0, L: 0, A: 0, E: 0, D: 0 };
+      const all = { P: 0, L: 0, A: 0, E: 0, D: 0, S: 0 };
       (sessions || []).filter((x) => x.groupId === g.id).forEach((x) => Object.values(x.marks || {}).forEach((m) => { all[m.s] = (all[m.s] || 0) + 1; }));
       const taken = days.filter((d) => byKey[`${d}_${g.id}`]).length;
       const written = days.filter((d) => lessonByKey[`${d}_${g.id}`]).length;
@@ -101,7 +101,7 @@ export default function SupportAttendance({ data, groupName, branchName = (b) =>
             <Tile label={t('support.marks.P')} value={sum('P')} icon={UserCheck} tone="text-emerald-700" />
             <Tile label={t('support.marks.L')} value={sum('L')} tone="text-amber-700" />
             <Tile label={t('support.marks.D')} value={sum('D')} tone="text-violet-700" />
-            <Tile label={t('support.marks.A')} value={sum('A')} icon={UserX} tone="text-rose-700" sub={sum('E') ? `${t('support.marks.E')}: ${sum('E')}` : null} />
+            <Tile label={t('support.marks.A')} value={sum('A')} icon={UserX} tone="text-rose-700" sub={[sum('E') ? `${t('support.marks.E')}: ${sum('E')}` : '', sum('S') ? `${t('support.marks.S')}: ${sum('S')}` : ''].filter(Boolean).join(' · ') || null} />
             <Tile label={t('support.att.tile.rate')} value={dayRate == null ? '—' : `${dayRate}%`} tone={rateTone(dayRate)} />
           </div>
 
@@ -136,7 +136,7 @@ export default function SupportAttendance({ data, groupName, branchName = (b) =>
                   {s && (
                     <>
                       <div className="flex h-2 rounded-full overflow-hidden bg-slate-100">
-                        {['P', 'L', 'D', 'E', 'A'].map((k) => n[k] > 0 && <div key={k} className={MARK_STYLE[k].on.split(' ')[0]} style={{ width: `${(n[k] / Math.max(1, size)) * 100}%` }} title={`${t(`support.marks.${k}`)}: ${n[k]}`} />)}
+                        {['P', 'L', 'D', 'E', 'S', 'A'].map((k) => n[k] > 0 && <div key={k} className={MARK_STYLE[k].on.split(' ')[0]} style={{ width: `${(n[k] / Math.max(1, size)) * 100}%` }} title={`${t(`support.marks.${k}`)}: ${n[k]}`} />)}
                       </div>
                       <div className="flex flex-wrap gap-1 text-[11px]">
                         {MARKS.map((k) => n[k] > 0 && <span key={k} className={`px-1.5 py-0.5 rounded-md border ${MARK_STYLE[k].off}`}>{t(`support.marks.${k}`)}: <b>{n[k]}</b></span>)}
@@ -178,7 +178,7 @@ export default function SupportAttendance({ data, groupName, branchName = (b) =>
                           {s ? (
                             <button type="button" onClick={() => { setDay(d); setOpen(`${d}_${g.id}`); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="flex gap-1 text-xs" title={`${t(`support.att.kind.${s.byKind || 'supervisor'}`)}: ${s.byName}`}>
                               <Pill className="bg-emerald-50 text-emerald-700 border-emerald-200">{count(s, 'P') + count(s, 'L') + count(s, 'D')}</Pill>
-                              {count(s, 'A') + count(s, 'E') > 0 && <Pill className="bg-rose-50 text-rose-700 border-rose-200">{count(s, 'A') + count(s, 'E')}</Pill>}
+                              {count(s, 'A') + count(s, 'E') + count(s, 'S') > 0 && <Pill className="bg-rose-50 text-rose-700 border-rose-200">{count(s, 'A') + count(s, 'E') + count(s, 'S')}</Pill>}
                               {!lessonByKey[`${d}_${g.id}`] && <span className="text-amber-600" title={t('support.att.teacherNot')}>!</span>}
                             </button>
                           ) : <span className={`text-xs ${d < today ? 'text-amber-700' : 'text-slate-400'}`}>{d < today ? t('support.att.notTaken') : '—'}</span>}

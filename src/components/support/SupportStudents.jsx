@@ -118,7 +118,7 @@ export default function SupportStudents({ data, branchName, groupName, reload })
       [t('support.round.label')]: s.round ? roundLabel(s.round) : '', [t('support.curriculum.label')]: s.curriculum ? t(`support.curriculum.${s.curriculum}`) : '', [t('support.col.type')]: typeLabel(s.type), [t('support.col.subjects')]: s.subjects.join('، '), [t('support.col.reason')]: s.reason,
       [t('support.col.status')]: t(`support.status.${s.status}`), [t('support.withdrawReasonLabel')]: s.status === 'WITHDRAWN' ? s.withdrawNote || '' : '', [t('support.col.answer')]: s.consent ? `${s.consent.name} ${day(s.consent.at)}` : s.decline ? `${s.decline.name} ${day(s.decline.at)} — ${s.decline.reason || ''}` : '',
       [t('support.col.pledge')]: s.pledge ? `${s.pledge.name} ${day(s.pledge.at)}` : '', [t('support.col.group')]: groupsOf(s).map((g) => groupName[g]).filter(Boolean).join('، '),
-      [t('support.col.present')]: attendedCount(s.att), [t('support.marks.D')]: s.att.D || 0, [t('support.col.absent')]: absentCount(s.att), [t('support.marks.E')]: s.att.E || 0, [t('support.col.rate')]: attRate(s.att) ?? '',
+      [t('support.col.present')]: attendedCount(s.att), [t('support.marks.D')]: s.att.D || 0, [t('support.col.absent')]: absentCount(s.att), [t('support.marks.E')]: s.att.E || 0, [t('support.marks.S')]: s.att.S || 0, [t('support.col.rate')]: attRate(s.att) ?? '',
       [t('support.nom.teacher')]: s.nominatedTeacher || '', [t('support.col.nominatedBy')]: s.nominatedByName, ...(manage ? { [t('support.col.link')]: s.link || '' } : {}),
     }));
     const wb = XLSX.utils.book_new();

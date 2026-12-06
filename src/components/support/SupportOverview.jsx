@@ -11,7 +11,7 @@ const byGrade = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: tr
 
 // The figures of a set of students (one row each from supportOverview).
 function tally(rows) {
-  const r = { n: 0, rejected: 0, waiting: 0, pending: 0, consented: 0, declined: 0, withdrawn: 0, active: 0, inGroup: 0, noGroup: 0, pledgeSigned: 0, P: 0, L: 0, A: 0, E: 0, D: 0, alerts: 0, calls: 0, CLEAR: 0, PARTIAL: 0, NONE: 0 };
+  const r = { n: 0, rejected: 0, waiting: 0, pending: 0, consented: 0, declined: 0, withdrawn: 0, active: 0, inGroup: 0, noGroup: 0, pledgeSigned: 0, P: 0, L: 0, A: 0, E: 0, D: 0, S: 0, alerts: 0, calls: 0, CLEAR: 0, PARTIAL: 0, NONE: 0 };
   rows.forEach((x) => {
     if (x.s === 'REJECTED') { r.rejected++; return; }
     r.n++;
@@ -22,7 +22,7 @@ function tally(rows) {
     if (x.s === 'WITHDRAWN') r.withdrawn++;
     if (x.s === 'CONSENTED') { r.active++; if (x.gr) r.inGroup++; else r.noGroup++; }
     if (x.ps) r.pledgeSigned++;
-    r.P += x.P; r.L += x.L; r.A += x.A; r.E += x.E; r.D += x.D || 0;
+    r.P += x.P; r.L += x.L; r.A += x.A; r.E += x.E; r.D += x.D || 0; r.S += x.S || 0;
     if (x.al) r.alerts++;
     r.calls += x.ca;
     if (x.f && r[x.f] !== undefined) r[x.f]++;
@@ -30,13 +30,13 @@ function tally(rows) {
   r.answered = r.consented + r.declined;
   r.awaiting = r.waiting + r.pending;
   r.sent = r.n - r.waiting;
-  r.marks = r.P + r.L + r.A + r.E + r.D;
+  r.marks = r.P + r.L + r.A + r.E + r.D + r.S;
   r.consentRate = pct(r.consented, r.answered);
   r.declineRate = pct(r.declined, r.answered);
   r.responseRate = pct(r.answered, r.sent);
   r.withdrawRate = pct(r.withdrawn, r.n);
   r.attendRate = pct(r.P + r.L + r.D, r.marks);
-  r.absentRate = pct(r.A + r.E, r.marks);
+  r.absentRate = pct(r.A + r.E + r.S, r.marks);
   r.excusedRate = pct(r.E, r.marks);
   r.lateRate = pct(r.L, r.marks);
   return r;
@@ -163,7 +163,7 @@ export default function SupportOverview({ branchName, reloadKey }) {
         <p class="def">${esc(t('support.ov.definitions'))}</p>
         ${tables.map(([k, list]) => table(t(`support.ov.${k}`), list)).join('')}
         ${ranking.length ? `<h3>${esc(t('support.ov.cmp.title'))}</h3><table><thead><tr><th>#</th><th>${esc(t('support.ov.wcol.cycle'))}</th><th>${esc(t('support.ov.cmp.score'))}</th>${['taken', 'written', 'answered', 'pledged', 'placed'].map((k) => `<th>${esc(t(`support.ov.cmp.${k}`))}</th>`).join('')}</tr></thead><tbody>${ranking.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.c.title)}</td><td><b>${x.score}%</b></td>${['taken', 'written', 'answered', 'pledged', 'placed'].map((k) => `<td>${pctText(x.parts.find((p) => p.k === k)?.rate ?? null)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : ''}
-        <h3>${esc(t('support.ov.attendDetail'))}</h3><table><thead><tr>${['present', 'late', 'early', 'absent', 'excused', 'marks'].map((k) => `<th>${esc(t(`support.ov.att.${k}`))}</th>`).join('')}</tr></thead><tbody><tr><td>${total.P}</td><td>${total.L} (${pctText(total.lateRate)})</td><td>${total.D}</td><td>${total.A}</td><td>${total.E}</td><td>${total.marks}</td></tr></tbody></table>
+        <h3>${esc(t('support.ov.attendDetail'))}</h3><table><thead><tr>${['present', 'late', 'early', 'absent', 'excused', 'dayAbsent', 'marks'].map((k) => `<th>${esc(t(`support.ov.att.${k}`))}</th>`).join('')}</tr></thead><tbody><tr><td>${total.P}</td><td>${total.L} (${pctText(total.lateRate)})</td><td>${total.D}</td><td>${total.A}</td><td>${total.E}</td><td>${total.S}</td><td>${total.marks}</td></tr></tbody></table>
         <h3>${esc(t('support.ov.finalTitle'))}</h3><table><tbody>${['CLEAR', 'PARTIAL', 'NONE'].map((k) => `<tr><td>${esc(t(`support.finals.${k}`))}</td><td class="n">${total[k]}</td></tr>`).join('')}</tbody></table>
         <div class="two">${reasons(t('support.ov.withdrawReasons'), reasonCount(withdrawals, (x) => x.wn))}${reasons(t('support.ov.declineReasons'), reasonCount(declines, (x) => x.dc))}</div>
         <h3>${esc(t('support.ov.withdrawList'))} (${withdrawals.length})</h3>${withdrawals.length ? `<table><thead><tr>${['student', 'cycle', 'program', 'branch', 'grade', 'reason', 'date'].map((k) => `<th>${esc(t(`support.ov.wcol.${k}`))}</th>`).join('')}</tr></thead><tbody>${withdrawals.map((x) => `<tr><td>${esc(x.n)}${x.ne ? `<br><small dir="ltr">${esc(x.ne)}</small>` : ''}</td><td>${esc(cycleById[x.c]?.title || '')}</td><td>${esc(typeLabel(x.t))}</td><td>${esc(branchName(x.b))}</td><td dir="ltr">${esc(`${x.g} ${x.cl}`.trim())}</td><td>${esc(x.wn || t('support.noReason'))}</td><td dir="ltr">${day(x.wa)}</td></tr>`).join('')}</tbody></table>` : '<p>—</p>'}`,

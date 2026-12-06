@@ -11,10 +11,10 @@ import StudentPhone from './StudentPhone';
 import TypeSwitch from './TypeSwitch';
 import { NameEn } from './StudentName';
 
-const MARK_SIGN = { P: '✓', L: 'م', A: 'غ', E: 'ع', D: 'س' };
+const MARK_SIGN = { P: '✓', L: 'م', A: 'غ', E: 'ع', D: 'س', S: 'ي' };
 const day = (ms) => (ms ? new Date(ms + 3 * 3600e3).toISOString().slice(0, 10) : '');
 const rateTone = (r) => (r == null ? 'text-slate-400' : r < 75 ? 'text-rose-700' : r < 90 ? 'text-amber-700' : 'text-emerald-700');
-const tally = () => ({ P: 0, L: 0, A: 0, E: 0, D: 0, students: new Set(), sessions: new Set() });
+const tally = () => ({ P: 0, L: 0, A: 0, E: 0, D: 0, S: 0, students: new Set(), sessions: new Set() });
 const rateOf = (x) => attRate(x);
 
 // The cycle's follow-up board: where every student stands (nominated → consent
@@ -79,7 +79,7 @@ export default function SupportDashboard({ data, branchName, groupName, reload }
 
   const rowsBy = (key) => Object.entries(stats[key]).map(([k, x]) => ({
     key: k, label: key === 'group' ? (groupName[k] || t('support.dash.goneGroup')) : key === 'branch' ? (branchName(k) || '—') : (k || '—'),
-    students: x.students.size, sessions: x.sessions.size, P: x.P, L: x.L, A: x.A, E: x.E, D: x.D, rate: rateOf(x),
+    students: x.students.size, sessions: x.sessions.size, P: x.P, L: x.L, A: x.A, E: x.E, D: x.D, S: x.S, rate: rateOf(x),
   })).sort((a, b) => (a.rate ?? 101) - (b.rate ?? 101));
   const mostAbsent = students.filter((s) => absentCount(s.att) > 0).sort((a, b) => absentCount(b.att) - absentCount(a.att)).slice(0, 40);
   const shownAbsences = stats.absences.filter((a) => !openOnly || (a.notified?.call && callsById[a.notified.call]?.status === 'PENDING'));
@@ -99,10 +99,10 @@ export default function SupportDashboard({ data, branchName, groupName, reload }
     [t('support.dash.statusDay')]: statusDay(s), [t('support.col.nominatedBy')]: s.nominatedByName,
     [t('support.col.answer')]: s.consent ? `${t('support.status.CONSENTED')} — ${s.consent.name}` : s.decline ? `${t('support.status.DECLINED')} — ${s.decline.name}${s.decline.reason ? `: ${s.decline.reason}` : ''}` : '',
     [t('support.col.pledge')]: s.pledge ? `${s.pledge.name} ${day(s.pledge.at)}` : '', [t('support.col.group')]: groupNames(s, groupName),
-    [t('support.marks.P')]: s.att.P || 0, [t('support.marks.L')]: s.att.L || 0, [t('support.marks.D')]: s.att.D || 0, [t('support.marks.A')]: s.att.A || 0, [t('support.marks.E')]: s.att.E || 0, [t('support.col.rate')]: attRate(s.att) ?? '',
+    [t('support.marks.P')]: s.att.P || 0, [t('support.marks.L')]: s.att.L || 0, [t('support.marks.D')]: s.att.D || 0, [t('support.marks.A')]: s.att.A || 0, [t('support.marks.E')]: s.att.E || 0, [t('support.marks.S')]: s.att.S || 0, [t('support.col.rate')]: attRate(s.att) ?? '',
     [t('support.dash.calls')]: callsOf(s.studentId).map(callText).join(' | '), [t('support.dash.notes')]: s.notes.map((n) => n.no).join('، '),
   });
-  const rateRow = (r) => ({ [t('support.dash.name')]: r.label, [t('support.dash.studentsN')]: r.students, [t('support.dash.classes')]: r.sessions, [t('support.marks.P')]: r.P, [t('support.marks.L')]: r.L, [t('support.marks.D')]: r.D, [t('support.marks.A')]: r.A, [t('support.marks.E')]: r.E, [t('support.col.rate')]: r.rate ?? '' });
+  const rateRow = (r) => ({ [t('support.dash.name')]: r.label, [t('support.dash.studentsN')]: r.students, [t('support.dash.classes')]: r.sessions, [t('support.marks.P')]: r.P, [t('support.marks.L')]: r.L, [t('support.marks.D')]: r.D, [t('support.marks.A')]: r.A, [t('support.marks.E')]: r.E, [t('support.marks.S')]: r.S, [t('support.col.rate')]: r.rate ?? '' });
   const absenceRow = (a) => {
     const s = byId[a.sid] || {};
     const call = a.notified?.call ? callsById[a.notified.call] : null;
@@ -133,8 +133,8 @@ export default function SupportDashboard({ data, branchName, groupName, reload }
   const printReport = () => {
     const tiles = [['all', lists.all.length], ['NOMINATED', lists.NOMINATED.length], ['APPROVED', lists.APPROVED.length], ['PENDING_CONSENT', lists.PENDING_CONSENT.length], ['CONSENTED', lists.CONSENTED.length],
       ['noGroup', lists.noGroup.length], ['DECLINED', lists.DECLINED.length], ['PLEDGE_SENT', lists.PLEDGE_SENT.length], ['PLEDGE_SIGNED', lists.PLEDGE_SIGNED.length], ['WITHDRAWN', lists.WITHDRAWN.length]];
-    const rateHead = [t('support.dash.name'), t('support.dash.studentsN'), t('support.dash.classes'), t('support.marks.P'), t('support.marks.L'), t('support.marks.D'), t('support.marks.A'), t('support.marks.E'), t('support.col.rate')];
-    const rateRows = (k) => rowsBy(k).map((r) => [r.label, r.students, r.sessions, r.P, r.L, r.D, r.A, r.E, r.rate == null ? '' : `${r.rate}%`]);
+    const rateHead = [t('support.dash.name'), t('support.dash.studentsN'), t('support.dash.classes'), t('support.marks.P'), t('support.marks.L'), t('support.marks.D'), t('support.marks.A'), t('support.marks.E'), t('support.marks.S'), t('support.col.rate')];
+    const rateRows = (k) => rowsBy(k).map((r) => [r.label, r.students, r.sessions, r.P, r.L, r.D, r.A, r.E, r.S, r.rate == null ? '' : `${r.rate}%`]);
     const body = `<h3>${esc(t('support.dash.standing'))}</h3>${table(tiles.map(([k]) => t(`support.dash.tile.${k}`)), [tiles.map(([, n]) => n)])}
 <h3>${esc(t('support.dash.attendance'))}</h3>${table([t('support.dash.totalRate'), t('support.dash.taken'), t('support.dash.absencesN'), t('support.dash.waSent'), t('support.dash.callsAbsent'), t('support.dash.alertsN')],
       [[totalRate == null ? '—' : `${totalRate}%`, `${stats.taken} / ${stats.expected}`, absentText(stats.total, t), waSent, absenceCalls.length, lists.alerts.length]])}
@@ -278,7 +278,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
         <div className="grid grid-cols-2 md:grid-cols-6 gap-2">
           <Tile label={t('support.dash.totalRate')} value={totalRate == null ? '—' : `${totalRate}%`} tone={rateTone(totalRate)} />
           <Tile label={t('support.dash.taken')} value={`${stats.taken}/${stats.expected}`} tone={stats.taken < stats.expected ? 'text-amber-700' : 'text-slate-900'} sub={notTakenToday ? t('support.dash.notTakenToday', { n: notTakenToday }) : t('support.dash.classDays', { n: stats.passed.length })} />
-          <Tile label={t('support.dash.absencesN')} value={absentCount(stats.total)} sub={stats.total.E ? t('support.excusedOf', { n: stats.total.E }) : undefined} tone="text-rose-700" />
+          <Tile label={t('support.dash.absencesN')} value={absentCount(stats.total)} sub={[stats.total.E ? t('support.excusedOf', { n: stats.total.E }) : '', stats.total.S ? t('support.dayAbsentOf', { n: stats.total.S }) : ''].filter(Boolean).join(' · ') || undefined} tone="text-rose-700" />
           <Tile label={t('support.dash.waSent')} value={waSent} icon={MessageCircle} />
           <Tile label={t('support.dash.callsAbsent')} value={absenceCalls.length} icon={Phone} sub={t('support.dash.openCalls', { n: openCalls })} />
           <Tile label={t('support.dash.alertsN')} value={lists.alerts.length} icon={AlertTriangle} tone={lists.alerts.length ? 'text-rose-700' : 'text-slate-900'} onClick={() => setList(list === 'alerts' ? '' : 'alerts')} active={list === 'alerts'} />
@@ -291,7 +291,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
           {['group', 'branch', 'grade', 'teacher'].map((k) => <button key={k} type="button" onClick={() => setBy(k)} className={`px-3 py-1.5 rounded-lg text-xs ${by === k ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{t(`support.dash.by.${k}`)}</button>)}
         </div>
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-slate-500 text-xs"><tr><th className="px-3 py-2 text-start">{t('support.dash.name')}</th><th className="px-3 py-2">{t('support.dash.studentsN')}</th><th className="px-3 py-2">{t('support.dash.classes')}</th><th className="px-3 py-2">{t('support.marks.P')}</th><th className="px-3 py-2">{t('support.marks.L')}</th><th className="px-3 py-2">{t('support.marks.D')}</th><th className="px-3 py-2">{t('support.marks.A')}</th><th className="px-3 py-2">{t('support.marks.E')}</th><th className="px-3 py-2 text-start w-40">{t('support.col.rate')}</th>{by === 'group' && <th />}</tr></thead>
+          <thead className="bg-slate-50 text-slate-500 text-xs"><tr><th className="px-3 py-2 text-start">{t('support.dash.name')}</th><th className="px-3 py-2">{t('support.dash.studentsN')}</th><th className="px-3 py-2">{t('support.dash.classes')}</th><th className="px-3 py-2">{t('support.marks.P')}</th><th className="px-3 py-2">{t('support.marks.L')}</th><th className="px-3 py-2">{t('support.marks.D')}</th><th className="px-3 py-2">{t('support.marks.A')}</th><th className="px-3 py-2">{t('support.marks.E')}</th><th className="px-3 py-2">{t('support.marks.S')}</th><th className="px-3 py-2 text-start w-40">{t('support.col.rate')}</th>{by === 'group' && <th />}</tr></thead>
           <tbody className="divide-y divide-slate-100">
             {rowsBy(by).map((r) => {
               const g = by === 'group' ? groupsById[r.key] : null;
@@ -300,7 +300,7 @@ ${['group', 'branch', 'grade', 'teacher'].map((k) => `<h3>${esc(t(`support.dash.
                   <td className="px-3 py-2">{r.label}{g && <span className="block text-xs text-slate-400">{[g.teacher, g.supervisorId && supName[g.supervisorId], g.room].filter(Boolean).join(' · ')}</span>}</td>
                   <td className="px-3 py-2 text-center tabular-nums">{r.students}</td><td className="px-3 py-2 text-center tabular-nums">{r.sessions}</td>
                   <td className="px-3 py-2 text-center tabular-nums text-emerald-700">{r.P}</td><td className="px-3 py-2 text-center tabular-nums text-amber-700">{r.L}</td><td className="px-3 py-2 text-center tabular-nums text-violet-700">{r.D}</td>
-                  <td className="px-3 py-2 text-center tabular-nums text-rose-700">{r.A}</td><td className="px-3 py-2 text-center tabular-nums text-slate-500">{r.E}</td>
+                  <td className="px-3 py-2 text-center tabular-nums text-rose-700">{r.A}</td><td className="px-3 py-2 text-center tabular-nums text-slate-500">{r.E}</td><td className="px-3 py-2 text-center tabular-nums text-orange-700">{r.S}</td>
                   <td className="px-3 py-2"><div className="flex items-center gap-2"><div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden"><div className={`h-full ${r.rate < 75 ? 'bg-rose-500' : r.rate < 90 ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${r.rate || 0}%` }} /></div><span className={`text-xs font-bold tabular-nums ${rateTone(r.rate)}`}>{r.rate ?? '—'}%</span></div></td>
                   {by === 'group' && <td className="px-2">{g && <button type="button" title={t('support.dash.printSheet')} onClick={() => printSheets([g])} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"><Printer className="w-4 h-4" /></button>}</td>}
                 </tr>

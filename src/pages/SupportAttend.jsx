@@ -91,7 +91,7 @@ export default function SupportAttend() {
                             {MARKS.map((k) => <button key={k} type="button" onClick={() => setMark(g.id, s.id, k)} className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold ${m[s.id]?.s === k ? MARK_STYLE[k].on : MARK_STYLE[k].off}`}>{t(`support.marks.${k}`)}</button>)}
                           </span>
                         </div>
-                        {['A', 'E', 'L'].includes(m[s.id]?.s) && <input value={m[s.id]?.note || ''} onChange={(e) => setNote(g.id, s.id, e.target.value)} placeholder={t('support.attend.note')} className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs" />}
+                        {['A', 'E', 'S', 'L'].includes(m[s.id]?.s) && <input value={m[s.id]?.note || ''} onChange={(e) => setNote(g.id, s.id, e.target.value)} placeholder={t('support.attend.note')} className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs" />}
                       </li>
                     ))}
                   </ul>

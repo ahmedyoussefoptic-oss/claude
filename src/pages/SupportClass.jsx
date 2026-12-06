@@ -68,7 +68,7 @@ export default function SupportClass() {
   const mark = (k, v) => {
     setMarks((m) => ({ ...m, [k]: { note: m[k]?.note || '', s: v } }));
     setMarksDirty(true);
-    if (['A', 'E'].includes(v)) setLesson((l) => { const next = { ...l.ratings }; delete next[k]; return { ...l, ratings: next }; });
+    if (['A', 'E', 'S'].includes(v)) setLesson((l) => { const next = { ...l.ratings }; delete next[k]; return { ...l, ratings: next }; });
   };
   const markNote = (k, note) => { setMarks((m) => ({ ...m, [k]: { ...m[k], note } })); setMarksDirty(true); };
   const allPresent = () => {
@@ -83,7 +83,7 @@ export default function SupportClass() {
   const rateNote = (k, note) => setLesson((l) => ({ ...l, ratings: { ...l.ratings, [k]: { ...l.ratings[k], note } } }));
   const restGood = () => setLesson((l) => {
     const next = { ...l.ratings };
-    (state.group?.students || []).forEach((x) => { if (!next[x.k] && !['A', 'E'].includes(marks[x.k]?.s)) next[x.k] = { r: 'GOOD', note: '' }; });
+    (state.group?.students || []).forEach((x) => { if (!next[x.k] && !['A', 'E', 'S'].includes(marks[x.k]?.s)) next[x.k] = { r: 'GOOD', note: '' }; });
     return { ...l, ratings: next };
   });
   const setFinal = (k, patch) => setFinals((m) => {
@@ -257,7 +257,7 @@ export default function SupportClass() {
                             {detail.students.map((x) => {
                               const r = lesson.ratings[x.k];
                               const m = marks[x.k];
-                              const away = ['A', 'E'].includes(m?.s);
+                              const away = ['A', 'E', 'S'].includes(m?.s);
                               return (
                                 <li key={x.k} className="py-2.5 space-y-1.5">
                                   <p className="text-sm font-medium text-slate-900">{x.name} <span className="text-xs text-slate-400" dir="ltr">{`${x.grade} ${x.className}`.trim()}</span><NameEn s={x} /></p>
@@ -270,7 +270,7 @@ export default function SupportClass() {
                                       {RATINGS.map((k) => <button key={k} type="button" disabled={away && !r} onClick={() => rate(x.k, k)} className={`${chip(r?.r === k, RATING_STYLE[k])} disabled:opacity-40`}>{t(`support.ratings.${k}`)}</button>)}
                                     </span>
                                   </div>
-                                  {['A', 'E', 'L'].includes(m?.s) && detail.canMark && <input value={m.note || ''} onChange={(e) => markNote(x.k, e.target.value)} placeholder={t('support.attend.note')} className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs" />}
+                                  {['A', 'E', 'S', 'L'].includes(m?.s) && detail.canMark && <input value={m.note || ''} onChange={(e) => markNote(x.k, e.target.value)} placeholder={t('support.attend.note')} className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs" />}
                                   {r && <input value={r.note} onChange={(e) => rateNote(x.k, e.target.value)} placeholder={t('support.cls.studentNote')} className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs" />}
                                 </li>
                               );

@@ -5824,7 +5824,8 @@
       "L": "Late",
       "A": "Absent",
       "E": "Excused",
-      "D": "Early leave"
+      "D": "Early leave",
+      "S": "Absent since start of day"
     },
     "parent": {
       "title": {
@@ -6308,7 +6309,8 @@
         "absent": "Absent",
         "excused": "Excused",
         "marks": "Marked classes",
-        "early": "Early leave"
+        "early": "Early leave",
+        "dayAbsent": "Absent since start of day"
       },
       "wcol": {
         "student": "Student",
@@ -6366,6 +6368,10 @@
       "note": "Only the main group is redistributed; groups added for other subjects stay. The curriculum (American / British) is respected.",
       "apply": "Apply ({{n}} moves)",
       "done": "Students redistributed over {{groups}} groups ({{n}} moved)."
+    },
+    "dayAbsentOf": "{{n}} absent since the start of the day",
+    "marksLetter": {
+      "S": "D"
     }
   },
   "mnt": {

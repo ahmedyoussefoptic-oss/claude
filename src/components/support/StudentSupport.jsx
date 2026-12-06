@@ -56,8 +56,9 @@ ${x.decline ? `<tr><td>${esc(t('support.student.declinedOn'))}</td><td>${esc(x.d
           {items.map((x) => {
             const rate = attRate(x.att);
             const isOpen = open === x.cycleId;
-            const absences = x.sessions.filter((s) => s.s === 'A' || s.s === 'E');
+            const absences = x.sessions.filter((s) => ['A', 'E', 'S'].includes(s.s));
             const excused = absences.filter((s) => s.s === 'E').length;
+            const dayAbsent = absences.filter((s) => s.s === 'S').length;
             return (
               <div key={x.cycleId} className="border border-slate-100 rounded-lg text-sm">
                 <button type="button" onClick={() => setOpen(isOpen ? '' : x.cycleId)} className="w-full text-start p-2.5 hover:bg-slate-50 rounded-lg">
@@ -111,7 +112,7 @@ ${x.decline ? `<tr><td>${esc(t('support.student.declinedOn'))}</td><td>${esc(x.d
 
                     {x.sessions.length > 0 && (
                       <div>
-                        <p className="text-xs font-bold text-slate-700 mb-1">{t('support.student.classes', { n: x.sessions.length, absent: absences.length })}{excused ? ` (${t('support.excusedOf', { n: excused })})` : ''}</p>
+                        <p className="text-xs font-bold text-slate-700 mb-1">{t('support.student.classes', { n: x.sessions.length, absent: absences.length })}{excused ? ` (${t('support.excusedOf', { n: excused })})` : ''}{dayAbsent ? ` (${t('support.dayAbsentOf', { n: dayAbsent })})` : ''}</p>
                         <div className="flex flex-wrap gap-1">
                           {x.sessions.map((s) => (
                             <span key={s.day} title={[s.group, s.note].filter(Boolean).join(' — ')} className={`px-1.5 py-0.5 rounded-md border text-[11px] ${MARK_STYLE[s.s]?.on || ''}`}>
