@@ -4160,6 +4160,7 @@
     "editNote": "Edit comment",
     "prevComments": "Earlier comments on this call",
     "prevMore": "{{n}} older — open the card",
+    "priorCampaigns": "Earlier calls to this parent in other campaigns",
     "edited": "edited",
     "editedBy": "Edited by {{name}} on {{at}}",
     "del": {

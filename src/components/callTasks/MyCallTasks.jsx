@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { collection, query, where, onSnapshot, doc, getDoc, Timestamp } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { format } from 'date-fns';
-import { Phone, MessageCircle, Loader2, CheckCircle2, PhoneMissed, PhoneOff, Clock, FileText, ChevronDown, ChevronUp, Flame, ListChecks, ShieldCheck, Users as UsersIcon, Timer, AlertTriangle, CalendarClock, Printer, Pencil, Check, X, RotateCcw, MessageSquareText } from 'lucide-react';
+import { Phone, MessageCircle, Loader2, CheckCircle2, PhoneMissed, PhoneOff, Clock, FileText, ChevronDown, ChevronUp, Flame, ListChecks, ShieldCheck, Users as UsersIcon, Timer, AlertTriangle, CalendarClock, Printer, Pencil, Check, X, RotateCcw, MessageSquareText, History } from 'lucide-react';
 import { db, functions } from '../../config/firebase';
 import useAuthStore from '../../stores/useAuthStore';
 import { callRoleOf } from '../../config/adminPermissions';
@@ -106,8 +106,28 @@ function PreviousComments({ task }) {
   );
 }
 
+// Comments left on calls to the same parent in earlier campaigns (priorCallNotes).
+function PriorCampaignComments({ notes }) {
+  const { t } = useTranslation();
+  if (!notes?.length) return null;
+  return (
+    <div className="mx-4 mb-3 bg-indigo-50 border border-indigo-200 rounded-xl px-3 py-2 space-y-1.5">
+      <p className="text-[11px] font-bold text-indigo-800 flex items-center gap-1"><History className="w-3.5 h-3.5" />{t('callTasks.priorCampaigns')}</p>
+      {notes.map((h, i) => (
+        <div key={i}>
+          <p className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <b className="text-xs text-indigo-900">{[t(`callTasks.results.${h.result}`, h.result), h.outcome].filter(Boolean).join(' — ')}</b>
+            <span>{[h.campaignTitle, h.byName, h.at && format(new Date(h.at), 'yyyy-MM-dd HH:mm')].filter(Boolean).join(' · ')}</span>
+          </p>
+          {h.note && <p className="text-sm text-slate-800 whitespace-pre-line">{h.note}</p>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // One call: the script, the parent's number, and the result in one step.
-function TaskCard({ task, campaign, open, onToggle, onComplaint }) {
+function TaskCard({ task, campaign, prior, open, onToggle, onComplaint }) {
   const { t } = useTranslation();
   const branches = useBranches();
   const [mode, setMode] = useState(null);
@@ -154,6 +174,7 @@ function TaskCard({ task, campaign, open, onToggle, onComplaint }) {
         {open ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
       </button>
       {!open && <PreviousComments task={task} />}
+      <PriorCampaignComments notes={prior} />
       {open && (
         <div className="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3">
           <div className="flex flex-wrap gap-2">
@@ -256,6 +277,7 @@ export default function MyCallTasks() {
   const { user, userData } = useAuthStore();
   const [mine, setMine] = useState(null);
   const [campaigns, setCampaigns] = useState({});
+  const [prior, setPrior] = useState({});
   const [openId, setOpenId] = useState(null);
   const [complaint, setComplaint] = useState(null);
   const [now, setNow] = useState(Date.now());
@@ -277,6 +299,14 @@ export default function MyCallTasks() {
     httpsCallable(functions, 'callTeamStats')({ period }).then((r) => { if (alive) setTeam(r.data); }).catch(() => { if (alive) setTeam({ agents: [], totals: {} }); });
     return () => { alive = false; };
   }, [period]);
+  // Comments from earlier campaigns' calls to the same parents, for the calls still open.
+  const pendingIds = useMemo(() => (mine || []).filter((x) => x.status === 'PENDING').map((x) => x.id).sort().slice(0, 300).join(','), [mine]);
+  useEffect(() => {
+    if (!pendingIds) return undefined;
+    let alive = true;
+    httpsCallable(functions, 'priorCallNotes')({ taskIds: pendingIds.split(',') }).then((r) => { if (alive) setPrior(r.data?.notes || {}); }).catch(() => {});
+    return () => { alive = false; };
+  }, [pendingIds]);
   const campaignIds = useMemo(() => [...new Set((mine || []).map((x) => x.campaignId))].sort().join(','), [mine]);
   useEffect(() => {
     campaignIds.split(',').filter(Boolean).forEach((id) => {
@@ -344,7 +374,7 @@ export default function MyCallTasks() {
         table { width: 100%; border-collapse: collapse; font-size: 8.5pt; margin-bottom: 8px } th, td { border: 1px solid #cbd5e1; padding: 3px 5px; text-align: start } th { background: #f1f5f9 } tr.me td { background: #f0f9ff; font-weight: bold } h3 { color: #0369a1; font-size: 11pt; margin: 10px 0 4px }`,
     });
   };
-  const card = (x) => <TaskCard key={x.id} task={x} campaign={campaigns[x.campaignId]} open={openId === x.id} onToggle={() => setOpenId(openId === x.id ? null : x.id)} onComplaint={() => setComplaint(x)} />;
+  const card = (x) => <TaskCard key={x.id} task={x} campaign={campaigns[x.campaignId]} prior={prior[x.id]} open={openId === x.id} onToggle={() => setOpenId(openId === x.id ? null : x.id)} onComplaint={() => setComplaint(x)} />;
 
   return (
     <div className="space-y-4">

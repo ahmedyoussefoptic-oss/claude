@@ -7661,6 +7661,34 @@ exports.editCallTaskNote = onCall(async (request) => {
   return { ok: true };
 });
 
+// Results and comments of earlier calls to the same parent in OTHER campaigns (e.g. an
+// earlier fee-collection campaign), for the agent's own open calls: { notes: { taskId:
+// [{ campaignTitle, byName, at, result, outcome, note }] } }, newest first, 3 a call.
+exports.priorCallNotes = onCall(async (request) => {
+  const caller = await callCaller(request, "agent");
+  const ids = [...new Set((Array.isArray(request.data?.taskIds) ? request.data.taskIds : []).map((x) => String(x)))].slice(0, 300);
+  if (!ids.length) return { notes: {} };
+  const mine = (await db.getAll(...ids.map((id) => db.collection("callTasks").doc(id))))
+    .filter((x) => x.exists && x.data().assignedTo === caller.uid).map((x) => ({ id: x.id, ...x.data() }));
+  const phones = [...new Set(mine.map((k) => k.phone).filter(Boolean))];
+  const byPhone = {};
+  for (let i = 0; i < phones.length; i += 30) {
+    const snap = await db.collection("callTasks").where("phone", "in", phones.slice(i, i + 30)).get();
+    snap.docs.forEach((x) => { const k = x.data(); (byPhone[k.phone] = byPhone[k.phone] || []).push({ id: x.id, ...k }); });
+  }
+  const notes = {};
+  for (const k of mine) {
+    const list = (byPhone[k.phone] || [])
+      .filter((o) => o.campaignId !== k.campaignId && inCallScope(caller, o.branch))
+      .flatMap((o) => (o.history || []).map((h) => ({
+        campaignTitle: o.campaignTitle || "", byName: h.byName || "", at: h.at?.toMillis?.() || 0, result: h.result || "", outcome: h.outcome || "", note: h.note || "",
+      })))
+      .sort((a, b) => b.at - a.at).slice(0, 3);
+    if (list.length) notes[k.id] = list;
+  }
+  return { notes };
+});
+
 // Reopening a finished call (answered, or failed: wrong number / no answer
 // three times) when the parent needs another call: its agent or a call
 // supervisor in the branch. It goes back to pending, due now, with a fresh
