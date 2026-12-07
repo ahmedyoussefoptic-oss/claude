@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { collection, query, where, onSnapshot, doc, getDoc, Timestamp } from 'firebase/firestore';
@@ -124,6 +124,25 @@ function PriorCampaignComments({ notes }) {
       ))}
     </div>
   );
+}
+
+// Fetches the earlier-campaign calls (priorCallNotes) for the open calls on screen,
+// only for those not fetched yet, so a long list is covered and a finished call
+// doesn't trigger a refetch of the rest.
+function PriorNotesLoader({ ids, onLoad }) {
+  const [asked] = useState(() => new Set());
+  const key = ids.join(',');
+  useEffect(() => {
+    const fresh = key.split(',').filter((id) => id && !asked.has(id));
+    if (!fresh.length) return;
+    fresh.forEach((id) => asked.add(id));
+    for (let i = 0; i < fresh.length; i += 100) {
+      httpsCallable(functions, 'priorCallNotes')({ taskIds: fresh.slice(i, i + 100) })
+        .then((r) => onLoad({ ...Object.fromEntries(fresh.slice(i, i + 100).map((id) => [id, []])), ...(r.data?.notes || {}) }))
+        .catch((err) => { fresh.slice(i, i + 100).forEach((id) => asked.delete(id)); console.warn('priorCallNotes', err?.message); });
+    }
+  }, [key, asked, onLoad]);
+  return null;
 }
 
 // One call: the script, the parent's number, and the result in one step.
@@ -278,6 +297,7 @@ export default function MyCallTasks() {
   const [mine, setMine] = useState(null);
   const [campaigns, setCampaigns] = useState({});
   const [prior, setPrior] = useState({});
+  const mergePrior = useCallback((m) => setPrior((p) => ({ ...p, ...m })), []);
   const [openId, setOpenId] = useState(null);
   const [complaint, setComplaint] = useState(null);
   const [now, setNow] = useState(Date.now());
@@ -299,14 +319,6 @@ export default function MyCallTasks() {
     httpsCallable(functions, 'callTeamStats')({ period }).then((r) => { if (alive) setTeam(r.data); }).catch(() => { if (alive) setTeam({ agents: [], totals: {} }); });
     return () => { alive = false; };
   }, [period]);
-  // Comments from earlier campaigns' calls to the same parents, for the calls still open.
-  const pendingIds = useMemo(() => (mine || []).filter((x) => x.status === 'PENDING').map((x) => x.id).sort().slice(0, 300).join(','), [mine]);
-  useEffect(() => {
-    if (!pendingIds) return undefined;
-    let alive = true;
-    httpsCallable(functions, 'priorCallNotes')({ taskIds: pendingIds.split(',') }).then((r) => { if (alive) setPrior(r.data?.notes || {}); }).catch(() => {});
-    return () => { alive = false; };
-  }, [pendingIds]);
   const campaignIds = useMemo(() => [...new Set((mine || []).map((x) => x.campaignId))].sort().join(','), [mine]);
   useEffect(() => {
     campaignIds.split(',').filter(Boolean).forEach((id) => {
@@ -425,6 +437,7 @@ export default function MyCallTasks() {
           ) : (
             <ul className="space-y-2">{lists[tab].slice(0, 300).map(card)}</ul>
           )}
+          <PriorNotesLoader ids={lists[tab].slice(0, 300).filter((x) => x.status === 'PENDING').map((x) => x.id)} onLoad={mergePrior} />
         </div>
       </div>
 

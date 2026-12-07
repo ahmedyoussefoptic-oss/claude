@@ -7676,10 +7676,19 @@ exports.priorCallNotes = onCall(async (request) => {
     const snap = await db.collection("callTasks").where("phone", "in", phones.slice(i, i + 30)).get();
     snap.docs.forEach((x) => { const k = x.data(); (byPhone[k.phone] = byPhone[k.phone] || []).push({ id: x.id, ...k }); });
   }
+  // Also by student: an earlier campaign may hold the same child under another number format.
+  const sids = [...new Set(mine.flatMap((k) => (k.studentIds && k.studentIds.length ? k.studentIds : [k.studentId])).filter(Boolean))];
+  const byStudent = {};
+  for (let i = 0; i < sids.length; i += 30) {
+    const snap = await db.collection("callTasks").where("studentIds", "array-contains-any", sids.slice(i, i + 30)).get();
+    snap.docs.forEach((x) => { const k = { id: x.id, ...x.data() }; (k.studentIds || []).forEach((sid) => { (byStudent[sid] = byStudent[sid] || []).push(k); }); });
+  }
   const notes = {};
   for (const k of mine) {
-    const list = (byPhone[k.phone] || [])
-      .filter((o) => o.campaignId !== k.campaignId && inCallScope(caller, o.branch))
+    const related = new Map();
+    [...(byPhone[k.phone] || []), ...(k.studentIds || [k.studentId]).flatMap((sid) => byStudent[sid] || [])].forEach((o) => related.set(o.id, o));
+    const list = [...related.values()]
+      .filter((o) => o.id !== k.id && o.campaignId !== k.campaignId && inCallScope(caller, o.branch))
       .flatMap((o) => (o.history || []).map((h) => ({
         campaignTitle: o.campaignTitle || "", byName: h.byName || "", at: h.at?.toMillis?.() || 0, result: h.result || "", outcome: h.outcome || "", note: h.note || "",
       })))
