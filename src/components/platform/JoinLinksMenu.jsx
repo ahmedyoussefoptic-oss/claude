@@ -47,7 +47,8 @@ export default function JoinLinksMenu() {
         <div className="absolute z-30 mt-1 end-0 w-80 max-w-[calc(100vw-2rem)] bg-white border border-slate-200 rounded-xl shadow-lg p-2 space-y-1">
           <p className="text-[11px] text-slate-500 px-2 py-1">{t('platform.leads.links.hint')}</p>
           {rows.map(([id, name]) => {
-            const link = joinLink(id);
+            // A branch's link records «زيارة الفرع»; the all-branches link is the website's.
+            const link = joinLink(id, id ? 'WALK_IN' : '');
             return (
               <div key={id || 'all'} className="flex items-center gap-1 px-2 py-1.5 rounded-lg hover:bg-slate-50">
                 <span className={`flex-1 min-w-0 text-sm truncate ${isSpecialBranch(id) ? 'text-violet-700 font-medium bg-violet-50 rounded-md px-1.5 py-0.5' : 'text-slate-800'}`} title={link}>{name}</span>

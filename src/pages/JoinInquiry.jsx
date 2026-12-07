@@ -43,8 +43,11 @@ export default function JoinInquiry() {
     setError(null);
     try {
       const src = params.get('src');
+      let source = LEAD_SOURCES.includes(src) ? src : (params.get('ref') ? 'REFERRAL' : 'WEBSITE');
+      // A link that fixes the branch (?branch=) is the branch's own link given to parents there: a branch visit, not the website.
+      if (lockedBranch && source === 'WEBSITE') source = 'WALK_IN';
       const { data } = await httpsCallable(functions, 'submitLeadInquiry')({
-        ...form, students, source: LEAD_SOURCES.includes(src) ? src : (params.get('ref') ? 'REFERRAL' : 'WEBSITE'), campaign: params.get('c') || '', ref: params.get('ref') || '',
+        ...form, students, source, campaign: params.get('c') || '', ref: params.get('ref') || '',
       });
       setDone(data);
     } catch (err) {

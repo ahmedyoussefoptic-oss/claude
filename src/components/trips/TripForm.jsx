@@ -14,7 +14,7 @@ import { TRIP_STAGES, TRIP_PAY_METHODS, TRIP_GENDERS, tripConflicts, TRIP_BANK_L
 const EMPTY = {
   title: '', destination: '', objective: '', date: '', departTime: '07:30', returnTime: '13:00', meetingPoint: '',
   branches: [], departments: [], stages: [], capacity: '', fee: '', payDeadline: '', payMethods: ['BANK'],
-  bankDetails: '', refundPolicy: '', requirements: '', supervisors: [], buses: '', notes: '',
+  bankDetails: '', payLink: '', refundPolicy: '', requirements: '', supervisors: [], buses: '', notes: '',
   gender: 'ALL', pledgeRequired: false,
   en: { title: '', destination: '', objective: '', meetingPoint: '', requirements: '', bankDetails: '', refundPolicy: '' },
 };
@@ -172,6 +172,9 @@ function TripFormInner({ trip, tripPassword, allTrips, onClose, onSaved }) {
                   <Field label={t('trips.form.bankDetails')} hint={t('trips.form.bankDetailsHint')}><textarea rows={2} value={form.bankDetails} onChange={set('bankDetails')} className={inputCls} />{en('bankDetails', 2)}
                     {TRIP_BANK_LETTER_URL && <a href={TRIP_BANK_LETTER_URL} target="_blank" rel="noreferrer" className="mt-1 text-xs text-primary hover:underline inline-flex items-center gap-1"><FileText className="w-3.5 h-3.5" />{t('trips.bankLetterAttached')}</a>}
                   </Field>
+                )}
+                {form.payMethods.includes('BANK') && (
+                  <Field label={t('trips.form.payLink')} hint={t('trips.form.payLinkHint')}><input type="url" dir="ltr" value={form.payLink || ''} onChange={set('payLink')} placeholder="https://" className={inputCls} /></Field>
                 )}
                 <Field label={t('trips.form.refundPolicy')}><textarea rows={2} value={form.refundPolicy} onChange={set('refundPolicy')} className={inputCls} />{en('refundPolicy', 2)}</Field>
               </>

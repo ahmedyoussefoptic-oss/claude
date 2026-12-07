@@ -3426,6 +3426,8 @@ function cleanTrip(input) {
     payDeadline: day(d.payDeadline),
     payMethods: list(d.payMethods, TRIP_PAY_METHODS),
     bankDetails: str(d.bankDetails, 600),
+    // Optional online payment (Sadad) link shown to parents who pay by transfer.
+    payLink: /^https?:\/\/\S+$/i.test(str(d.payLink, 500)) ? str(d.payLink, 500) : "",
     refundPolicy: str(d.refundPolicy, 1000),
     requirements: str(d.requirements, 1000),
     supervisors: list(d.supervisors).slice(0, 30),
@@ -3769,7 +3771,7 @@ async function publicTripView(trip) {
     tripCode: trip.tripCode, title: trip.title, destination: trip.destination, objective: trip.objective,
     date: trip.date, dateLabel: formatTripDay(trip.date), departTime: trip.departTime, returnTime: trip.returnTime,
     meetingPoint: trip.meetingPoint, stages: trip.stages || [], fee: trip.fee, payDeadline: trip.payDeadline,
-    payDeadlineLabel: formatTripDay(trip.payDeadline), payMethods: trip.payMethods || [], bankDetails: trip.bankDetails,
+    payDeadlineLabel: formatTripDay(trip.payDeadline), payMethods: trip.payMethods || [], bankDetails: trip.bankDetails, payLink: trip.payLink || "",
     refundPolicy: trip.refundPolicy, requirements: trip.requirements, status: trip.status,
     en: trip.en || {},
     branches: trip.branches || [],

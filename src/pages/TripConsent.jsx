@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { httpsCallable } from 'firebase/functions';
-import { Bus, MapPin, Clock, CalendarDays, Wallet, Loader2, CheckCircle2, ShieldCheck, Paperclip, AlertTriangle, Info, Star, FileText } from 'lucide-react';
+import { Bus, MapPin, Clock, CalendarDays, Wallet, Loader2, CheckCircle2, ShieldCheck, Paperclip, AlertTriangle, Info, Star, FileText, ExternalLink } from 'lucide-react';
 import { format } from 'date-fns';
 import { ar as arLocale, enUS } from 'date-fns/locale';
 import { functions } from '../config/firebase';
@@ -322,6 +322,9 @@ export default function TripConsent() {
                             {payMethod === 'BANK' && (
                               <div className="bg-sky-50 border border-sky-100 rounded-xl p-3 space-y-2">
                                 {tx('bankDetails') && <p className="text-sm text-slate-700 whitespace-pre-wrap">{tx('bankDetails')}</p>}
+                                {trip.payLink && (
+                                  <a href={trip.payLink} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 py-2.5 rounded-xl bg-primary text-white text-sm font-medium hover:bg-primary-dark"><ExternalLink className="w-4 h-4" />{t('tripConsent.payOnline')}</a>
+                                )}
                                 {TRIP_BANK_LETTER_URL && (
                                   <a href={TRIP_BANK_LETTER_URL} target="_blank" rel="noreferrer" className="text-sm text-primary hover:underline flex items-center gap-1"><FileText className="w-4 h-4" />{t('trips.bankLetter')}</a>
                                 )}

@@ -92,7 +92,7 @@ export default function PlatformSettings() {
               <p className="text-xs text-slate-500">{hint}</p>
               {k === 'join' && (
                 <div className="flex flex-wrap gap-2">
-                  <select value={linkBranch} onChange={(e) => setLinkBranch(e.target.value)} className="px-3 py-1.5 border border-slate-200 rounded-lg text-sm bg-white"><option value="">{t('platform.leads.links.all')}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+                  <select value={linkBranch} onChange={(e) => { const b = e.target.value; setLinkBranch(b); setLinkSource((s) => (b && s === 'WEBSITE' ? 'WALK_IN' : !b && s === 'WALK_IN' ? 'WEBSITE' : s)); }} className="px-3 py-1.5 border border-slate-200 rounded-lg text-sm bg-white"><option value="">{t('platform.leads.links.all')}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
                   <select value={linkSource} onChange={(e) => setLinkSource(e.target.value)} className="px-3 py-1.5 border border-slate-200 rounded-lg text-sm bg-white">{LEAD_SOURCES.map((s) => <option key={s} value={s}>{t(`platform.leads.sources.${s}`)}</option>)}</select>
                 </div>
               )}
