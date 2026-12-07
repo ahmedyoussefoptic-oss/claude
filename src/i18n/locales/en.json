@@ -4158,6 +4158,8 @@
     },
     "callsList": "Calls ({{n}}) — {{filter}}",
     "editNote": "Edit comment",
+    "prevComments": "Earlier comments on this call",
+    "prevMore": "{{n}} older — open the card",
     "edited": "edited",
     "editedBy": "Edited by {{name}} on {{at}}",
     "del": {

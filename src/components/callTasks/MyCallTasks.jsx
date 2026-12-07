@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { collection, query, where, onSnapshot, doc, getDoc, Timestamp } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { format } from 'date-fns';
-import { Phone, MessageCircle, Loader2, CheckCircle2, PhoneMissed, PhoneOff, Clock, FileText, ChevronDown, ChevronUp, Flame, ListChecks, ShieldCheck, Users as UsersIcon, Timer, AlertTriangle, CalendarClock, Printer, Pencil, Check, X, RotateCcw } from 'lucide-react';
+import { Phone, MessageCircle, Loader2, CheckCircle2, PhoneMissed, PhoneOff, Clock, FileText, ChevronDown, ChevronUp, Flame, ListChecks, ShieldCheck, Users as UsersIcon, Timer, AlertTriangle, CalendarClock, Printer, Pencil, Check, X, RotateCcw, MessageSquareText } from 'lucide-react';
 import { db, functions } from '../../config/firebase';
 import useAuthStore from '../../stores/useAuthStore';
 import { callRoleOf } from '../../config/adminPermissions';
@@ -86,6 +86,26 @@ function EditableNote({ task, index, prefix = '', className = '' }) {
   );
 }
 
+// The comments staff left on earlier attempts, shown on the collapsed card so
+// the agent reads them before calling back (the last two, newest last).
+function PreviousComments({ task }) {
+  const { t } = useTranslation();
+  const notes = (task.history || []).filter((h) => h.note);
+  if (!notes.length) return null;
+  const shown = notes.slice(-2);
+  return (
+    <div className="mx-4 mb-3 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 space-y-1.5">
+      <p className="text-[11px] font-bold text-amber-800 flex items-center gap-1"><MessageSquareText className="w-3.5 h-3.5" />{t('callTasks.prevComments')}{notes.length > shown.length && <span className="font-normal text-amber-700"> ({t('callTasks.prevMore', { n: notes.length - shown.length })})</span>}</p>
+      {shown.map((h, i) => (
+        <div key={i}>
+          <p className="text-[11px] text-slate-500">{[h.byName, h.at?.toDate && format(h.at.toDate(), 'yyyy-MM-dd HH:mm'), t(`callTasks.results.${h.result}`, h.result)].filter(Boolean).join(' · ')}</p>
+          <p className="text-sm text-slate-800 whitespace-pre-line">{h.note}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // One call: the script, the parent's number, and the result in one step.
 function TaskCard({ task, campaign, open, onToggle, onComplaint }) {
   const { t } = useTranslation();
@@ -133,6 +153,7 @@ function TaskCard({ task, campaign, open, onToggle, onComplaint }) {
         <PhoneLink phone={task.phone} numberClassName="font-mono" className="text-sm text-slate-700" />
         {open ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
       </button>
+      {!open && <PreviousComments task={task} />}
       {open && (
         <div className="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3">
           <div className="flex flex-wrap gap-2">
@@ -158,7 +179,7 @@ function TaskCard({ task, campaign, open, onToggle, onComplaint }) {
           {task.lastReopen && <p className="text-xs bg-indigo-50 border border-indigo-100 text-indigo-800 rounded-lg px-2.5 py-1.5">{t('callTasks.reopen.by', { name: task.lastReopen.byName || '', at: format(task.lastReopen.at.toDate(), 'yyyy-MM-dd HH:mm') })}{task.lastReopen.note ? ` — ${task.lastReopen.note}` : ''}</p>}
           {(task.history || []).length > 0 && (
             <ul className="text-xs text-slate-500 space-y-0.5">
-              {task.history.map((h, i) => <li key={i}><EditableNote task={task} index={i} prefix={`${format(h.at.toDate(), 'yyyy-MM-dd HH:mm')} — ${t(`callTasks.results.${h.result}`)}`} /></li>)}
+              {task.history.map((h, i) => <li key={i}><EditableNote task={task} index={i} prefix={`${h.byName ? `${h.byName} · ` : ''}${format(h.at.toDate(), 'yyyy-MM-dd HH:mm')} — ${t(`callTasks.results.${h.result}`)}`} /></li>)}
             </ul>
           )}
 
