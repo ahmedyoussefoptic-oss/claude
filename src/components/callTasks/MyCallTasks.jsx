@@ -181,6 +181,8 @@ function TaskCard({ task, campaign, prior, open, onToggle, onComplaint }) {
           <p className="font-bold text-slate-900 flex flex-wrap items-center gap-2">
             {task.studentName}
             <span className="text-xs font-normal text-slate-500" dir="ltr">{task.grade}</span>
+            {task.support?.kind && <Pill className="bg-indigo-50 text-indigo-700 border-indigo-200">{t(`callTasks.supportKind.${task.support.kind}`)}</Pill>}
+            {task.support?.kind === 'ABSENT' && <Pill className={task.support.mark === 'S' ? 'bg-orange-50 text-orange-700 border-orange-200' : 'bg-rose-50 text-rose-700 border-rose-200'}>{t(`support.marks.${task.support.mark === 'S' ? 'S' : 'A'}`)}</Pill>}
             {task.priority === 'URGENT' && <Pill className="bg-rose-50 text-rose-700 border-rose-200"><Flame className="w-3 h-3 ml-0.5" />{t('callTasks.urgent')}</Pill>}
             {task.attempts > 0 && <Pill className="bg-amber-50 text-amber-800 border-amber-200">{t('callTasks.attempt', { n: task.attempts + 1 })}</Pill>}
             {task.lastReopen && <Pill className="bg-indigo-50 text-indigo-700 border-indigo-200"><RotateCcw className="w-3 h-3 ml-0.5" />{t('callTasks.reopen.tag')}</Pill>}

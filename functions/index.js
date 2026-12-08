@@ -7599,7 +7599,7 @@ async function addSupportCallTasks({ cycleId, cycleTitle, endDay, createdBy, cre
     id: x.id, campaignId: campRef.id, campaignTitle: title, reason: str(x.reason, 120), priority: x.kind === "ABSENT" ? "URGENT" : "NORMAL", phone: callPhone(x.phone), branch: x.branch || "",
     studentId: x.studentId, studentIds: [x.studentId], studentName: x.name, grade: [x.grade, x.className].filter(Boolean).join(" "),
     fileData: [{ name: x.name, data: { "سبب الاتصال": x.reason, "التفاصيل": x.detail, "البرنامج": x.program } }],
-    support: { cycleId, studentId: x.studentId, kind: x.kind, day: x.day || "" },
+    support: { cycleId, studentId: x.studentId, kind: x.kind, day: x.day || "", mark: x.mark || "" },
     status: "PENDING", assignedTo: null, assignedName: "", dueDay: today, dueAt: null, attempts: 0, noAnswerCount: 0, history: [], verifyPending: false, createdAt: now,
   }));
   if (agents.length) {

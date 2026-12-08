@@ -1659,8 +1659,8 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
   async function addCalls(cRef, c, rows) {
     if (!rows.length) return [];
     const program = (e) => `${typeName(e.type)} — ${c.title}`;
-    const items = rows.map(({ e, kind, day, detail }) => ({
-      id: `sup_${cRef.id}_${e.studentId}_${kind}${day ? `_${day}` : ""}`, kind, day: day || "", phone: e.phone, branch: e.branch, studentId: e.studentId,
+    const items = rows.map(({ e, kind, day, detail, mark }) => ({
+      id: `sup_${cRef.id}_${e.studentId}_${kind}${day ? `_${day}` : ""}`, kind, day: day || "", mark: kind === "ABSENT" ? (mark || "A") : "", phone: e.phone, branch: e.branch, studentId: e.studentId,
       name: e.name, grade: e.grade, className: e.className, program: program(e), detail: detail || "",
       reason: { ABSENT: "غياب عن الحصة", NO_REPLY: "لم يرد على طلب الموافقة", PLEDGE: "لم يوقّع التعهد" }[kind],
     }));
@@ -1711,7 +1711,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     }
     let callIds = [];
     if (c.absentCall !== false) {
-      callIds = await addCalls(cRef, c, rows.map((x) => ({ e: x.e, kind: "ABSENT", day, detail: `${dayLabel(day)}${gName[x.groupId] ? ` — ${gName[x.groupId]}` : ""}${timesText(x.e) ? ` — مرات الغياب: ${timesText(x.e)}` : ""}` }))).catch((err) => { console.error("support absence calls", err); return []; });
+      callIds = await addCalls(cRef, c, rows.map((x) => ({ e: x.e, kind: "ABSENT", day, mark: x.mark, detail: `${dayLabel(day)}${gName[x.groupId] ? ` — ${gName[x.groupId]}` : ""}${timesText(x.e) ? ` — مرات الغياب: ${timesText(x.e)}` : ""}` }))).catch((err) => { console.error("support absence calls", err); return []; });
       res.calls = callIds.length;
     }
     const now = Timestamp.now();

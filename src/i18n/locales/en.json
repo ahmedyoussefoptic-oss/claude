@@ -3827,6 +3827,11 @@
     }
   },
   "callTasks": {
+    "supportKind": {
+      "ABSENT": "Class absence calls",
+      "NO_REPLY": "No-answer calls (support programmes)",
+      "PLEDGE": "Pledge calls (support programmes)"
+    },
     "title": "Call tasks",
     "subtitle": "Customer-service calls to parents on topics set by management, with progress tracking and Bevatel call verification.",
     "tabs": {
