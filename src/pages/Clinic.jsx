@@ -46,7 +46,7 @@ function VisitCard({ v, t, onResend, busy, showStudent }) {
       {v.action && <p className="text-xs text-slate-600">{t('clinic.action')}: {v.action}</p>}
       {v.medication && <p className="text-xs text-slate-600">{t('clinic.medication')}: {v.medication} <span className="text-slate-400">({t(`clinic.consentSrc.${v.medConsent || 'PROFILE'}`)})</span></p>}
       {v.notes && <p className="text-xs text-slate-500">{v.notes}</p>}
-      <p className="text-[11px] text-slate-400">{[showStudent ? [v.gradeName, v.className, v.branchName].filter(Boolean).join(' • ') : '', v.nurseName && `${t('clinic.nurse')}: ${v.nurseName}`].filter(Boolean).join(' — ')}</p>
+      <p className="text-[11px] text-slate-400">{[showStudent ? [v.gradeName, v.className, v.branchName].filter(Boolean).join(' • ') : '', v.nurseName && `${t('clinic.doctor')}: ${v.nurseName}`].filter(Boolean).join(' — ')}</p>
     </div>
   );
 }
@@ -100,7 +100,7 @@ function StudentFile({ studentId, onClose, t }) {
         <button type="button" onClick={load} className="text-slate-400 hover:text-primary" title={t('common.refresh')}><RefreshCw className="w-4 h-4" /></button>
       </div>
 
-      {/* The alerts first: what the nurse must know before anything else. */}
+      {/* The alerts first: what the doctor must know before anything else. */}
       <div className={`rounded-2xl border p-4 ${hasAlert ? 'bg-red-50 border-red-200' : 'bg-slate-50 border-slate-200'}`}>
         <p className={`text-sm font-bold flex items-center gap-1.5 mb-2 ${hasAlert ? 'text-red-800' : 'text-slate-600'}`}><AlertTriangle className="w-4 h-4" />{t('clinic.alerts')}</p>
         {!p.exists ? <p className="text-sm text-slate-600">{t('clinic.noProfile')}</p> : (
@@ -316,7 +316,7 @@ function LogTab({ t }) {
   );
 }
 
-// «عيادة المدرسة»: the nurse finds a student, reads the health alerts, records
+// «عيادة المدرسة»: the doctor finds a student, reads the health alerts, records
 // the visit and tells the parent on WhatsApp; visits, reports and (for the
 // admins) who opened which file.
 export default function Clinic() {

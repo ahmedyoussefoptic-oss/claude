@@ -1121,7 +1121,7 @@
       "students": "Current students",
       "sped": "Special education"
     },
-    "perm_clinic": "School clinic (nurse)"
+    "perm_clinic": "School clinic (doctor)"
   },
   "settings": {
     "pageSubtitle": "Edit the branches, departments, and classifications used across the system's lists",
@@ -7540,7 +7540,7 @@
     "alerts": "Health alerts",
     "noProfile": "This student has no health profile yet. Ask the parent to fill it in (the «Ask the parent to update» button).",
     "none": "None",
-    "nurse": "Nurse",
+    "nurse": "Doctor",
     "history": "Clinic visits",
     "noVisits": "No visits.",
     "complaint": "Complaint",
@@ -7554,7 +7554,7 @@
       "PHONE": "phone consent"
     },
     "outcome": "Visit decision",
-    "notes": "Nurse notes (not sent to the parent)",
+    "notes": "Doctor's notes (not sent to the parent)",
     "notifyParent": "Notify the parent on WhatsApp",
     "notifyHint": "The message mentions the visit and what is needed only, with no medical detail. The details sit behind a link protected by the student's ID.",
     "kinds": {
@@ -7661,7 +7661,7 @@
     "last4": "Last 4 digits of the parent mobile registered at the school",
     "verifyHint": "We check that you are the registered parent to protect the student's health privacy.",
     "continue": "Continue",
-    "privacy": "A student's health data is confidential: only the clinic nurse and those responsible for the student's safety see it, and every access is logged.",
+    "privacy": "A student's health data is confidential: only the clinic doctor and those responsible for the student's safety see it, and every access is logged.",
     "student": "Student",
     "noProfile": "No health profile is recorded yet. Please fill in the details below.",
     "saved": "Health profile saved. Thank you.",

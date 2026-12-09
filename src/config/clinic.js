@@ -1,7 +1,7 @@
 import { httpsCallable } from 'firebase/functions';
 import { functions } from './firebase';
 
-// «عيادة المدرسة» — shared by the nurse's page (/clinic) and the parent's page
+// «عيادة المدرسة» — shared by the doctor's page (/clinic) and the parent's page
 // (/health). Keep in step with functions/clinic.js.
 export const C_KINDS = ['ILLNESS', 'INJURY', 'INCIDENT', 'CHECKUP'];
 export const C_OUTCOMES = ['RETURN', 'OBSERVE', 'LEAVE', 'HOSPITAL'];
@@ -17,7 +17,7 @@ export const C_OUTCOME_STYLE = {
 
 export const callClinic = (name, data) => httpsCallable(functions, name)(data).then((r) => r.data);
 
-// The nurse's section: users given the «عيادة المدرسة» permission, admins and
+// The doctor's section: users given the «عيادة المدرسة» permission, admins and
 // the owner (also enforced server-side).
 export const canSeeClinic = (u) => !!u && u.active !== false && (u.isOwner === true || u.role === 'ADMIN' || u.perms?.clinic === true);
 

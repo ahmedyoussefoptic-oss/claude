@@ -1,7 +1,7 @@
-// «عيادة المدرسة» — the school nurse's file for every student, the visits to
+// «عيادة المدرسة» — the school doctor's file for every student, the visits to
 // the clinic, and the WhatsApp notice that tells the parent.
 //
-// The nurse (users.perms.clinic, in her branches; admins and the owner in all)
+// The doctor (users.perms.clinic, in her branches; admins and the owner in all)
 // finds a student, sees the health alerts first (allergies, chronic illness,
 // medicines, emergency contact), records the visit (complaint, temperature,
 // action, medicine, outcome) and, with one tap, the parent is told on WhatsApp.
@@ -179,7 +179,7 @@ module.exports = function clinicModule(d) {
     const st = await studentOf(request.data?.studentId);
     if (!inBranch(u, st.branch)) throw new HttpsError("permission-denied", "هذا الطالب/ة في فرع لا تملك صلاحية عيادته.");
     const p = cleanProfile(request.data?.profile);
-    // The medicine consent is the parent's to give (public page); the nurse only records notes.
+    // The medicine consent is the parent's to give (public page); the doctor only records notes.
     const patch = { ...p, staffNotes: str(request.data?.profile?.staffNotes, 1000), updatedAt: Timestamp.now(), updatedBy: u.uid, updatedByName: u.name || "", source: "STAFF", studentId: st.id, studentName: st.name, branch: st.branch };
     await profiles().doc(st.id).set(patch, { merge: true });
     await logAccess(u, "SAVE_PROFILE", st);
@@ -202,7 +202,7 @@ module.exports = function clinicModule(d) {
       if (!(temperature >= 34 && temperature <= 43)) throw new HttpsError("invalid-argument", "درجة الحرارة بين 34 و43.");
     }
     const medication = str(dd.medication, 300);
-    // A medicine needs the parent's recorded consent, or the nurse confirms that she got it by phone.
+    // A medicine needs the parent's recorded consent, or the doctor confirms that she got it by phone.
     let medConsent = "";
     if (medication) {
       const p = (await profiles().doc(st.id).get()).data();
@@ -220,7 +220,7 @@ module.exports = function clinicModule(d) {
     };
     await ref.set(x);
     await logAccess(u, "VISIT", st, { visitId: ref.id });
-    // The parent's notice (the nurse may switch it off for a routine check-up).
+    // The parent's notice (the doctor may switch it off for a routine check-up).
     const notify = dd.notifyParent === undefined ? kind !== "CHECKUP" : dd.notifyParent === true;
     if (notify) {
       const parentNotice = await sendNotice({ student: st, subject: visitSubject(x), line: visitLine(x), meta: { visitId: ref.id } });
