@@ -525,6 +525,7 @@ const { normalizeSla, businessMs, addBusinessMs } = require("./businessTime");
 const { cleanReportRows, mergeQueueHops, matchReportCalls, isShortNumber, phoneTail } = require("./bevatelImport");
 const meetingsModule = require("./meetings");
 const surveysModule = require("./surveys");
+const visitFlowModule = require("./visitFlow");
 const { meetingDeliveryUpdate } = meetingsModule;
 async function loadSla() {
   const snap = await db.collection("settings").doc("sla").get();
@@ -5317,9 +5318,40 @@ async function upsertLeadFromPublic(d, label) {
   return { ref, code, existing: false, lead: { stage: "INQUIRY" }, students, parentName, phone };
 }
 
+// A family that registers through the branch's own link (/join?branch=…, source
+// WALK_IN) and had no file before is at the branch now: a visit (status
+// SCHEDULED, no slot) is opened at once so reception sees it in «زيارات
+// الفروع», confirms the arrival and starts the new-customer flow
+// (functions/visitFlow.js). A family that already has a file is not re-listed.
 exports.submitLeadInquiry = onCall(async (request) => {
-  const { code, existing } = await upsertLeadFromPublic(request.data || {}, "استفسار من النموذج الإلكتروني");
-  return existing ? { code, existing: true } : { code };
+  const d = request.data || {};
+  const lead = await upsertLeadFromPublic(d, "استفسار من النموذج الإلكتروني");
+  if (lead.existing) return { code: lead.code, existing: true };
+  const branch = str(d.branch, 40);
+  if (d.walkIn !== true || d.source !== "WALK_IN" || !branch) return { code: lead.code };
+  try {
+    const branchSnap = await db.collection("branches").doc(branch).get();
+    if (!branchSnap.exists) return { code: lead.code };
+    const now = Timestamp.now();
+    const students = studentsSummary(lead.students);
+    const visitRef = await db.collection("leadVisits").add({
+      type: "VISIT", at: now, dayKey: riyadhDay(), branch, host: "", notes: "", leadId: lead.ref.id, leadCode: lead.code, parentName: lead.parentName, phone: lead.phone, students,
+      assignedToName: "", status: "SCHEDULED", appointmentId: null, source: "BRANCH_LINK", walkIn: true, reminderCount: 0,
+      createdAt: now, createdByName: "ولي الأمر (رابط الفرع)", updatedAt: now,
+    });
+    await lead.ref.update({ visitAt: now, nextVisitId: visitRef.id, updatedAt: now });
+    await lead.ref.collection("activity").add({ type: "VISIT", text: "سجّل بياناته عبر رابط الفرع — بانتظار تأكيد الاستقبال", byName: "ولي الأمر (رابط الفرع)", at: now });
+    const users = await loadActiveUsers();
+    const to = users.filter((u) => u.role === "RECEPTIONIST" && coversBranch(u, branch)).map((u) => u.id);
+    await notifyUsers(to.length ? to : users.filter((u) => u.isPrincipal === true && coversBranch(u, branch)).map((u) => u.id), {
+      title: "عميل جديد سجّل بياناته عبر رابط الفرع",
+      body: `${lead.parentName} — ${students}. أكّد وصوله من «زيارات الفروع».`, complaintId: visitRef.id, type: "LEAD_VISIT_WALKIN",
+    });
+    return { code: lead.code, walkIn: true };
+  } catch (err) {
+    console.error("walk-in visit", err.message);
+    return { code: lead.code };
+  }
 });
 
 // --- School visit request link (/school-visit) -------------------------------
@@ -5467,7 +5499,7 @@ async function academicMeeting(raw, branch, actor) {
   return { id, name: m.name || "", note, at: Timestamp.now(), byName: actor.name || "", byId: actor.uid || null };
 }
 
-async function applyLeadVisitOutcome(visitRef, visit, status, actor, { reason = "", interest = "", metBy = null, note = "", academic = null } = {}) {
+async function applyLeadVisitOutcome(visitRef, visit, status, actor, { reason = "", interest = "", metBy = null, note = "", academic = null, log = true } = {}) {
   const now = Timestamp.now();
   const upd = { status, statusAt: now, statusByName: actor.name, updatedAt: now };
   if (status === "ARRIVED") Object.assign(upd, { arrivedAt: now, arrivedByName: actor.name });
@@ -5503,7 +5535,7 @@ async function applyLeadVisitOutcome(visitRef, visit, status, actor, { reason = 
   }
   const when = visit.at?.toMillis ? formatRiyadh(visit.at.toMillis()) : "";
   const extra = status === "ATTENDED" ? `${upd.metByName ? ` — استقبلها: ${upd.metByName}` : ""}${academic ? ` — الشؤون الأكاديمية: ${academic.name}: ${academic.note}` : ""}` : status === "CANCELLED" && reason ? `: ${reason}` : "";
-  await leadRef.collection("activity").add({ type: "VISIT", text: `${LEAD_VISIT_LOG[status] || status} (${LEAD_VISIT_TYPES[visit.type] || ""} — ${when})${extra}${note ? ` — ${note}` : ""}`, byName: actor.name, byId: actor.uid || null, at: now });
+  if (log) await leadRef.collection("activity").add({ type: "VISIT", text: `${LEAD_VISIT_LOG[status] || status} (${LEAD_VISIT_TYPES[visit.type] || ""} — ${when})${extra}${note ? ` — ${note}` : ""}`, byName: actor.name, byId: actor.uid || null, at: now });
 }
 
 // The branch's new-registration visits from 30 days ago to 30 days ahead.
@@ -5514,11 +5546,22 @@ exports.listBranchLeadVisits = onCall(async (request) => {
   const snap = await db.collection("leadVisits").where("dayKey", ">=", riyadhDay(-30)).where("dayKey", "<=", riyadhDay(30)).get();
   const ms = (t) => t?.toMillis?.() || null;
   const platform = hasPage(u, "leads");
+  const uid = request.auth.uid;
+  // An officer the visit was sent to sees it even when it is another branch's.
+  const mine = (v) => TRACK_IDS.some((t) => v.flow?.tracks?.[t]?.userId === uid);
+  const seen = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((v) => v.status !== "CANCELLED" && (platform || coversBranch(u, v.branch) || mine(v)));
+  // The officers a branch's visit can be sent to (new-customer flow).
+  const users = await loadActiveUsers();
+  const staff = {};
+  for (const b of new Set(seen.map((v) => v.branch))) {
+    staff[b] = Object.fromEntries(TRACK_IDS.map((t) => [t, visitFlowModule.staffPool(users, b, t).map((x) => ({ id: x.id, name: x.name || "", jobTitle: x.jobTitle || "" }))]));
+  }
   return {
-    platform,
-    visits: snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-      .filter((v) => v.status !== "CANCELLED" && (platform || coversBranch(u, v.branch)))
+    platform, staff,
+    visits: seen
       .map((v) => ({
+        walkIn: v.walkIn === true, flow: visitFlowModule.flowOut(v),
+        can: { manage: flowManager(u, v.branch), academic: platform || v.flow?.tracks?.academic?.userId === uid || (u.isPrincipal === true && coversBranch(u, v.branch)), admin: platform || v.flow?.tracks?.admin?.userId === uid || (u.isPrincipal === true && coversBranch(u, v.branch)) },
         id: v.id, leadId: platform ? v.leadId : null, leadCode: v.leadCode || "", type: v.type, at: ms(v.at), dayKey: v.dayKey, branch: v.branch,
         status: v.status, parentName: v.parentName || "", phone: v.phone || "", students: v.students || "", host: v.host || "", notes: v.notes || "",
         source: v.source || "", assignedToName: v.assignedToName || "", arrivedAt: ms(v.arrivedAt), arrivedByName: v.arrivedByName || "",
@@ -5586,6 +5629,11 @@ exports.leadVisitAction = onCall(async (request) => {
   }
   return { ok: true };
 });
+
+const TRACK_IDS = ["academic", "admin"];
+// Who runs the new-customer flow (reason, notifying the officers, ending the
+// visit): reception, the branch principal and platform users.
+const flowManager = (u, branch) => hasPage(u, "leads") || ((u.role === "RECEPTIONIST" || u.role === "ADMIN" || u.isPrincipal === true) && coversBranch(u, branch));
 
 // --- Platform data for the owner's student record ----------------------------
 // Everything about one current student across the system (complaints, tech,
@@ -8718,6 +8766,11 @@ Object.assign(exports, require("./withdrawals")({
   db, Timestamp, FieldValue, HttpsError, onCall, onSchedule, str, callerHasBranch, callerAll, normalizeDigits, studentGrade, studentSection,
   branchResolver, notifyUsers, loadActiveUsers, nextRecordNumber, uploadPublicAttachment, getBucket: () => getStorage().bucket(), coversStage, coversCurriculum, hasPlatform, hasPage,
   taqnyatSend, waParam, toIntlNumber, WA_API_ENABLED, WA_SECRETS, PUBLIC_APP_URL, SCHOOL_NAME,
+}));
+// «مسار زيارة العميل الجديد» — see functions/visitFlow.js.
+Object.assign(exports, visitFlowModule({
+  db, Timestamp, HttpsError, onCall, str, loadActiveUsers, notifyUsers, taqnyatSend, waParam, toIntlNumber, WA_API_ENABLED, WA_SECRETS, PUBLIC_APP_URL,
+  applyLeadVisitOutcome, flowManager, coversBranch, hasPage,
 }));
 // «عيادة المدرسة» — see functions/clinic.js.
 Object.assign(exports, require("./clinic")({

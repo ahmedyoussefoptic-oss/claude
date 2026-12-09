@@ -13,7 +13,7 @@ const card = 'w-full max-w-xl bg-white rounded-2xl border border-slate-100 shado
 const digits = (v) => String(v || '').replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)).replace(/\D/g, '');
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(new Date());
 const logoUrl = () => new URL(logo, window.location.origin).href;
-const ACKS = ['data', 'contact', 'letter', 'handover'];
+const ACKS = ['data', 'contact', 'letter', 'clearance', 'handover'];
 
 function Label({ children, required }) {
   return <label className="block text-sm font-medium text-slate-700 mb-1">{children}{required && <span className="text-red-500"> *</span>}</label>;

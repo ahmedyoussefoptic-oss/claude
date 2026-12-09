@@ -4,14 +4,12 @@ import { Link } from 'react-router-dom';
 import { httpsCallable } from 'firebase/functions';
 import { format } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
-import { UserPlus, Armchair, Handshake, UserX, CheckCircle2, DoorOpen, Loader2, FolderOpen, MapPin, User, CalendarClock } from 'lucide-react';
+import { UserPlus, Armchair, Handshake, UserX, DoorOpen, Loader2, FolderOpen, MapPin, User, CalendarClock, GraduationCap, Briefcase, Link2, ClipboardList, Star, HeartHandshake, Copy, Send } from 'lucide-react';
 import { functions } from '../../config/firebase';
-import useAuthStore from '../../stores/useAuthStore';
 import { formatMinutes } from '../../utils/duration';
-import { INTEREST_LEVELS } from '../../config/platform';
-import StaffPicker from './StaffPicker';
 import PhoneLink from '../common/PhoneLink';
-import AcademicMeeting, { academicReady } from './AcademicMeeting';
+import VisitFlowDialog from './VisitFlowDialog';
+import { FLOW_TRACKS, trackState } from './visitFlow';
 
 // A new-registration visit (leadVisits) on «زيارات الفروع», as returned by
 // listBranchLeadVisits: the family's appointment, arrival, who received
@@ -19,66 +17,14 @@ import AcademicMeeting, { academicReady } from './AcademicMeeting';
 export const LEAD_OPEN = ['REQUESTED', 'SCHEDULED', 'CONFIRMED'];
 const minutesBetween = (a, b) => Math.max(0, Math.round((b - a) / 60000));
 const call = (data) => httpsCallable(functions, 'leadVisitAction')(data);
+const callFlow = (data) => httpsCallable(functions, 'leadVisitFlow')(data).then((r) => r.data);
 
-function ReceiveDialog({ v, platform, onClose, onDone }) {
-  const { t } = useTranslation();
-  const { user, userData } = useAuthStore();
-  const [ids, setIds] = useState(() => (userData?.role === 'RECEPTIONIST' || !user?.uid ? [] : [user.uid]));
-  const [note, setNote] = useState('');
-  const [interest, setInterest] = useState('');
-  const [academic, setAcademic] = useState({ id: '', note: '' });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const save = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await call({ visitId: v.id, action: 'attended', metByIds: ids, note, interest, academic });
-      onDone();
-    } catch (err) {
-      setError(err.message);
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="fixed inset-0 bg-slate-900/50 z-[100] flex items-center justify-center p-4" onClick={(e) => e.stopPropagation()}>
-      <div className="w-full max-w-md max-h-full overflow-y-auto bg-white rounded-2xl shadow-2xl p-5 space-y-3">
-        <h3 className="font-bold text-slate-900 flex items-center gap-2"><Handshake className="w-5 h-5 text-teal-600" />{t('branchVisits.lead.receiveTitle')}</h3>
-        <p className="text-sm text-slate-600">{v.parentName} — {v.students}</p>
-        <StaffPicker visit={{ branch: v.branch, assignedTo: [] }} value={ids} onChange={setIds} label={t('branchVisits.lead.receivedBy')} />
-        <AcademicMeeting branch={v.branch} value={academic} onChange={setAcademic} />
-        {platform && (
-          <div>
-            <label className="block text-xs text-slate-600 mb-1">{t('branchVisits.lead.interest')}</label>
-            <select value={interest} onChange={(e) => setInterest(e.target.value)} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm">
-              <option value="">—</option>
-              {INTEREST_LEVELS.map((x) => <option key={x} value={x}>{t(`platform.leads.interest.${x}`)}</option>)}
-            </select>
-          </div>
-        )}
-        <div>
-          <label className="block text-xs text-slate-600 mb-1">{t('branchVisits.receptionNote')}</label>
-          <textarea rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm" />
-        </div>
-        <p className="text-xs text-slate-500">{t('branchVisits.lead.receiveHint')}</p>
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        <div className="flex justify-end gap-2">
-          <button onClick={onClose} className="px-4 py-2 text-sm rounded-xl border border-slate-300 bg-white">{t('common.cancel')}</button>
-          <button disabled={busy || !ids.length || !academicReady(academic)} onClick={save} className="px-5 py-2 text-sm rounded-xl bg-teal-600 text-white font-medium flex items-center gap-2 disabled:opacity-50">
-            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}{t('branchVisits.lead.receive')}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export default function LeadVisitRow({ v, branchName, now, todayKey, platform, onChanged }) {
+export default function LeadVisitRow({ v, branchName, now, todayKey, platform, staff, onChanged }) {
   const { t, i18n } = useTranslation();
   const dateLocale = i18n.language === 'ar' ? ar : enUS;
   const [busy, setBusy] = useState('');
   const [error, setError] = useState(null);
-  const [receiving, setReceiving] = useState(false);
+  const [flowOpen, setFlowOpen] = useState(false);
   const waiting = v.status === 'ARRIVED';
   const open = LEAD_OPEN.includes(v.status);
   const due = v.dayKey <= todayKey; // today's (or a past day's) appointment
@@ -99,7 +45,28 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, o
     }
   };
 
-  const tone = waiting ? 'rose' : v.status === 'ATTENDED' ? 'teal' : v.status === 'NO_SHOW' ? 'slate' : v.status === 'REQUESTED' ? 'amber' : 'emerald';
+  // The parent's thank-you + rating message after the visit: send it again or copy its link.
+  const [note, setNote] = useState('');
+  const feedbackRun = (action) => async (e) => {
+    e.stopPropagation();
+    setBusy(action);
+    setError(null);
+    setNote('');
+    try {
+      const r = await callFlow({ visitId: v.id, action });
+      if (action === 'link') { await navigator.clipboard.writeText(r.link); setNote(t('branchVisits.flow.feedback.copied')); }
+      else setNote(r.wa === 'sent' ? t('branchVisits.flow.feedback.resent') : t('branchVisits.flow.feedback.resentNo', { why: '' }));
+      onChanged();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy('');
+    }
+  };
+  const flow = v.flow || { tracks: {} };
+  const fb = v.status === 'ATTENDED' ? flow.feedback : null;
+  const awaitingArrival = v.walkIn && v.status === 'SCHEDULED';
+  const tone = waiting ? 'rose' : v.status === 'ATTENDED' ? 'teal' : v.status === 'NO_SHOW' ? 'slate' : v.status === 'REQUESTED' || awaitingArrival ? 'amber' : 'emerald';
   const pill = {
     rose: 'bg-rose-100 text-rose-700 border-rose-200', teal: 'bg-teal-100 text-teal-700 border-teal-200', slate: 'bg-slate-100 text-slate-600 border-slate-200',
     amber: 'bg-amber-50 text-amber-700 border-amber-200', emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -108,14 +75,15 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, o
   const btn = 'px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 disabled:opacity-50';
 
   return (
-    <li className={`p-4 flex flex-col md:flex-row md:items-center gap-3 ${waiting ? 'bg-rose-50/40' : 'bg-emerald-50/20'}`}>
+    <li className={`p-4 flex flex-col md:flex-row md:items-center gap-3 border-s-4 border-emerald-500 ${waiting ? 'bg-rose-50/40' : awaitingArrival ? 'bg-amber-50/40' : 'bg-emerald-50/30'}`}>
       <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${waiting ? 'bg-rose-100 text-rose-600' : 'bg-emerald-100 text-emerald-700'}`}>
         <Icon className="w-5 h-5" />
       </div>
       <div className="flex-1 min-w-0 space-y-0.5">
         <p className="font-bold text-slate-900 flex flex-wrap items-center gap-2">
           {v.parentName}
-          <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-600 text-white">{t('branchVisits.lead.badge')}</span>
+          <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-600 text-white inline-flex items-center gap-1"><UserPlus className="w-3 h-3" />{t('branchVisits.lead.badge')}</span>
+          {v.walkIn && <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-white text-emerald-700 border border-emerald-300 inline-flex items-center gap-1"><Link2 className="w-3 h-3" />{t('branchVisits.flow.walkInBadge')}</span>}
           {v.phone && <PhoneLink phone={v.phone} className="text-sm font-normal text-slate-500" />}
         </p>
         <p className="text-sm text-slate-600">{t('branchVisits.lead.studentsLine', { students: v.students || '—', branch: branchName(v.branch) })}</p>
@@ -128,9 +96,40 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, o
         {v.notes && <p className="text-xs text-slate-500">{v.notes}</p>}
         {v.status === 'ATTENDED' && v.metByName && <p className="text-sm font-medium text-teal-700 mt-1">{t('branchVisits.lead.receivedBy')}: {v.metByName}</p>}
         {v.academicMet && <p className="text-xs text-indigo-800 mt-0.5">{t('academicMeet.line', { name: v.academicMet.name })}: {v.academicMet.note}</p>}
+        {(flow.reason || FLOW_TRACKS.some((tr) => flow.tracks?.[tr])) && (
+          <p className="text-xs flex flex-wrap items-center gap-1.5 pt-1">
+            {flow.reason && <span className="px-2 py-0.5 rounded-md bg-white border border-emerald-200 text-emerald-800 inline-flex items-center gap-1"><ClipboardList className="w-3 h-3" />{t(`branchVisits.flow.reasons.${flow.reason}`)}</span>}
+            {FLOW_TRACKS.filter((tr) => flow.tracks?.[tr]).map((tr) => {
+              const st = trackState(flow.tracks[tr]);
+              const Icon = tr === 'academic' ? GraduationCap : Briefcase;
+              return <span key={tr} className={`px-2 py-0.5 rounded-md border inline-flex items-center gap-1 ${st === 'DONE' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : st === 'ACK' ? 'bg-sky-50 border-sky-200 text-sky-700' : 'bg-amber-50 border-amber-200 text-amber-700'}`}><Icon className="w-3 h-3" />{flow.tracks[tr].userName} · {t(`branchVisits.flow.state.${st}`)}</span>;
+            })}
+          </p>
+        )}
+        {fb && (
+          <div className={`mt-1.5 rounded-xl border p-2.5 text-xs space-y-1 ${fb.submittedAt ? 'bg-amber-50/70 border-amber-200' : 'bg-violet-50 border-violet-200'}`}>
+            {fb.submittedAt ? (
+              <>
+                <p className="font-bold text-amber-900 flex items-center gap-1"><Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />{t('branchVisits.flow.feedback.rated', { avg: fb.avg })}{fb.intent && <span className="font-normal text-slate-600"> · {t('branchVisits.flow.feedback.intent')}: {t(`visitFeedback.intents.${fb.intent}`)}</span>}</p>
+                {fb.comment && <p className="text-slate-700">{t('branchVisits.flow.feedback.comment')}: {fb.comment}</p>}
+              </>
+            ) : (
+              <>
+                <p className="text-violet-900 flex items-center gap-1"><HeartHandshake className="w-3.5 h-3.5" />{t(`branchVisits.flow.feedback.wa.${fb.wa || 'skipped'}`)} · {t('branchVisits.flow.feedback.waiting')}</p>
+                {v.can?.manage && (
+                  <div className="flex flex-wrap gap-1.5">
+                    <button disabled={!!busy} onClick={feedbackRun('resend')} className={`${btn} bg-violet-600 text-white`}>{busy === 'resend' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}{t('branchVisits.flow.feedback.resend')}</button>
+                    <button disabled={!!busy} onClick={feedbackRun('link')} className={`${btn} bg-white border border-violet-300 text-violet-700`}>{busy === 'link' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Copy className="w-3.5 h-3.5" />}{t('branchVisits.flow.feedback.copyLink')}</button>
+                  </div>
+                )}
+              </>
+            )}
+            {note && <p className="text-emerald-700">{note}</p>}
+          </div>
+        )}
       </div>
       <div className="md:text-left shrink-0 space-y-1">
-        <span className={`inline-block px-2.5 py-1 rounded-md text-xs font-medium border ${pill}`}>{t(`branchVisits.lead.status.${v.status}`, v.status)}</span>
+        <span className={`inline-block px-2.5 py-1 rounded-md text-xs font-medium border ${pill}`}>{awaitingArrival ? t('branchVisits.flow.waitingArrival') : t(`branchVisits.lead.status.${v.status}`, v.status)}</span>
         {v.status === 'REQUESTED' && <p className="text-[11px] text-amber-700 max-w-xs">{t('branchVisits.lead.requestedHint')}</p>}
         {v.arrivedAt && (
           <p className="text-xs text-slate-500">{t('branchVisits.lead.arrivedAt')} <span dir="ltr">{time(v.arrivedAt)}</span>{v.arrivedByName && ` · ${v.arrivedByName}`}</p>
@@ -144,14 +143,14 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, o
         )}
         {['ATTENDED', 'NO_SHOW'].includes(v.status) && v.statusByName && <p className="text-[11px] text-slate-400">{t('branchVisits.lead.recordedBy', { name: v.statusByName })}</p>}
         <div className="flex flex-wrap gap-1.5 md:justify-end">
-          {open && due && (
+          {((open && due) || v.status === 'NO_SHOW') && (
             <button disabled={!!busy} onClick={run('arrived')} className={`${btn} bg-rose-600 text-white`}>
-              {busy === 'arrived' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <DoorOpen className="w-3.5 h-3.5" />}{t('branchVisits.lead.arrived')}
+              {busy === 'arrived' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <DoorOpen className="w-3.5 h-3.5" />}{t(v.walkIn ? 'branchVisits.flow.confirmArrival' : 'branchVisits.lead.arrived')}
             </button>
           )}
-          {(waiting || (open && due) || v.status === 'NO_SHOW') && (
-            <button disabled={!!busy} onClick={(e) => { e.stopPropagation(); setReceiving(true); }} className={`${btn} ${waiting ? 'bg-teal-600 text-white' : 'bg-white border border-teal-300 text-teal-700 hover:bg-teal-50'}`}>
-              <Handshake className="w-3.5 h-3.5" />{t('branchVisits.lead.receive')}
+          {waiting && (
+            <button disabled={!!busy} onClick={(e) => { e.stopPropagation(); setFlowOpen(true); }} className={`${btn} bg-teal-600 text-white`}>
+              <ClipboardList className="w-3.5 h-3.5" />{t(v.can?.manage ? 'branchVisits.flow.manage' : 'branchVisits.flow.open')}
             </button>
           )}
           {open && v.at && v.at < now && (
@@ -170,7 +169,7 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, o
         )}
         {error && <p className="text-xs text-red-600 max-w-xs">{error}</p>}
       </div>
-      {receiving && <ReceiveDialog v={v} platform={platform} onClose={() => setReceiving(false)} onDone={() => { setReceiving(false); onChanged(); }} />}
+      {flowOpen && <VisitFlowDialog v={v} staff={staff} onClose={() => setFlowOpen(false)} onChanged={onChanged} />}
     </li>
   );
 }

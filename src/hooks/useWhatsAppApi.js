@@ -25,6 +25,8 @@ export const DEFAULT_WA_API = {
     supportConsent: '', // empty: the consent request goes on the support / meeting template
     mntTechAssigned: '', // empty until approved: managers send the technician's link from their own WhatsApp
     procPurchaseOrder: '', // empty until approved: procurement shares the order's link from their own WhatsApp
+    visitFeedback: '', // empty: the thank-you + rating message goes on the support / meeting notice template
+    visitorNotice: '', // empty until approved: a new customer's officers get the in-system notice only
     clinicNotice: '', // empty: clinic messages go on the support / meeting notice template
     withdrawalNotice: '', // empty: withdrawal messages go on the support / meeting notice template
     callDailyReport: '', // empty: the call centre's daily report is not sent until its template is approved

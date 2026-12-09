@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { format } from 'date-fns';
-import { Loader2, Printer, Phone, CalendarClock, CheckCircle2, PauseCircle, Crown, UserCheck, FolderCheck, Handshake, XCircle, Paperclip, MessageCircle, FileText } from 'lucide-react';
+import { PenLine, Loader2, Printer, Phone, CalendarClock, CheckCircle2, PauseCircle, Crown, UserCheck, FolderCheck, Handshake, XCircle, Paperclip, MessageCircle, FileText } from 'lucide-react';
 import { Modal, Field, Pill, inputCls, btn } from '../platform/ui';
 import PhoneLink from '../common/PhoneLink';
 import SignaturePad from '../common/SignaturePad';
@@ -22,6 +22,28 @@ export const printRequest = (r, siblings = []) => openPrint(withdrawalFormHtml({
   reasons: r.reasons, reasonNote: r.reasonNote, newSchool: r.newSchool, expectedDate: r.expectedDate, contactTime: r.contactTime, signatureUrl: r.signatureUrl, signedAt: r.signedAt,
 }, { logoUrl: logoUrl(), office: r }));
 
+// The branch's administrative manager and academic manager sign the request by
+// hand (and write the comment after contacting the parent) before it can go to
+// upper management for approval.
+function SignoffFields({ sign, setSign, adminPad, acadPad, t }) {
+  const nameCls = 'w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm';
+  return (
+    <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 space-y-3">
+      <p className="text-sm font-bold text-emerald-900 flex items-center gap-1.5"><PenLine className="w-4 h-4" />{t('withdrawals.signoff.title')}</p>
+      <p className="text-xs text-slate-600">{t('withdrawals.signoff.hint')}</p>
+      <div className="grid md:grid-cols-2 gap-3">
+        {[['admin', adminPad], ['academic', acadPad]].map(([k, pad]) => (
+          <div key={k} className="space-y-1.5">
+            <label className="block text-xs font-medium text-slate-700">{t(`withdrawals.signoff.${k}`)} <span className="text-red-500">*</span></label>
+            <input value={sign[k]} onChange={(e) => setSign((s) => ({ ...s, [k]: e.target.value }))} placeholder={t('withdrawals.signoff.namePh')} className={nameCls} />
+            <SignaturePad ref={pad} height={110} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // One request: the parent's form, every contact and decision, and what the
 // viewer can do now (call / meet, decide, the CEO's decision, the file).
 export default function WithdrawalDetails({ request: r, all = [], onClose, onChanged }) {
@@ -33,6 +55,10 @@ export default function WithdrawalDetails({ request: r, all = [], onClose, onCha
   const [dec, setDec] = useState({ decision: '', note: '', followUpAt: local(Date.now() + 2 * 86400e3), requests: '' });
   const [exec, setExec] = useState({ decision: '', note: '', followUpAt: local(Date.now() + 86400e3) });
   const [prepNote, setPrepNote] = useState('');
+  const [prep, setPrep] = useState({ formReceived: false, clearanceReceived: false });
+  const [sign, setSign] = useState({ admin: '', academic: '' });
+  const adminPad = useRef(null);
+  const acadPad = useRef(null);
   const [hand, setHand] = useState({ receiverName: r.parent?.name || '', relation: r.parent?.relation || 'FATHER', receiverId: '', hasLetter: !!r.letter, note: '' });
   const [handLetter, setHandLetter] = useState(null);
   const [cancelReason, setCancelReason] = useState('');
@@ -53,6 +79,11 @@ export default function WithdrawalDetails({ request: r, all = [], onClose, onCha
   const execText = () => `${t('withdrawals.exec.shareTitle')}\n${r.code} — ${r.student.name} (${r.branchName})\n${t('withdrawals.parent')}: ${r.parent.name}\n${t('withdrawals.reasons')}: ${(r.reasons || []).map((k) => W_REASON_AR[k]).join('، ')}\n${t('withdrawals.exec.requests')}: ${r.decision?.requests || ''}`;
 
   const can = r.can || {};
+  const signoffData = () => {
+    if (adminPad.current?.isEmpty() || acadPad.current?.isEmpty()) { setError(t('withdrawals.signoff.signRequired')); return null; }
+    return { admin: { name: sign.admin, signature: { mimeType: 'image/png', base64Data: adminPad.current.toPng() } }, academic: { name: sign.academic, signature: { mimeType: 'image/png', base64Data: acadPad.current.toPng() } } };
+  };
+  const signNamed = sign.admin.trim().length >= 3 && sign.academic.trim().length >= 3;
   const section = 'border border-slate-100 rounded-2xl p-4 space-y-2';
 
   return (
@@ -108,6 +139,18 @@ export default function WithdrawalDetails({ request: r, all = [], onClose, onCha
           </ul>
         )}
         {r.decision && <p className="text-sm"><b>{t('withdrawals.decisionLabel')}:</b> {t(`withdrawals.decisions.${r.decision.type}`)}{r.decision.followUpAt ? <> — <span dir="ltr">{dt(r.decision.followUpAt)}</span></> : ''} <span className="text-slate-400">({r.decision.byName}, <span dir="ltr">{dt(r.decision.at)}</span>)</span>{(r.decision.requests || r.decision.note) && <span className="block text-slate-700 whitespace-pre-wrap">{r.decision.requests || r.decision.note}</span>}</p>}
+        {r.signoff && (
+          <div className="text-sm bg-emerald-50/60 border border-emerald-100 rounded-xl p-2.5 space-y-1.5">
+            <p className="font-bold text-emerald-900 flex items-center gap-1.5"><PenLine className="w-4 h-4" />{t('withdrawals.signoff.done')} <span className="font-normal text-slate-400 text-xs">({r.signoff.byName}, <span dir="ltr">{dt(r.signoff.at)}</span>)</span></p>
+            <p className="text-slate-800 whitespace-pre-wrap">{r.signoff.comment}</p>
+            <div className="grid grid-cols-2 gap-2">{['admin', 'academic'].map((k) => (
+              <div key={k} className="bg-white rounded-lg border border-emerald-100 p-1.5 text-center">
+                <p className="text-[11px] text-slate-500">{t(`withdrawals.signoff.${k}`)}: <b className="text-slate-800">{r.signoff[k].name}</b></p>
+                {r.signoff[k].signatureUrl && <img src={r.signoff[k].signatureUrl} alt="" className="h-12 mx-auto" />}
+              </div>
+            ))}</div>
+          </div>
+        )}
         {r.exec && <p className="text-sm text-violet-800"><b>{t('withdrawals.exec.title')}:</b> {t(`withdrawals.exec.decisions.${r.exec.decision}`)} — {r.exec.note} <span className="text-slate-400">({r.exec.byName})</span></p>}
         {r.file && <p className="text-sm text-teal-700"><b>{t('withdrawals.fileReady')}</b> <span dir="ltr">{dt(r.file.readyAt)}</span> — {r.file.preparedByName}{r.file.note ? ` · ${r.file.note}` : ''}</p>}
         {r.handover && <p className="text-sm text-slate-700"><b>{t('withdrawals.handedTo')}</b> {r.handover.receiverName} · <span dir="ltr">{dt(r.handover.at)}</span> · {r.handover.byName}{r.handover.signature?.fileUrl && <a href={r.handover.signature.fileUrl} target="_blank" rel="noreferrer" className="text-primary ms-2">{t('withdrawals.signature')}</a>}</p>}
@@ -144,9 +187,15 @@ export default function WithdrawalDetails({ request: r, all = [], onClose, onCha
               </div>
               {dec.decision === 'THINK' && <Field label={t('withdrawals.followUpAt')} required><input type="datetime-local" value={dec.followUpAt} onChange={(e) => setDec((d) => ({ ...d, followUpAt: e.target.value }))} className={inputCls} dir="ltr" /></Field>}
               {dec.decision === 'EXEC' && <Field label={t('withdrawals.exec.requests')} required hint={t('withdrawals.exec.requestsHint')}><textarea rows={4} value={dec.requests} onChange={(e) => setDec((d) => ({ ...d, requests: e.target.value }))} className={inputCls} /></Field>}
-              {dec.decision && dec.decision !== 'EXEC' && <Field label={t(dec.decision === 'RETAIN' ? 'withdrawals.retainNote' : 'withdrawals.decisionNote')} required={dec.decision === 'RETAIN'}><textarea rows={2} value={dec.note} onChange={(e) => setDec((d) => ({ ...d, note: e.target.value }))} className={inputCls} /></Field>}
+              {dec.decision && dec.decision !== 'EXEC' && <Field label={t(dec.decision === 'RETAIN' ? 'withdrawals.retainNote' : dec.decision === 'APPROVE' ? 'withdrawals.signoff.comment' : 'withdrawals.decisionNote')} required={dec.decision === 'RETAIN' || dec.decision === 'APPROVE'}><textarea rows={2} value={dec.note} onChange={(e) => setDec((d) => ({ ...d, note: e.target.value }))} className={inputCls} /></Field>}
+              {(dec.decision === 'APPROVE' || dec.decision === 'EXEC') && <SignoffFields sign={sign} setSign={setSign} adminPad={adminPad} acadPad={acadPad} t={t} />}
               {dec.decision === 'APPROVE' && <p className="text-xs text-slate-500">{t('withdrawals.approveHint')}</p>}
-              <button type="button" disabled={!!busy || !dec.decision} onClick={act('decide', { action: 'decide', decision: dec.decision, note: dec.note, requests: dec.requests, followUpAt: ts(dec.followUpAt) })} className={btn.primary}>{spin('decide')}{t('withdrawals.saveDecision')}</button>
+              <button type="button" disabled={!!busy || !dec.decision || ((dec.decision === 'APPROVE' || dec.decision === 'EXEC') && (!signNamed || (dec.decision === 'APPROVE' && dec.note.trim().length < 3)))} onClick={async () => {
+                const needs = dec.decision === 'APPROVE' || dec.decision === 'EXEC';
+                const signoff = needs ? signoffData() : undefined;
+                if (needs && !signoff) return;
+                await act('decide', { action: 'decide', decision: dec.decision, note: dec.note, requests: dec.requests, followUpAt: ts(dec.followUpAt), signoff })();
+              }} className={btn.primary}>{spin('decide')}{t(dec.decision === 'APPROVE' || dec.decision === 'EXEC' ? 'withdrawals.signoff.submit' : 'withdrawals.saveDecision')}</button>
             </>
           )}
         </div>
@@ -155,11 +204,22 @@ export default function WithdrawalDetails({ request: r, all = [], onClose, onCha
       {can.exec && (
         <div className={`${section} border-violet-200 bg-violet-50/40`}>
           <p className="font-bold text-violet-900 text-sm flex items-center gap-1.5"><Crown className="w-4 h-4" />{t('withdrawals.exec.title')}</p>
-          <p className="text-sm whitespace-pre-wrap text-slate-800 bg-white rounded-xl p-2.5 border border-violet-100">{r.decision?.requests}</p>
-          <div className="grid grid-cols-3 gap-2">{['RETAIN', 'APPROVE', 'THINK'].map((k) => <button key={k} type="button" onClick={() => setExec((x) => ({ ...x, decision: k }))} className={`py-2 rounded-xl text-sm border ${exec.decision === k ? 'bg-violet-700 text-white border-violet-700' : 'bg-white border-slate-300'}`}>{t(`withdrawals.exec.decisions.${k}`)}</button>)}</div>
+          <p className="text-xs text-slate-500">{t('withdrawals.exec.onlyUpper')}</p>
+          {r.decision?.requests && <p className="text-sm whitespace-pre-wrap text-slate-800 bg-white rounded-xl p-2.5 border border-violet-100">{r.decision.requests}</p>}
+          {!r.signoff && <p className="text-sm text-amber-700">{t('withdrawals.exec.needSignoff')}</p>}
+          <div className="grid grid-cols-3 gap-2">{['RETAIN', 'APPROVE', 'THINK'].filter((k) => k !== 'APPROVE' || r.signoff).map((k) => <button key={k} type="button" onClick={() => setExec((x) => ({ ...x, decision: k }))} className={`py-2 rounded-xl text-sm border ${exec.decision === k ? 'bg-violet-700 text-white border-violet-700' : 'bg-white border-slate-300'}`}>{t(`withdrawals.exec.decisions.${k}`)}</button>)}</div>
           {exec.decision === 'THINK' && <input type="datetime-local" value={exec.followUpAt} onChange={(e) => setExec((x) => ({ ...x, followUpAt: e.target.value }))} className={inputCls} dir="ltr" />}
           <textarea rows={2} value={exec.note} onChange={(e) => setExec((x) => ({ ...x, note: e.target.value }))} placeholder={t('withdrawals.exec.notePh')} className={inputCls} />
           <button type="button" disabled={!!busy || !exec.decision || !exec.note.trim()} onClick={act('exec', { action: 'exec', decision: exec.decision, note: exec.note, followUpAt: ts(exec.followUpAt) })} className={btn.primary}>{spin('exec')}{t('withdrawals.exec.save')}</button>
+        </div>
+      )}
+
+      {can.signoff && (
+        <div className={`${section} border-emerald-200`}>
+          <p className="text-sm text-amber-700">{t('withdrawals.exec.needSignoff')}</p>
+          <Field label={t('withdrawals.signoff.comment')} required><textarea rows={2} value={dec.note} onChange={(e) => setDec((d) => ({ ...d, note: e.target.value }))} className={inputCls} /></Field>
+          <SignoffFields sign={sign} setSign={setSign} adminPad={adminPad} acadPad={acadPad} t={t} />
+          <button type="button" disabled={!!busy || !signNamed || dec.note.trim().length < 3} onClick={async () => { const signoff = signoffData(); if (signoff) await act('signoff', { action: 'signoff', note: dec.note, signoff })(); }} className={btn.primary}>{spin('signoff')}{t('withdrawals.signoff.submitOnly')}</button>
         </div>
       )}
 
@@ -167,8 +227,10 @@ export default function WithdrawalDetails({ request: r, all = [], onClose, onCha
         <div className={`${section} border-teal-200`}>
           <p className="font-bold text-teal-900 text-sm flex items-center gap-1.5"><FolderCheck className="w-4 h-4" />{t('withdrawals.prepareTitle')}</p>
           <p className="text-xs text-slate-500">{t('withdrawals.prepareHint')}</p>
+          <p className="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-2.5">{t('withdrawals.noteBranch')}</p>
+          {['formReceived', 'clearanceReceived'].map((k) => <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={prep[k]} onChange={(e) => setPrep((p) => ({ ...p, [k]: e.target.checked }))} />{t(`withdrawals.${k}`)}</label>)}
           <input value={prepNote} onChange={(e) => setPrepNote(e.target.value)} placeholder={t('withdrawals.prepareNotePh')} className={inputCls} />
-          <button type="button" disabled={!!busy} onClick={act('prepared', { action: 'prepared', note: prepNote })} className={btn.primary}>{spin('prepared')}{t('withdrawals.fileIsReady')}</button>
+          <button type="button" disabled={!!busy || !prep.formReceived || !prep.clearanceReceived} onClick={act('prepared', { action: 'prepared', note: prepNote, ...prep })} className={btn.primary}>{spin('prepared')}{t('withdrawals.fileIsReady')}</button>
         </div>
       )}
 

@@ -5,18 +5,23 @@
 
 export const W_REASON_AR = {
   RELOCATION: 'الانتقال من المدينة', ABROAD: 'السفر خارج المملكة', FEES: 'الرسوم الدراسية', ACADEMIC: 'المستوى الأكاديمي', TRANSPORT: 'النقل المدرسي',
-  DISTANCE: 'بُعد المسافة', OTHER_SCHOOL: 'الانتقال لمدرسة أخرى', HEALTH: 'أسباب صحية', SCHOOL_NOTES: 'ملاحظات على المدرسة', OTHER: 'أخرى',
+  DISTANCE: 'بُعد المسافة', OTHER_SCHOOL: 'الانتقال لمدرسة أخرى', COMMUNICATION: 'صعوبة في التواصل مع المدرسة', HEALTH: 'أسباب صحية', SCHOOL_NOTES: 'ملاحظات على المدرسة', OTHER: 'أخرى',
 };
+// The reasons the form offers (HEALTH is kept above only for old requests).
+const W_REASON_KEYS = Object.keys(W_REASON_AR).filter((k) => k !== 'HEALTH');
 const RELATION_AR = { FATHER: 'الأب', MOTHER: 'الأم', GUARDIAN: 'ولي الأمر' };
 const SECTION_AR = { AMERICAN: 'الأمريكي', BRITISH: 'البريطاني', SPECIAL_EDUCATION: 'التربية الخاصة' };
 const CONTACT_AR = { MORNING: 'صباحاً', EVENING: 'مساءً', ANY: 'أي وقت' };
-const DECISION_AR = { APPROVE: 'اعتماد طلب السحب', THINK: 'مهلة تفكير ومعاودة الاتصال', EXEC: 'طلبات تحتاج قرار الرئيس التنفيذي', RETAIN: 'عدول ولي الأمر — الطالب/ة مستمر' };
+const DECISION_AR = { APPROVE: 'رفع الطلب لاعتماد الإدارة العليا', THINK: 'مهلة تفكير ومعاودة الاتصال', EXEC: 'طلبات تحتاج قرار الرئيس التنفيذي', RETAIN: 'عدول ولي الأمر — الطالب/ة مستمر' };
 export const W_ACK_TEXTS = [
   'أقر بصحة البيانات أعلاه، وبأني ولي الأمر المخوّل بطلب سحب ملف الطالب/ة.',
   'أعلم أن المدرسة ستتواصل معي أو تحدد موعداً لمقابلتي قبل اعتماد الطلب.',
   'أتعهد بإحضار خطاب قبول من المدرسة الجديدة عند استلام الملف، وبتسوية أي التزامات مالية قائمة.',
+  'أقر بأن عليّ الحصول على مخالصة مالية من المدرسة، وأنها شرط لتجهيز ملف الطالب/ة وتسليمه.',
   'أعلم أن الملف يُسلَّم لولي الأمر أو من يفوضه رسمياً مقابل التوقيع على إقرار الاستلام.',
 ];
+
+export const W_NOTE = 'طلبات السحب مسؤولية مدير الفرع، ولا بد من تسليم نموذج الطلب موقعاً مع المخالصة المالية إلى قسم الملفات لتجهيز ملف الطالب.';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ltr = (s) => `<span dir="ltr">${esc(s)}</span>`;
@@ -53,6 +58,11 @@ const CSS = `
   .dots { border-bottom: 1px dotted #64748b; display: inline-block } .lines { padding: 5px 10px; font-size: 9.5pt; line-height: 1.9; border: 1px solid #94a3b8; border-top: 0 }
   .foot { margin-top: 8px; display: flex; justify-content: space-between; font-size: 8.5pt; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 4px }
   .filled { color: #0f172a; font-weight: 600 }
+  .note-box { margin-top: 9px; border: 1.5px solid #1f3c64; border-radius: 6px; padding: 6px 10px; font-size: 9.5pt; line-height: 1.7; background: #f8fafc; position: relative; z-index: 1 }
+  .note-box b { color: #1f3c64 }
+  .sig2 { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid #94a3b8; border-top: 0 }
+  .sig2 div { padding: 5px 10px; min-height: 66px; font-size: 9.5pt } .sig2 div + div { border-inline-start: 1px solid #94a3b8 }
+  .sig2 small { color: #64748b; display: block }
 `;
 
 const header = (f, logoUrl, title, sub) => `
@@ -85,7 +95,7 @@ ${header(f, logoUrl, 'نموذج طلب سحب ملف طالب', `النسخة �
 ${students.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${ltr(s.id)}</td><td>${esc([s.gradeName, s.className].filter(Boolean).join(' / '))}</td><td>${esc(SECTION_AR[s.section] || '—')}</td><td>${ltr(s.code || '')}</td></tr>`).join('')}
 </table></div>
 <div class="sec"><h4>ثالثاً: بيانات السحب</h4>
-<table class="t"><tr><th>سبب السحب</th><td colspan="3"><div class="reasons">${Object.entries(W_REASON_AR).map(([k, v]) => `<span>${box(reasons.has(k))}${esc(v)}</span>`).join('')}</div></td></tr>
+<table class="t"><tr><th>سبب السحب</th><td colspan="3"><div class="reasons">${[...W_REASON_KEYS, ...(reasons.has('HEALTH') ? ['HEALTH'] : [])].map((k) => `<span>${box(reasons.has(k))}${esc(W_REASON_AR[k])}</span>`).join('')}</div></td></tr>
 <tr><th>توضيح السبب</th><td colspan="3">${esc(f.reasonNote || '—')}</td></tr>
 <tr><th>المدرسة المنتقل إليها</th><td colspan="3">${esc(f.newSchool || '—')}</td></tr>
 <tr><th>التاريخ المتوقع للسحب</th><td colspan="3">${ltr(isoDay(f.expectedDate))}</td></tr></table></div>
@@ -101,11 +111,18 @@ ${students.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${ltr(
 <table class="t"><tr><th>القرار</th><td colspan="3">${['APPROVE', 'THINK', 'EXEC', 'RETAIN'].map((k) => `${box(o.decision?.type === k)}${esc(DECISION_AR[k])}${k === 'THINK' ? ` ${o.decision?.type === 'THINK' && o.decision.followUpAt ? `(${ltr(dateAr(o.decision.followUpAt, true))})` : ''}` : ''}`).join(' &nbsp; ')}
 ${o.decision?.note || o.decision?.requests ? `<div class="filled" style="margin-top:3px">${esc(o.decision.requests || o.decision.note)}</div>` : ''}
 ${o.exec ? `<div class="filled" style="margin-top:3px">قرار الرئيس التنفيذي: ${esc(o.exec.note)} (${esc(o.exec.byName || '')} ${ltr(dateAr(o.exec.at))})</div>` : ''}</td></tr>
+${o.signoff ? `<tr><th>تعليق ما بعد التواصل</th><td colspan="3" class="filled">${esc(o.signoff.comment)}</td></tr>` : ''}
 <tr><th>المسؤول</th><td>${o.decision?.byName ? `<span class="filled">${esc(o.decision.byName)}</span>` : dots()}</td><th>التاريخ</th><td>${o.decision?.at ? ltr(dateAr(o.decision.at)) : dots()}</td></tr>
+</table>
+<div class="sec" style="margin:0"><div style="background:#e2e8f0;padding:3px 10px;font-size:9.5pt;font-weight:700">اعتماد قرار السحب — لا يُعتمد إلا بعد توقيع المديرين بخط اليد وبعد التواصل مع ولي الأمر</div></div>
+<div class="sig2"><div><small>المدير الإداري${o.signoff?.admin?.name ? `: <span class="filled">${esc(o.signoff.admin.name)}</span>` : ''}</small>${o.signoff?.admin?.signatureUrl ? `<img class="sigimg" src="${esc(o.signoff.admin.signatureUrl)}" alt="">` : ''}</div>
+<div><small>المدير الأكاديمي${o.signoff?.academic?.name ? `: <span class="filled">${esc(o.signoff.academic.name)}</span>` : ''}</small>${o.signoff?.academic?.signatureUrl ? `<img class="sigimg" src="${esc(o.signoff.academic.signatureUrl)}" alt="">` : ''}</div></div>
+<table class="t" style="border-top:0"><tr><th>اعتماد الإدارة العليا</th><td colspan="3">${o.exec?.decision === 'APPROVE' ? `<span class="filled">تم الاعتماد — ${esc(o.exec.byName || '')} (${ltr(dateAr(o.exec.at))})${o.exec.note ? ` — ${esc(o.exec.note)}` : ''}</span>` : `${dots(420)}`}</td></tr>
 <tr><th>إقرار استلام الملف</th><td colspan="3">${o.handover
     ? `استلمتُ ملف الطالب/ة كاملاً: <span class="filled">${esc(o.handover.receiverName)}</span> بتاريخ ${ltr(dateAr(o.handover.at, true))} ${o.handover.signature?.fileUrl ? `<img class="sigimg" style="height:34px;vertical-align:middle" src="${esc(o.handover.signature.fileUrl)}" alt="">` : ''} &nbsp; ${box(true)}خطاب القبول من المدرسة الجديدة`
     : `استلمتُ ملف الطالب/ة كاملاً بتاريخ ${dots()} &nbsp; التوقيع ${dots()} &nbsp; ${box(false)}خطاب القبول من المدرسة الجديدة مرفق`}</td></tr></table>
 </div></div>
+<div class="note-box"><b>ملحوظة:</b> ${esc(W_NOTE)}</div>
 <div class="foot"><span>${esc(f.schoolName || 'مدارس المكتشف العالمية')} — نظام علاقات العملاء</span><span>${esc(f.code || '')}</span></div>
 </div><script>window.onload = () => setTimeout(() => window.print(), 300)</script></body></html>`;
 }
@@ -122,11 +139,15 @@ ${header(f, logoUrl, 'طلب قرار الرئيس التنفيذي — طلب �
 <tr><th>المدرسة المنتقل إليها</th><td colspan="3">${esc(r.newSchool || '—')}</td></tr></table></div>
 <div class="sec"><h4>نتيجة التواصل مع ولي الأمر</h4><div class="big">${(r.contacts || []).map((c) => `${c.type === 'MEETING' ? 'مقابلة' : 'اتصال'} ${dateAr(c.at, true)} — ${esc(c.byName)}: ${esc(c.result)}`).join('\n') || '—'}</div></div>
 <div class="sec"><h4>طلبات ولي الأمر التي تحتاج قرار الرئيس التنفيذي</h4><div class="big">${esc(r.decision?.requests || '')}</div></div>
+${r.signoff ? `<div class="sec"><h4>تعليق ما بعد التواصل وتوقيع المديرين</h4><div class="big">${esc(r.signoff.comment)}</div>
+<div class="sig2"><div><small>المدير الإداري: <span class="filled">${esc(r.signoff.admin?.name)}</span></small>${r.signoff.admin?.signatureUrl ? `<img class="sigimg" src="${esc(r.signoff.admin.signatureUrl)}" alt="">` : ''}</div>
+<div><small>المدير الأكاديمي: <span class="filled">${esc(r.signoff.academic?.name)}</span></small>${r.signoff.academic?.signatureUrl ? `<img class="sigimg" src="${esc(r.signoff.academic.signatureUrl)}" alt="">` : ''}</div></div></div>` : ''}
 <div class="sec"><h4>رافع الطلب</h4><table class="t"><tr><th>الاسم</th><td>${esc(r.decision?.byName || '')}</td><th>التاريخ</th><td>${ltr(dateAr(r.decision?.at, true))}</td></tr></table></div>
 <div class="office"><div class="sec" style="margin:0"><h4>قرار الرئيس التنفيذي</h4>
 <table class="t"><tr><th>القرار</th><td colspan="3">${box(false)}الموافقة على طلبات ولي الأمر (استمرار الطالب/ة) &nbsp; ${box(false)}اعتماد السحب &nbsp; ${box(false)}أخرى ${dots(160)}</td></tr></table>
 <div class="lines">ملاحظات: ${dots(520)}<br>${dots(640)}</div>
 <table class="t"><tr><th>التوقيع</th><td>${dots()}</td><th>التاريخ</th><td>${dots()}</td></tr></table></div></div>
+<div class="note-box"><b>ملحوظة:</b> ${esc(W_NOTE)}</div>
 <div class="foot"><span>مدارس المكتشف العالمية — نظام علاقات العملاء</span><span>${esc(r.code)}</span></div>
 </div><script>window.onload = () => setTimeout(() => window.print(), 300)</script></body></html>`;
 }

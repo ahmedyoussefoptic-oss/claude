@@ -1088,7 +1088,7 @@
     "perm_procFinance": "Procurement finance approver (approvals, invoices, payments)",
     "perm_procReceive": "Storekeeper (records receipts in their branches)",
     "perm_withdrawFiles": "Prepare withdrawal files",
-    "perm_withdrawExec": "CEO decision on withdrawals",
+    "perm_withdrawExec": "Approve withdrawals (upper management only)",
     "customRoles": {
       "button": "Custom roles",
       "title": "Custom roles",
@@ -1745,7 +1745,9 @@
       "withdrawalNotice": "Withdrawal notice",
       "branchDailyReport": "Branch daily report",
       "callDailyReport": "Call centre daily report",
-      "clinicNotice": "School clinic notice"
+      "clinicNotice": "School clinic notice",
+      "visitorNotice": "Staff notice of a new customer at reception",
+      "visitFeedback": "Parent thank-you and rating after the visit"
     },
     "guideTitle": "Suggested template texts to submit for approval",
     "guideIntro": "Create these four templates in the Taqnyat portal (Message Templates) with the names above, and wait for WhatsApp approval before enabling.",
@@ -1786,7 +1788,9 @@
     "withdrawalNoticeVars": "{{1}} student — {{2}} the request and its number — {{3}} branch — {{4}} the message (received / approved / file ready) — {{5}} link. Plus the contact-the-branch button. Without it, the support or meeting notice template is used.",
     "branchReportVars": "{{1}} branch — {{2}} the day and date — {{3}} feedback and tickets (late, escalated, reopened) — {{4}} visits, trips, programmes and maintenance — {{5}} link to the full report. «Contact the branch» button.",
     "callReportVars": "{{1}} the day and date — {{2}} today's calls and results — {{3}} what is left, late and idle agents — {{4}} active campaigns and progress — {{5}} link to the full report. No buttons.",
-    "clinicNoticeVars": "{{1}} student — {{2}} the subject (clinic visit / injury / health profile) — {{3}} branch — {{4}} the message (by the visit's decision: back to class / under observation / pick-up / hospital) — {{5}} the /health link. The message carries no medical detail. Plus the contact-the-branch button. Without it, the support or meeting notice template is used."
+    "clinicNoticeVars": "{{1}} student — {{2}} the subject (clinic visit / injury / health profile) — {{3}} branch — {{4}} the message (by the visit's decision: back to class / under observation / pick-up / hospital) — {{5}} the /health link. The message carries no medical detail. Plus the contact-the-branch button. Without it, the support or meeting notice template is used.",
+    "visitorNoticeVars": "{{1}} the officer — {{2}} the subject (new-customer visit) — {{3}} branch — {{4}} the message (parent, students, reason for the visit and the meeting needed) — {{5}} the branch-visits page. Plus the contact-the-branch button. Sent to the academic or administrative officer when reception notifies them; never uses the parents' templates. If not set, the officer gets the in-system notice only.",
+    "visitFeedbackVars": "{{1}} the student(s) — {{2}} the subject (your visit and rating) — {{3}} branch — {{4}} the thank-you text — {{5}} the rating page. Plus the contact-the-branch button. Sent to the parent automatically when a new customer's visit is ended; if not set it goes on the support or meetings notice template."
   },
   "contactBranch": {
     "loading": "Opening the branch chat...",
@@ -1883,6 +1887,109 @@
       "interest": "Interest after the visit (optional)",
       "recordedBy": "Recorded by {{name}}",
       "receiveHint": "The visit is recorded on the lead, its stage moves to «Visited», and a follow-up is set for the registration officer in a day."
+    },
+    "flow": {
+      "title": "New-customer visit flow",
+      "newCustomer": "New customer",
+      "walkInBadge": "Registered via branch link",
+      "waitingArrival": "Waiting for arrival confirmation",
+      "confirmArrival": "Confirm customer arrival",
+      "manage": "Manage visit",
+      "open": "Open visit",
+      "reasonTitle": "1. Reason for the visit",
+      "reasons": {
+        "TOUR": "School tour",
+        "ACADEMIC": "Academic meeting",
+        "FINANCE": "Finance & accounting meeting",
+        "FULL": "Full visit"
+      },
+      "reasonNeeds": "Meetings needed for this reason: {{tracks}}. You can notify the other officer too if needed.",
+      "tracks": {
+        "academic": "Academic officer",
+        "admin": "Administrative officer"
+      },
+      "required": "Required",
+      "optional": "Optional",
+      "pickStaff": "Pick the officer from the branch list…",
+      "noStaff": "No staff with this role in the branch — add them on the Users page (department: academic / administrative)",
+      "notify": "Notify",
+      "renotify": "Notify again",
+      "change": "Hand over to another officer",
+      "notifyHint": "The officer gets an in-system notification and a WhatsApp message that a new customer is waiting at reception, then confirms receipt in the system.",
+      "notNotified": "This officer has not been notified.",
+      "pickReasonFirst": "Pick the reason for the visit first.",
+      "notifiedAt": "Notified at {{time}} (by {{by}})",
+      "wa": {
+        "sent": "WhatsApp: sent",
+        "skipped": "WhatsApp: not sent (the in-system notice arrived)",
+        "failed": "WhatsApp: failed (the in-system notice arrived)"
+      },
+      "waWhy": {
+        "phone": "the officer has no mobile number on the Users page",
+        "template": "the «visit notice» template is not set in the WhatsApp settings",
+        "api": "the WhatsApp API is not enabled"
+      },
+      "notifySent": "The in-system notice and the WhatsApp message were sent.",
+      "notifyInApp": "The in-system notice was sent. No WhatsApp message: {{why}}.",
+      "state": {
+        "SENT": "Waiting for receipt confirmation",
+        "ACK": "Received — meeting in progress",
+        "DONE": "Meeting finished"
+      },
+      "ack": "Confirm receipt of the notice",
+      "ackedAt": "{{name}} confirmed receipt at {{time}}",
+      "doneAt": "{{name}} finished their meeting at {{time}}",
+      "checklist": "Meeting checklist",
+      "progress": "({{n}} of {{total}})",
+      "checks": {
+        "academic": {
+          "profile": "Share the school profile",
+          "stage": "Discuss the academic matters of the stage",
+          "programs": "Introduce the school programmes (support and enrichment)",
+          "platforms": "Introduce the school platforms",
+          "comms": "Ways to reach the parent",
+          "videos": "Share videos of the branch they want to join",
+          "certs": "See the student's previous certificates (grades 10, 11 and 12)"
+        },
+        "admin": {
+          "structure": "Introduce the branch's job structure",
+          "conduct": "Behaviour and attendance rules and how they are applied",
+          "comms": "Ways to contact parents",
+          "clearance": "Make sure there is a financial clearance from the previous school"
+        }
+      },
+      "certsNote": "* Grades 10, 11 and 12: the student's previous certificates must be seen.",
+      "comment": {
+        "academic": "Academic officer's comment",
+        "admin": "Administrative officer's comment"
+      },
+      "commentPh": "What was discussed and agreed with the parent…",
+      "done": "Finish my meeting",
+      "reopen": "Reopen the meeting to edit",
+      "finish": "End visit",
+      "finishHint": "The visit ends when the required meetings are finished; the family's attendance is recorded and the lead moves to «Visited».",
+      "finishConfirm": "End this customer visit? This cannot be undone.",
+      "finishNeedNotify": "Notify the {{track}} first.",
+      "finishNeedDone": "Not all required meetings are finished yet.",
+      "feedback": {
+        "wa": {
+          "sent": "Thank-you and rating message sent to the parent",
+          "skipped": "Message not sent (no template or mobile number)",
+          "failed": "The message could not be sent"
+        },
+        "title": "Thank-you and rating message to the parent",
+        "autoHint": "When the visit is ended the parent gets a WhatsApp message with this text and the rating link, and the meetings' result is recorded on the customer's timeline.",
+        "preview": "Thank you for visiting Al Moktashef International Schools; it was a pleasure to welcome you. We hope the visit answered your questions, and we remain at your service for any further information or to complete the registration. Your opinion matters and helps us improve — please rate your experience in under a minute.",
+        "waiting": "Waiting for the parent's rating",
+        "rated": "The parent rated the visit: {{avg}} / 5",
+        "intent": "Intention",
+        "resend": "Resend the message",
+        "copyLink": "Copy rating link",
+        "copied": "Link copied",
+        "resent": "Message sent to the parent",
+        "resentNo": "Could not send by WhatsApp{{why}} — copy the link and send it yourself",
+        "comment": "Parent's comment"
+      }
     }
   },
   "slaSettings": {
@@ -2975,7 +3082,8 @@
         "EDITED": "Edited",
         "STAGE": "Stage change",
         "SIDE": "Side status",
-        "INQUIRY_AGAIN": "New inquiry"
+        "INQUIRY_AGAIN": "New inquiry",
+        "FEEDBACK": "Parent's rating"
       },
       "activity": {
         "created": "File opened",
@@ -3365,7 +3473,8 @@
     "email": "Email (optional)",
     "emailShort": "Email",
     "currentGrade": "Current grade",
-    "specialEd": "Special education"
+    "specialEd": "Special education",
+    "doneWalkIn": "Your details are registered. Please go to the reception desk at the branch."
   },
   "ticketConvert": {
     "title": "Convert ticket to feedback",
@@ -7124,7 +7233,8 @@
       "OTHER_SCHOOL": "Moving to another school",
       "HEALTH": "Health",
       "SCHOOL_NOTES": "Notes on the school",
-      "OTHER": "Other"
+      "OTHER": "Other",
+      "COMMUNICATION": "Difficulty communicating with the school"
     },
     "reasonNote": "Details",
     "newSchool": "New school",
@@ -7177,7 +7287,7 @@
       "new": "Awaiting contact",
       "late": "Late",
       "thinking": "Time to think",
-      "exec": "CEO decision",
+      "exec": "Awaiting upper-management approval",
       "approved": "Preparing file",
       "ready": "Ready to hand over",
       "retained": "Stayed",
@@ -7197,7 +7307,7 @@
     "status": {
       "NEW": "Awaiting contact",
       "THINKING": "Time to think",
-      "EXEC": "Awaiting CEO decision",
+      "EXEC": "Awaiting upper-management approval",
       "APPROVED": "Approved — preparing file",
       "READY": "File ready",
       "HANDED": "File handed over (withdrawn)",
@@ -7218,7 +7328,7 @@
       "meeting": "Meeting",
       "decide": "Decision",
       "followUp": "Call back",
-      "exec": "CEO decision",
+      "exec": "Awaiting upper-management approval",
       "prepare": "Prepare file",
       "handover": "Hand over file"
     },
@@ -7238,7 +7348,7 @@
     },
     "decisionLabel": "Decision",
     "decisions": {
-      "APPROVE": "Approve withdrawal",
+      "APPROVE": "Send to upper management for approval",
       "THINK": "Time to think, call back",
       "EXEC": "Needs the CEO's decision",
       "RETAIN": "Parent changed mind — stays"
@@ -7257,7 +7367,7 @@
     "followUpAt": "Call back at",
     "retainNote": "What was agreed with the parent",
     "decisionNote": "Note (optional)",
-    "approveHint": "The parent is told it is approved and the file is being prepared; the request goes to the files team.",
+    "approveHint": "The request goes to upper management with your comment and both managers' signatures; once approved the parent is told and it moves to the files team.",
     "saveDecision": "Save decision",
     "exec": {
       "title": "CEO decision",
@@ -7272,7 +7382,9 @@
         "RETAIN": "Agreed — student stays",
         "APPROVE": "Approve withdrawal",
         "THINK": "Tell the parent, call back"
-      }
+      },
+      "onlyUpper": "Only upper management approves a withdrawal.",
+      "needSignoff": "A withdrawal is not approved before the administrative manager and the academic manager sign it by hand."
     },
     "prepareTitle": "Prepare the file",
     "prepareHint": "When ready, the parent is told to collect it and bring the acceptance letter.",
@@ -7306,7 +7418,7 @@
       "CALLED": "Call",
       "MEETING_SET": "Meeting set",
       "MEETING_DONE": "Meeting",
-      "DECIDED_APPROVE": "Approved",
+      "DECIDED_APPROVE": "Sent for approval after the managers' signatures",
       "DECIDED_THINK": "Time to think",
       "DECIDED_EXEC": "Sent to the CEO",
       "DECIDED_RETAIN": "Changed mind",
@@ -7315,7 +7427,8 @@
       "EXEC_THINK": "CEO: call back",
       "FILE_READY": "File ready",
       "HANDED": "File handed over",
-      "CANCELLED": "Cancelled"
+      "CANCELLED": "Cancelled",
+      "SIGNOFF": "Managers' signatures; upper management notified"
     },
     "record": {
       "title": "Withdrawal requests",
@@ -7326,7 +7439,22 @@
       "newSub": "{{n}} awaiting contact",
       "lateSub": "No contact yet, or call-back time passed",
       "retainedSub": "{{n}} changed their mind"
-    }
+    },
+    "signoff": {
+      "title": "Administrative manager and academic manager signatures",
+      "hint": "A withdrawal is approved only after both managers sign by hand and a comment is written after contacting the parent. The request then goes to upper management for approval.",
+      "admin": "Administrative manager",
+      "academic": "Academic manager",
+      "namePh": "Full name",
+      "comment": "Your comment after contacting the parent",
+      "signRequired": "The administrative manager and the academic manager must sign by hand.",
+      "submit": "Send to upper management for approval",
+      "submitOnly": "Save the signatures and notify upper management",
+      "done": "Comment after contact and the managers' signatures"
+    },
+    "noteBranch": "Note: withdrawal requests are the branch manager's responsibility; the signed request form must be handed to the files department with the financial clearance so the student's file can be prepared.",
+    "formReceived": "I received the signed request form from the branch",
+    "clearanceReceived": "I received the financial clearance from the branch"
   },
   "signature": {
     "hint": "Sign here with your finger or mouse",
@@ -7683,5 +7811,41 @@
     "save": "Save",
     "visitsTitle": "Clinic visits",
     "noVisits": "No visits recorded."
+  },
+  "visitFeedback": {
+    "title": "Thank you for visiting — we value your feedback",
+    "hello": "Hello {{name}}",
+    "dearParent": "dear parent",
+    "intro": "We were glad to welcome you at {{branch}}. Your opinion helps us give every family a better experience, and rating takes under a minute.",
+    "visitLine": "Reason for the visit: {{reason}}",
+    "ratingsTitle": "How was your experience?",
+    "criteria": {
+      "reception": "Welcome at reception",
+      "academic": "Academic meeting",
+      "admin": "Administrative meeting",
+      "clarity": "Clarity of the information",
+      "overall": "Overall impression of the school"
+    },
+    "scale": {
+      "1": "Poor",
+      "2": "Fair",
+      "3": "Good",
+      "4": "Very good",
+      "5": "Excellent"
+    },
+    "intentTitle": "Do you intend to complete your children's registration?",
+    "intents": {
+      "YES": "Yes, I intend to register",
+      "THINKING": "Still thinking",
+      "NO": "Not at the moment"
+    },
+    "commentLabel": "Your comments and suggestions (optional)",
+    "commentPh": "What did you like? What could we improve?",
+    "submit": "Send rating",
+    "privacy": "Your rating goes to the branch management only and is used to improve our service.",
+    "thanksTitle": "Thank you for your time and your rating",
+    "thanksBody": "We received your rating and will take it into account. You are welcome to contact us any time with questions or to complete the registration.",
+    "already": "We already received your rating — thank you.",
+    "signature": "Al Moktashef International Schools"
   }
 }

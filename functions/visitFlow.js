@@ -1,0 +1,388 @@
+// «مسار زيارة العميل الجديد» — what happens at the branch when a new customer
+// (a lead, not a current parent) arrives, as seen on «زيارات الفروع»:
+//   1. The family registers through the branch link (/join?branch=…): the visit
+//      appears at once for reception (created in submitLeadInquiry).
+//   2. Reception confirms the arrival (leadVisitAction «arrived»), picks the
+//      reason (school tour / academic meeting / finance & accounting meeting /
+//      full visit), then notifies an academic officer and an administrative
+//      officer chosen from the branch's staff — an in-system notification and
+//      a WhatsApp message to the officer.
+//   3. Each officer confirms receipt, then runs the meeting with a checklist,
+//      writes a comment and finishes their part.
+//   4. When every notified part is finished, reception ends the visit: the
+//      visit becomes ATTENDED and the lead moves to «تمت الزيارة»
+//      (applyLeadVisitOutcome in index.js).
+// All of it is stored on leadVisits/{id}.flow:
+//   { reason, reasonAt, reasonByName, needsCerts, doneAt, doneByName,
+//     tracks: { academic|admin: { userId, userName, notifiedAt, notifiedByName,
+//       notifyCount, wa, ackAt, ackByName, checks: {key: true}, comment, doneAt, doneByName } } }
+//   5. Finishing sends the parent a thank-you message with a rating link
+//      (WhatsApp, template visitFeedback) and writes the visit's result to the
+//      lead's timeline. The parent's rating page (/visit-feedback/:token) stores
+//      flow.feedback = { token, createdAt, wa, ratings, avg, intent, comment, submittedAt }
+//      and adds the rating to the same timeline.
+// Written only here; the page reads it through listBranchLeadVisits.
+
+const crypto = require("crypto");
+
+const REASONS = ["TOUR", "ACADEMIC", "FINANCE", "FULL"];
+const REASON_AR = { TOUR: "جولة مدرسية", ACADEMIC: "مقابلة أكاديمية", FINANCE: "مقابلة القسم المالي والمحاسبة", FULL: "زيارة كاملة" };
+// The parts every reason needs; reception may also notify the other one.
+const REASON_TRACKS = { TOUR: ["academic"], ACADEMIC: ["academic"], FINANCE: ["admin"], FULL: ["academic", "admin"] };
+const TRACKS = ["academic", "admin"];
+const TRACK_AR = { academic: "الأكاديمي", admin: "الإداري" };
+const MEETING_AR = { academic: "الأكاديمية", admin: "الإدارية" };
+// Keep in step with src/components/visits/visitFlow.js.
+const CHECKS = {
+  academic: ["profile", "stage", "programs", "platforms", "comms", "videos"],
+  admin: ["structure", "conduct", "comms", "clearance"],
+};
+const CERT_STAGES = ["G10", "G11", "G12"]; // their previous certificates must be seen (check «certs»)
+
+// The checks a track needs before it can finish.
+const checksOf = (track, needsCerts) => [...CHECKS[track], ...(track === "academic" && needsCerts ? ["certs"] : [])];
+const requiredTracks = (flow) => [...new Set([...(REASON_TRACKS[flow?.reason] || []), ...TRACKS.filter((t) => flow?.tracks?.[t]?.userId)])];
+
+const inBranch = (u, branch) => u.access === "all" || (u.branches || []).includes(branch) || u.branch === branch;
+// The officers a track can be sent to: academic affairs / administrative staff
+// of the branch (principals count as administrative); every branch's when it has none.
+function staffPool(users, branch, track) {
+  const pred = track === "academic" ? (u) => u.department === "ACADEMIC" : (u) => u.department === "ADMINISTRATIVE" || u.isPrincipal === true;
+  const all = users.filter((u) => u.active !== false && pred(u));
+  const mine = all.filter((u) => inBranch(u, branch));
+  return (mine.length ? mine : all).sort((a, b) => (a.name || "").localeCompare(b.name || "", "ar"));
+}
+
+// The parent's rating: stars (1–5) for what applies to the visit, whether they
+// mean to register, a comment. The message text is shown in the visits dialog
+// too (branchVisits.flow.feedback.preview) — keep them in step.
+const FB_AR = { reception: "حسن الاستقبال", academic: "المقابلة الأكاديمية", admin: "المقابلة الإدارية", clarity: "وضوح المعلومات المقدمة", overall: "الانطباع العام عن المدرسة" };
+const INTENTS = ["YES", "THINKING", "NO"];
+const INTENT_AR = { YES: "ينوون إكمال التسجيل", THINKING: "ما زالوا يفكرون", NO: "لا ينوون التسجيل حالياً" };
+const FB_TTL_DAYS = 30;
+const PARENT_LINE = "نشكر لكم زيارتكم مدارس المكتشف العالمية، وقد سعدنا باستقبالكم. نأمل أن تكون الزيارة قد أجابت عن استفساراتكم، ونحن على تواصل معكم لأي معلومة إضافية أو لاستكمال إجراءات التسجيل. رأيكم يهمنا ويساعدنا على تطوير خدماتنا، ويُرجى تقييم تجربتكم في أقل من دقيقة.";
+const feedbackCriteria = (flow) => ["reception", ...TRACKS.filter((t) => flow?.tracks?.[t]?.doneAt), "clarity", "overall"];
+
+const ms = (t) => t?.toMillis?.() || null;
+// What the page gets (never the lead's file): per track who was notified,
+// when, whether they confirmed, the checks, the comment.
+function flowOut(v) {
+  const f = v.flow || {};
+  return {
+    reason: f.reason || "", reasonAt: ms(f.reasonAt), reasonByName: f.reasonByName || "", needsCerts: f.needsCerts === true, doneAt: ms(f.doneAt), doneByName: f.doneByName || "",
+    feedback: f.feedback?.token ? {
+      sentAt: ms(f.feedback.createdAt), wa: f.feedback.wa?.status || "", sentCount: f.feedback.sentCount || 0, submittedAt: ms(f.feedback.submittedAt),
+      avg: f.feedback.avg ?? null, ratings: f.feedback.ratings || {}, intent: f.feedback.intent || "", comment: f.feedback.comment || "",
+    } : null,
+    tracks: Object.fromEntries(TRACKS.filter((t) => f.tracks?.[t]?.userId).map((t) => {
+      const x = f.tracks[t];
+      return [t, {
+        userId: x.userId, userName: x.userName || "", notifiedAt: ms(x.notifiedAt), notifiedByName: x.notifiedByName || "", notifyCount: x.notifyCount || 0, wa: x.wa?.status || "",
+        ackAt: ms(x.ackAt), ackByName: x.ackByName || "", checks: x.checks || {}, comment: x.comment || "", doneAt: ms(x.doneAt), doneByName: x.doneByName || "",
+      }];
+    })),
+  };
+}
+
+module.exports = function visitFlowModule(d) {
+  const {
+    db, Timestamp, HttpsError, onCall, str, loadActiveUsers, notifyUsers, taqnyatSend, waParam, toIntlNumber, WA_API_ENABLED, WA_SECRETS = [], PUBLIC_APP_URL = "",
+    applyLeadVisitOutcome, flowManager, coversBranch, hasPage,
+  } = d;
+  const out = {};
+
+  // Template «visitorNotice» (five body variables + the branch button):
+  // {{1}} the officer, {{2}} the subject, {{3}} the branch, {{4}} the message,
+  // {{5}} the visits page. No fallback to the parents' templates (their text
+  // greets a parent). Without it the officer still gets the in-system notice.
+  async function sendStaffWa(user, { visit, branchName, track, reason }) {
+    const to = toIntlNumber(user.phone);
+    if (!WA_API_ENABLED || !taqnyatSend) return { status: "skipped", at: Timestamp.now(), why: "api" };
+    if (!to) return { status: "skipped", at: Timestamp.now(), why: "phone" };
+    const ws = (await db.collection("settings").doc("whatsappApi").get()).data() || {};
+    const name = ws.templates?.visitorNotice;
+    if (!ws.enabled || !name) return { status: "skipped", at: Timestamp.now(), why: "template" };
+    const line = `يوجد عميل جديد ينتظر في الاستقبال: ${visit.parentName || ""}${visit.students ? ` — الطلاب: ${visit.students}` : ""}. سبب الزيارة: ${REASON_AR[reason] || ""}. المطلوب منكم المقابلة ${MEETING_AR[track]}. يرجى التوجه إلى الاستقبال وتأكيد الاستلام من صفحة زيارات الفروع.`;
+    try {
+      await taqnyatSend({
+        to, type: "template", template: { name, language: { code: ws.language || "ar" } },
+        components: [
+          { type: "body", parameters: [user.name || "الزميل", "زيارة عميل جديد", branchName, line, `${PUBLIC_APP_URL}/visits`].map((x) => ({ type: "text", text: waParam(x) })) },
+          { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: `BR-${visit.branch || ""}` }] },
+        ],
+      }, { kind: "visitorNotice", collection: "leadVisits", docId: visit.id || null });
+      return { status: "sent", at: Timestamp.now() };
+    } catch (err) {
+      return { status: "failed", at: Timestamp.now(), error: String(err.message || err).slice(0, 300) };
+    }
+  }
+
+  // The thank-you + rating message to the parent. Template «visitFeedback»
+  // (or the support / meeting notice — the same five variables): {{1}} the
+  // students, {{2}} the subject, {{3}} the branch, {{4}} the message, {{5}} the
+  // rating link; and the "contact the branch" button.
+  async function sendParentWa(visit, token, branchName) {
+    const to = toIntlNumber(visit.phone);
+    if (!WA_API_ENABLED || !taqnyatSend) return { status: "skipped", at: Timestamp.now(), why: "api" };
+    if (!to) return { status: "skipped", at: Timestamp.now(), why: "phone" };
+    const ws = (await db.collection("settings").doc("whatsappApi").get()).data() || {};
+    const t = ws.templates || {};
+    const name = t.visitFeedback || t.supportNotice || t.meetingNotice;
+    if (!ws.enabled || !name) return { status: "skipped", at: Timestamp.now(), why: "template" };
+    try {
+      await taqnyatSend({
+        to, type: "template", template: { name, language: { code: ws.language || "ar" } },
+        components: [
+          { type: "body", parameters: [visit.students || visit.parentName || "الأسرة الكريمة", "زيارتكم لمدارس المكتشف وتقييم التجربة", branchName, PARENT_LINE, `${PUBLIC_APP_URL}/visit-feedback/${token}`].map((x) => ({ type: "text", text: waParam(x) })) },
+          { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: `BR-${visit.branch || ""}` }] },
+        ],
+      }, { kind: "visitFeedback", collection: "leadVisits", docId: visit.id || null });
+      return { status: "sent", at: Timestamp.now() };
+    } catch (err) {
+      return { status: "failed", at: Timestamp.now(), error: String(err.message || err).slice(0, 300) };
+    }
+  }
+  // The rating link's token (kept while the visit exists), the message sent.
+  async function sendFeedback(visitRef, visit, now) {
+    const old = visit.flow?.feedback || {};
+    const token = old.token || crypto.randomBytes(16).toString("hex");
+    const branch = (await db.collection("branches").doc(visit.branch || "_").get()).data()?.name || "المدرسة";
+    const wa = await sendParentWa(visit, token, branch);
+    await visitRef.update({
+      "flow.feedback.token": token, "flow.feedback.createdAt": old.createdAt || now, "flow.feedback.sentCount": (old.sentCount || 0) + (wa.status === "sent" ? 1 : 0),
+      "flow.feedback.wa": { status: wa.status, at: wa.at, ...(wa.error ? { error: wa.error } : {}) },
+    });
+    return { token, wa };
+  }
+
+  out.leadVisitFlow = onCall({ secrets: WA_SECRETS, timeoutSeconds: 60 }, async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
+    const uid = request.auth.uid;
+    const dd = request.data || {};
+    const u = (await db.collection("users").doc(uid).get()).data();
+    if (!u || u.active === false) throw new HttpsError("permission-denied", "لا تملك صلاحية تنفيذ هذا الإجراء.");
+    const visitRef = db.collection("leadVisits").doc(String(dd.visitId || "_"));
+    const visit = { id: visitRef.id, ...((await visitRef.get()).data() || {}) };
+    if (!visit.parentName && !visit.leadId) throw new HttpsError("not-found", "لم يتم العثور على الزيارة.");
+    const platform = hasPage(u, "leads");
+    const manage = flowManager(u, visit.branch);
+    const flow = visit.flow || {};
+    const track = TRACKS.includes(dd.track) ? dd.track : null;
+    const actor = { uid, name: u.name || "مستخدم" };
+    const now = Timestamp.now();
+    // The officer a track was sent to, the branch's principal, platform users.
+    const canAct = (t) => platform || flow.tracks?.[t]?.userId === uid || (u.isPrincipal === true && coversBranch(u, visit.branch));
+    const action = String(dd.action || "");
+    if (action === "resend" || action === "link") {
+      if (!manage) throw new HttpsError("permission-denied", "رسالة التقييم لموظف الاستقبال أو مدير الفرع.");
+      if (visit.status !== "ATTENDED" || !flow.doneAt) throw new HttpsError("failed-precondition", "تُرسل رسالة التقييم بعد إنهاء الزيارة.");
+      if (flow.feedback?.submittedAt) throw new HttpsError("failed-precondition", "قيّم ولي الأمر الزيارة بالفعل.");
+      if (action === "link") {
+        const token = flow.feedback?.token || (await sendFeedback(visitRef, { ...visit, phone: "" }, now)).token;
+        return { ok: true, link: `${PUBLIC_APP_URL}/visit-feedback/${token}` };
+      }
+      const r = await sendFeedback(visitRef, visit, now);
+      return { ok: true, wa: r.wa.status, why: r.wa.why || "" };
+    }
+    if (visit.status !== "ARRIVED") throw new HttpsError("failed-precondition", "أكّد وصول الأسرة أولاً (أو حدّث الصفحة).");
+    const needTrack = () => {
+      if (!track) throw new HttpsError("invalid-argument", "طلب غير صالح.");
+      if (!flow.tracks?.[track]?.userId) throw new HttpsError("failed-precondition", "لم يُرسل إشعار لهذا المسؤول بعد.");
+      return flow.tracks[track];
+    };
+    const branchName = async () => (await db.collection("branches").doc(visit.branch || "_").get()).data()?.name || "المدرسة";
+    const staffToTell = async () => {
+      const users = await loadActiveUsers();
+      return users.filter((x) => (x.role === "RECEPTIONIST" || x.isPrincipal === true) && coversBranch(x, visit.branch) && x.id !== uid).map((x) => x.id);
+    };
+
+    if (action === "reason") {
+      if (!manage) throw new HttpsError("permission-denied", "تحديد سبب الزيارة لموظف الاستقبال.");
+      if (!REASONS.includes(dd.reason)) throw new HttpsError("invalid-argument", "اختر سبب الزيارة.");
+      // Grades 10–12: the previous certificates must be seen at the academic meeting.
+      let needsCerts = false;
+      if (visit.leadId) {
+        const lead = (await db.collection("leads").doc(visit.leadId).get()).data();
+        needsCerts = (lead?.students || []).some((s) => CERT_STAGES.includes(s.grade));
+      }
+      await visitRef.update({ "flow.reason": dd.reason, "flow.reasonAt": now, "flow.reasonByName": actor.name, "flow.needsCerts": needsCerts, updatedAt: now });
+      return { ok: true };
+    }
+
+    if (action === "notify") {
+      if (!manage) throw new HttpsError("permission-denied", "إشعار المسؤولين لموظف الاستقبال.");
+      if (!flow.reason) throw new HttpsError("failed-precondition", "اختر سبب الزيارة أولاً.");
+      if (!track) throw new HttpsError("invalid-argument", "طلب غير صالح.");
+      const prev = flow.tracks?.[track] || {};
+      if (prev.doneAt) throw new HttpsError("failed-precondition", "أنهى المسؤول مقابلته.");
+      const pool = staffPool(await loadActiveUsers(), visit.branch, track);
+      const target = pool.find((x) => x.id === dd.userId);
+      if (!target) throw new HttpsError("invalid-argument", `اختر المسؤول ${TRACK_AR[track]} من قائمة الفرع.`);
+      const same = prev.userId === target.id;
+      const names = await branchName();
+      const wa = await sendStaffWa(target, { visit, branchName: names, track, reason: flow.reason });
+      await visitRef.update({
+        [`flow.tracks.${track}`]: {
+          ...(same ? prev : {}), userId: target.id, userName: target.name || "", notifiedAt: now, notifiedByName: actor.name, notifyCount: (same ? prev.notifyCount || 0 : 0) + 1,
+          wa: { status: wa.status, at: wa.at, ...(wa.error ? { error: wa.error } : {}) }, ...(same ? {} : { ackAt: null, ackByName: "", checks: {}, comment: "" }),
+        },
+        updatedAt: now,
+      });
+      await notifyUsers([target.id], {
+        title: "عميل جديد ينتظر في الاستقبال",
+        body: `${visit.parentName || ""} — ${visit.students || ""} — ${REASON_AR[flow.reason]}. المطلوب المقابلة ${MEETING_AR[track]}؛ أكّد الاستلام من «زيارات الفروع».`,
+        complaintId: visitRef.id, type: "LEAD_VISIT_TRACK",
+      }).catch(() => {});
+      return { ok: true, wa: wa.status, why: wa.why || "" };
+    }
+
+    if (action === "ack") {
+      const x = needTrack();
+      if (!canAct(track)) throw new HttpsError("permission-denied", "التأكيد للمسؤول الذي وصله الإشعار.");
+      if (!x.ackAt) await visitRef.update({ [`flow.tracks.${track}.ackAt`]: now, [`flow.tracks.${track}.ackByName`]: actor.name, updatedAt: now });
+      return { ok: true };
+    }
+
+    if (action === "check" || action === "comment" || action === "done" || action === "reopen") {
+      const x = needTrack();
+      if (!canAct(track)) throw new HttpsError("permission-denied", "هذه المقابلة للمسؤول الذي وصله الإشعار.");
+      const base = { [`flow.tracks.${track}.ackAt`]: x.ackAt || now, [`flow.tracks.${track}.ackByName`]: x.ackAt ? x.ackByName || "" : actor.name, updatedAt: now };
+      if (action === "reopen") {
+        if (!x.doneAt) return { ok: true };
+        await visitRef.update({ ...base, [`flow.tracks.${track}.doneAt`]: null, [`flow.tracks.${track}.doneByName`]: "" });
+        return { ok: true };
+      }
+      if (x.doneAt) throw new HttpsError("failed-precondition", "أنهيتَ هذه المقابلة — أعد فتحها للتعديل.");
+      if (action === "check") {
+        const key = String(dd.key || "");
+        if (!checksOf(track, flow.needsCerts).includes(key)) throw new HttpsError("invalid-argument", "بند غير صالح.");
+        await visitRef.update({ ...base, [`flow.tracks.${track}.checks.${key}`]: dd.value !== false });
+        return { ok: true };
+      }
+      if (action === "comment") {
+        await visitRef.update({ ...base, [`flow.tracks.${track}.comment`]: str(dd.text, 1000) });
+        return { ok: true };
+      }
+      // done
+      const comment = dd.text != null ? str(dd.text, 1000) : x.comment || "";
+      const missing = checksOf(track, flow.needsCerts).filter((k) => x.checks?.[k] !== true);
+      if (missing.length) throw new HttpsError("failed-precondition", "أكمل بنود القائمة كلها قبل إنهاء المقابلة.");
+      if (track === "academic" && comment.trim().length < 3) throw new HttpsError("invalid-argument", "اكتب تعليق الأكاديمي عن المقابلة.");
+      await visitRef.update({ ...base, [`flow.tracks.${track}.comment`]: comment, [`flow.tracks.${track}.doneAt`]: now, [`flow.tracks.${track}.doneByName`]: actor.name });
+      const after = { ...flow, tracks: { ...flow.tracks, [track]: { ...x, doneAt: now } } };
+      if (requiredTracks(after).every((t) => after.tracks?.[t]?.doneAt)) {
+        const to = await staffToTell();
+        if (to.length) {
+          await notifyUsers(to, { title: "اكتملت مقابلات العميل الجديد", body: `${visit.parentName || ""} — ${visit.students || ""}. يمكنك الآن إنهاء الزيارة.`, complaintId: visitRef.id, type: "LEAD_VISIT_TRACK_DONE" }).catch(() => {});
+        }
+      }
+      return { ok: true };
+    }
+
+    if (action === "finish") {
+      if (!manage) throw new HttpsError("permission-denied", "إنهاء الزيارة لموظف الاستقبال أو مدير الفرع.");
+      if (!flow.reason) throw new HttpsError("failed-precondition", "اختر سبب الزيارة.");
+      const need = requiredTracks(flow);
+      const notNotified = need.filter((t) => !flow.tracks?.[t]?.userId);
+      if (notNotified.length) throw new HttpsError("failed-precondition", `أشعر المسؤول ${TRACK_AR[notNotified[0]]} أولاً.`);
+      const open = need.filter((t) => !flow.tracks[t].doneAt);
+      if (open.length) throw new HttpsError("failed-precondition", `لم ينهِ المسؤول ${TRACK_AR[open[0]]} مقابلته بعد.`);
+      const a = flow.tracks?.academic?.doneAt ? flow.tracks.academic : null;
+      const m = flow.tracks?.admin?.doneAt ? flow.tracks.admin : null;
+      const academic = a ? { id: a.userId, name: a.userName || "", note: a.comment || "", at: a.doneAt, byName: a.doneByName || "", byId: null } : null;
+      const metBy = [a, m].filter(Boolean).map((x) => ({ id: x.userId, name: x.userName || "" }));
+      await applyLeadVisitOutcome(visitRef, visit, "ATTENDED", actor, { metBy, academic, note: "", log: false });
+      await visitRef.update({ "flow.doneAt": now, "flow.doneByName": actor.name });
+      // The parent's thank-you + rating message; never blocks finishing.
+      let fb = { wa: { status: "failed" } };
+      try { fb = await sendFeedback(visitRef, { ...visit, flow: { ...flow, doneAt: now } }, now); } catch (err) { console.error("visit feedback", err.message); }
+      if (visit.leadId) {
+        const part = (x, track) => `${track === "academic" ? "المقابلة الأكاديمية" : "المقابلة الإدارية"} (${x.userName}): ${x.comment || "اكتملت بنود القائمة"}`;
+        const lines = [
+          `نتيجة زيارة العميل الجديد — ${REASON_AR[flow.reason]}`,
+          ...(a ? [part(a, "academic")] : []), ...(m ? [part(m, "admin")] : []),
+          { sent: "أُرسلت لولي الأمر رسالة شكر وتقييم عبر واتساب.", skipped: "لم تُرسل رسالة التقييم عبر واتساب (القالب أو رقم الجوال غير متاح) — يمكن إرسالها أو نسخ رابطها من زيارات الفروع.", failed: "تعذّر إرسال رسالة التقييم — يمكن إعادة المحاولة من زيارات الفروع." }[fb.wa?.status] || "",
+        ].filter(Boolean);
+        await db.collection("leads").doc(visit.leadId).collection("activity").add({ type: "VISIT", text: lines.join("\n"), byName: actor.name, byId: uid, at: now }).catch(() => {});
+      }
+      return { ok: true, feedback: fb.wa?.status || "" };
+    }
+
+    throw new HttpsError("invalid-argument", "طلب غير صالح.");
+  });
+
+  // --- the parent's rating page (/visit-feedback/:token) ---------------------
+  async function findByToken(token) {
+    if (!/^[a-f0-9]{32}$/.test(token)) throw new HttpsError("not-found", "رابط التقييم غير صالح.");
+    const snap = await db.collection("leadVisits").where("flow.feedback.token", "==", token).limit(1).get();
+    const doc = snap.docs[0];
+    if (!doc) throw new HttpsError("not-found", "رابط التقييم غير صالح.");
+    const v = { id: doc.id, ...doc.data() };
+    const at = ms(v.flow?.feedback?.createdAt);
+    if (!v.flow?.doneAt || (at && Date.now() - at > FB_TTL_DAYS * 86400e3 && !v.flow.feedback.submittedAt)) throw new HttpsError("failed-precondition", "انتهت صلاحية رابط التقييم.");
+    return { ref: doc.ref, v };
+  }
+
+  out.visitFeedbackGet = onCall(async (request) => {
+    const { v } = await findByToken(String(request.data?.token || "").trim());
+    const f = v.flow;
+    const branch = (await db.collection("branches").doc(v.branch || "_").get()).data()?.name || "";
+    return {
+      branch, dayKey: v.dayKey || "", reason: f.reason || "", parent: String(v.parentName || "").split(/\s+/)[0] || "",
+      criteria: feedbackCriteria(f),
+      officers: Object.fromEntries(TRACKS.filter((t) => f.tracks?.[t]?.doneAt).map((t) => [t, f.tracks[t].userName || ""])),
+      submitted: !!f.feedback?.submittedAt,
+    };
+  });
+
+  out.visitFeedbackSubmit = onCall(async (request) => {
+    const dd = request.data || {};
+    const { ref, v } = await findByToken(String(dd.token || "").trim());
+    const f = v.flow;
+    if (f.feedback?.submittedAt) throw new HttpsError("failed-precondition", "وصلنا تقييمكم سابقاً، شكراً لكم.");
+    const ratings = {};
+    for (const k of feedbackCriteria(f)) {
+      const n = Number(dd.ratings?.[k]);
+      if (Number.isInteger(n) && n >= 1 && n <= 5) ratings[k] = n;
+    }
+    if (!ratings.overall) throw new HttpsError("invalid-argument", "اختر تقييمكم العام للزيارة.");
+    const intent = INTENTS.includes(dd.intent) ? dd.intent : "";
+    const comment = str(dd.comment, 1000);
+    const vals = Object.values(ratings);
+    const avg = Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10;
+    const now = Timestamp.now();
+    await ref.update({
+      "flow.feedback.ratings": ratings, "flow.feedback.avg": avg, "flow.feedback.intent": intent, "flow.feedback.comment": comment, "flow.feedback.submittedAt": now, updatedAt: now,
+    });
+    const low = ratings.overall <= 2 || avg < 3 || intent === "NO";
+    if (v.leadId) {
+      const detail = Object.entries(ratings).map(([k, n]) => `${FB_AR[k]} ${n}`).join(" — ");
+      const text = [`تقييم ولي الأمر للزيارة: ${avg} / 5`, detail, intent ? `نيّة التسجيل: ${INTENT_AR[intent]}` : "", comment ? `تعليق ولي الأمر: ${comment}` : ""].filter(Boolean).join("\n");
+      await db.collection("leads").doc(v.leadId).collection("activity").add({ type: "FEEDBACK", text, byName: "ولي الأمر (رابط التقييم)", byId: null, at: now }).catch(() => {});
+    }
+    // The lead's officer hears of every rating; reception and the principal
+    // only when it is low (or the family does not mean to register).
+    const ids = new Set();
+    if (v.leadId) {
+      const lead = (await db.collection("leads").doc(v.leadId).get()).data() || {};
+      [].concat(lead.assignedTo || []).forEach((x) => typeof x === "string" && ids.add(x));
+    }
+    if (low) (await loadActiveUsers()).filter((x) => (x.role === "RECEPTIONIST" || x.isPrincipal === true) && coversBranch(x, v.branch)).forEach((x) => ids.add(x.id));
+    if (ids.size) {
+      await notifyUsers([...ids], {
+        title: low ? "تقييم منخفض من ولي أمر بعد الزيارة" : "وصل تقييم ولي أمر بعد الزيارة",
+        body: `${v.parentName || ""} — ${v.students || ""}: ${avg} / 5${intent ? ` — ${INTENT_AR[intent]}` : ""}${comment ? ` — ${comment.slice(0, 120)}` : ""}`,
+        complaintId: ref.id, type: "LEAD_VISIT_FEEDBACK",
+      }).catch(() => {});
+    }
+    return { ok: true };
+  });
+
+  return out;
+};
+module.exports.REASONS = REASONS;
+module.exports.REASON_AR = REASON_AR;
+module.exports.CHECKS = CHECKS;
+module.exports.PARENT_LINE = PARENT_LINE;
+module.exports.flowOut = flowOut;
+module.exports.staffPool = staffPool;

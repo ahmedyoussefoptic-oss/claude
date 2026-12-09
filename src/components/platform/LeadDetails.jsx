@@ -292,7 +292,7 @@ export default function LeadDetails({ lead, onClose }) {
               {activity.map((a) => (
                 <li key={a.id} className="border-r-2 border-slate-200 pr-2">
                   <p className="text-slate-400" dir="ltr">{a.at?.toDate ? format(a.at.toDate(), 'yyyy-MM-dd HH:mm') : ''}</p>
-                  <p className="text-slate-700"><b>{t(`platform.leads.activityTypes.${a.type}`, a.type)}</b> — {a.text}</p>
+                  <p className="text-slate-700 whitespace-pre-line"><b>{t(`platform.leads.activityTypes.${a.type}`, a.type)}</b> — {a.text}</p>
                   <p className="text-slate-400">{a.byName}</p>
                 </li>
               ))}

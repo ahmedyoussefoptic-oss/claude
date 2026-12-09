@@ -59,6 +59,7 @@ import SpecialEducation from './pages/platform/SpecialEducation';
 import JoinInquiry from './pages/JoinInquiry';
 import SchoolVisitRequest from './pages/SchoolVisitRequest';
 import WithdrawalRequest from './pages/WithdrawalRequest';
+import VisitFeedback from './pages/VisitFeedback';
 import BranchReport from './pages/BranchReport';
 import CallsReport from './pages/CallsReport';
 import Withdrawals from './pages/platform/Withdrawals';
@@ -148,6 +149,7 @@ function App() {
         <Route path="/po/:token" element={<PurchaseOrderPublic />} />
         <Route path="/leave" element={<LeaveRequest />} />
         <Route path="/withdraw" element={<WithdrawalRequest />} />
+        <Route path="/visit-feedback/:token" element={<VisitFeedback />} />
         <Route path="/health" element={<ClinicParent />} />
         <Route path="/branch-report/:token" element={<BranchReport />} />
         <Route path="/calls-report/:token" element={<CallsReport />} />

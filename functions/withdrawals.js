@@ -9,7 +9,12 @@
 // written) before deciding: approve, a pause to think (call again at a set
 // time), requests that need the CEO's decision (recorded by upper-management
 // users given the permission), or the parent changes their mind (the student
-// stays). An approved request goes to the files team (perms.withdrawFiles),
+// stays). A request is approved only by upper management (the owner or
+// perms.withdrawExec) and only after the branch's administrative manager and
+// academic manager have signed it by hand, with a comment written after the
+// contact with the parent («signoff»): the branch's «APPROVE» decision sends
+// the request, with that sign-off, to upper management (status EXEC).
+// An approved request goes to the files team (perms.withdrawFiles),
 // who prepare the file; the parent is told when it is ready, brings the new
 // school's acceptance letter and signs for the file, and the student moves
 // from the current students to «الطلاب المنسحبون».
@@ -18,10 +23,11 @@
 //   withdrawVerify/{nid}      wrong-ID throttle of the public link
 // Written only here (firestore.rules deny `withdrawals` and `withdrawVerify`).
 
-const REASONS = ["RELOCATION", "ABROAD", "FEES", "ACADEMIC", "TRANSPORT", "DISTANCE", "OTHER_SCHOOL", "HEALTH", "SCHOOL_NOTES", "OTHER"];
+// Several reasons can be picked. HEALTH is no longer offered (old requests keep it).
+const REASONS = ["RELOCATION", "ABROAD", "FEES", "ACADEMIC", "TRANSPORT", "DISTANCE", "OTHER_SCHOOL", "COMMUNICATION", "SCHOOL_NOTES", "OTHER"];
 const REASON_AR = {
   RELOCATION: "الانتقال من المدينة", ABROAD: "السفر خارج المملكة", FEES: "الرسوم الدراسية", ACADEMIC: "المستوى الأكاديمي", TRANSPORT: "النقل المدرسي",
-  DISTANCE: "بُعد المسافة", OTHER_SCHOOL: "الانتقال لمدرسة أخرى", HEALTH: "أسباب صحية", SCHOOL_NOTES: "ملاحظات على المدرسة", OTHER: "أخرى",
+  DISTANCE: "بُعد المسافة", OTHER_SCHOOL: "الانتقال لمدرسة أخرى", COMMUNICATION: "صعوبة في التواصل مع المدرسة", HEALTH: "أسباب صحية", SCHOOL_NOTES: "ملاحظات على المدرسة", OTHER: "أخرى",
 };
 const RELATIONS = ["FATHER", "MOTHER", "GUARDIAN"];
 const CONTACT_TIMES = ["MORNING", "EVENING", "ANY"];
@@ -49,6 +55,9 @@ module.exports = function withdrawalsModule(d) {
   const full = (u) => isAdmin(u) || hasPage(u, "withdrawals");
   const filesTeam = (u) => full(u) || u.perms?.withdrawFiles === true;
   const execTeam = (u) => full(u) || u.perms?.withdrawExec === true;
+  // Who may approve a withdrawal: upper management only — the owner and the
+  // users given perms.withdrawExec, never the other platform / admin permissions.
+  const approveTeam = (u) => u.isOwner === true || u.perms?.withdrawExec === true;
   // The section: the platform's users, principals and academics, the files
   // team and the CEO-decision holders.
   const seesSection = (u) => u && u.active !== false && (full(u) || u.isPrincipal === true || isAcademic(u) || filesTeam(u) || execTeam(u));
@@ -80,6 +89,27 @@ module.exports = function withdrawalsModule(d) {
     return list.filter((u) => !seen.has(u.id) && seen.add(u.id)).map((u) => ({ id: u.id, name: u.name || "" }));
   }
   const usersWith = async (perm, branch) => (await loadActiveUsers()).filter((u) => u.perms?.[perm] === true && (callerAll(u) || callerHasBranch(u, branch))).map((u) => u.id);
+  const approvers = async () => (await loadActiveUsers()).filter((u) => u.isOwner === true || u.perms?.withdrawExec === true).map((u) => u.id);
+  const person = (v, label) => {
+    const name = str(v?.name, 120);
+    const sig = v?.signature;
+    if (name.length < 3) throw new HttpsError("invalid-argument", `اكتب اسم ${label}.`);
+    if (!sig?.base64Data || sig.mimeType !== "image/png" || sig.base64Data.length < 800) throw new HttpsError("invalid-argument", `توقيع ${label} بخط اليد مطلوب.`);
+    return { name, sig };
+  };
+  // The branch's administrative manager and academic manager sign by hand
+  // (PNG from the signature pad) → what is stored on the request.
+  async function captureSignoff(dd, id, comment, u, now) {
+    if (str(comment, 2000).length < 3) throw new HttpsError("invalid-argument", "اكتب تعليقك بعد التواصل مع ولي الأمر قبل رفع الطلب للاعتماد.");
+    const adm = person(dd.signoff?.admin, "المدير الإداري");
+    const aca = person(dd.signoff?.academic, "المدير الأكاديمي");
+    const bucket = getBucket();
+    const [a, b] = await Promise.all([
+      uploadPublicAttachment(bucket, `withdrawals/${id}`, { fileName: "signoff-admin.png", mimeType: "image/png", base64Data: adm.sig.base64Data }),
+      uploadPublicAttachment(bucket, `withdrawals/${id}`, { fileName: "signoff-academic.png", mimeType: "image/png", base64Data: aca.sig.base64Data }),
+    ]);
+    return { comment: str(comment, 2000), admin: { name: adm.name, signature: a }, academic: { name: aca.name, signature: b }, at: now, by: u.uid, byName: u.name || "" };
+  }
 
   // --- WhatsApp ---------------------------------------------------------------
   // Template «withdrawalNotice» (or the support / meeting notice — same five
@@ -196,7 +226,7 @@ module.exports = function withdrawalsModule(d) {
     if (newSchool.length < 3) throw new HttpsError("invalid-argument", "اكتب اسم المدرسة المنتقل إليها.");
     if (!dayRe.test(dd.expectedDate || "")) throw new HttpsError("invalid-argument", "حدد التاريخ المتوقع للسحب.");
     const ack = dd.ack || {};
-    if (!["data", "contact", "letter", "handover"].every((k) => ack[k] === true)) throw new HttpsError("invalid-argument", "وافق على الإقرارات.");
+    if (!["data", "contact", "letter", "clearance", "handover"].every((k) => ack[k] === true)) throw new HttpsError("invalid-argument", "وافق على الإقرارات.");
     const sig = dd.signature;
     if (!sig?.base64Data || sig.mimeType !== "image/png" || sig.base64Data.length < 800) throw new HttpsError("invalid-argument", "وقّع في خانة التوقيع.");
 
@@ -255,6 +285,10 @@ module.exports = function withdrawalsModule(d) {
     meeting: x.meeting ? { ...x.meeting, at: ms(x.meeting.at), setAt: ms(x.meeting.setAt) } : null,
     decision: x.decision ? { ...x.decision, at: ms(x.decision.at), followUpAt: ms(x.decision.followUpAt) } : null,
     exec: x.exec ? { ...x.exec, at: ms(x.exec.at) } : null,
+    signoff: x.signoff ? {
+      comment: x.signoff.comment || "", at: ms(x.signoff.at), byName: x.signoff.byName || "",
+      admin: { name: x.signoff.admin?.name || "", signatureUrl: x.signoff.admin?.signature?.fileUrl || "" }, academic: { name: x.signoff.academic?.name || "", signatureUrl: x.signoff.academic?.signature?.fileUrl || "" },
+    } : null,
     file: x.file ? { ...x.file, preparedAt: ms(x.file.preparedAt), readyAt: ms(x.file.readyAt) } : null,
     handover: x.handover ? { ...x.handover, at: ms(x.handover.at) } : null,
     cancel: x.cancel ? { ...x.cancel, at: ms(x.cancel.at) } : null,
@@ -263,7 +297,8 @@ module.exports = function withdrawalsModule(d) {
     can: u ? {
       contact: ACTIVE.includes(x.status) && handles(u, x),
       decide: ["NEW", "THINKING"].includes(x.status) && handles(u, x) && (x.contacts || []).length > 0,
-      exec: x.status === "EXEC" && execTeam(u),
+      exec: x.status === "EXEC" && approveTeam(u),
+      signoff: x.status === "EXEC" && !x.signoff && handles(u, x),
       prepare: x.status === "APPROVED" && filesTeam(u),
       handover: x.status === "READY" && filesTeam(u),
       cancel: ACTIVE.includes(x.status) && full(u),
@@ -278,7 +313,7 @@ module.exports = function withdrawalsModule(d) {
     const seesWithdrawn = full(u) || filesTeam(u) || execTeam(u) || u.isPrincipal === true || isAcademic(u);
     const withdrawn = seesWithdrawn ? (await db.collection("withdrawnStudents").orderBy("withdrawnAt", "desc").limit(2000).get()).docs.map((x) => withdrawnOut(x.data()))
       .filter((x) => full(u) || callerAll(u) || callerHasBranch(u, x.branch)) : [];
-    return { requests, withdrawn, me: { full: full(u), files: filesTeam(u), exec: execTeam(u) } };
+    return { requests, withdrawn, me: { full: full(u), files: filesTeam(u), exec: approveTeam(u) } };
   });
 
   // A student's requests, for the student record.
@@ -345,16 +380,15 @@ module.exports = function withdrawalsModule(d) {
         dec.followUpAt = Timestamp.fromMillis(at);
         dec.reminded = false;
         patch.status = "THINKING";
-      } else if (decision === "EXEC") {
+      } else if (decision === "EXEC" || decision === "APPROVE") {
+        // Approval is upper management's alone, and only after the administrative and
+        // academic managers signed by hand with a comment written after contacting the parent.
         const requests = str(dd.requests, 3000);
-        if (!requests) throw new HttpsError("invalid-argument", "اكتب طلبات ولي الأمر التي تحتاج قرار الرئيس التنفيذي.");
-        dec.requests = requests;
+        if (decision === "EXEC" && !requests) throw new HttpsError("invalid-argument", "اكتب طلبات ولي الأمر التي تحتاج قرار الرئيس التنفيذي.");
+        if (decision === "EXEC") dec.requests = requests;
+        patch.signoff = await captureSignoff(dd, dd.id, note || requests, u, now);
         patch.status = "EXEC";
-        notifyAfter = { to: await usersWith("withdrawExec", x.student.branch), title: "طلب سحب يحتاج قرار الرئيس التنفيذي", body: `${x.student.name} — ${x.branchName} (${x.code}): ${requests.slice(0, 140)}`, type: "WITHDRAWAL_EXEC" };
-      } else if (decision === "APPROVE") {
-        patch.status = "APPROVED";
-        wa = "approved";
-        notifyAfter = { to: await usersWith("withdrawFiles", x.student.branch), title: "تجهيز ملف طالب منسحب", body: `${x.student.name} — ${x.branchName} (${x.code}). اعتُمد طلب السحب؛ جهّز ملف الطالب.`, type: "WITHDRAWAL_APPROVED" };
+        notifyAfter = { to: await approvers(), title: "طلب سحب بانتظار اعتماد الإدارة العليا", body: `${x.student.name} — ${x.branchName} (${x.code}): وقّعه المدير الإداري والمدير الأكاديمي.${requests ? ` ${requests.slice(0, 120)}` : ""}`, type: "WITHDRAWAL_EXEC" };
       } else {
         if (!note) throw new HttpsError("invalid-argument", "اكتب ما اتُّفق عليه مع ولي الأمر.");
         patch.status = "RETAINED";
@@ -362,13 +396,14 @@ module.exports = function withdrawalsModule(d) {
       patch.decision = dec;
       logs.push(logEntry(u, `DECIDED_${decision}`, { note: (dec.requests || note || "").slice(0, 300) }));
     } else if (action === "exec") {
-      if (!can.exec) throw new HttpsError("permission-denied", "قرار الرئيس التنفيذي لمن أُعطي الصلاحية من الإدارة العليا.");
+      if (!can.exec) throw new HttpsError("permission-denied", "اعتماد قرار السحب للإدارة العليا فقط.");
       const decision = ["APPROVE", "RETAIN", "THINK"].includes(dd.decision) ? dd.decision : null;
       if (!decision) throw new HttpsError("invalid-argument", "اختر القرار.");
       const note = str(dd.note, 2000);
       if (!note) throw new HttpsError("invalid-argument", "اكتب قرار الرئيس التنفيذي وما وافق عليه.");
       patch.exec = { decision, note, at: now, by: u.uid, byName: u.name || "" };
       if (decision === "APPROVE") {
+        if (!x.signoff?.admin?.signature || !x.signoff?.academic?.signature) throw new HttpsError("failed-precondition", "لا يُعتمد قرار السحب قبل توقيع المدير الإداري والمدير الأكاديمي.");
         patch.status = "APPROVED";
         wa = "approved";
         notifyAfter = { to: await usersWith("withdrawFiles", x.student.branch), title: "تجهيز ملف طالب منسحب", body: `${x.student.name} — ${x.branchName} (${x.code}). اعتُمد طلب السحب؛ جهّز ملف الطالب.`, type: "WITHDRAWAL_APPROVED" };
@@ -383,10 +418,17 @@ module.exports = function withdrawalsModule(d) {
       const label = { APPROVE: "اعتماد السحب", RETAIN: "استمرار الطالب", THINK: "إبلاغ ولي الأمر ومعاودة الاتصال" }[decision];
       if (to.length) await notifyUsers(to, { title: `قرار الرئيس التنفيذي: ${label}`, body: `${x.student.name} (${x.code}) — ${note.slice(0, 140)}`, complaintId: dd.id, type: "WITHDRAWAL_EXEC_DONE" }).catch(() => {});
       logs.push(logEntry(u, `EXEC_${decision}`, { note: note.slice(0, 300) }));
+    } else if (action === "signoff") {
+      if (!can.signoff) throw new HttpsError("permission-denied", "التوقيع للمسند إليهم الطلب.");
+      patch.signoff = await captureSignoff(dd, dd.id, dd.note, u, now);
+      logs.push(logEntry(u, "SIGNOFF", { note: patch.signoff.comment.slice(0, 300) }));
+      notifyAfter = { to: await approvers(), title: "طلب سحب بانتظار اعتماد الإدارة العليا", body: `${x.student.name} — ${x.branchName} (${x.code}): وقّعه المدير الإداري والمدير الأكاديمي.`, type: "WITHDRAWAL_EXEC" };
     } else if (action === "prepared") {
       if (!can.prepare) throw new HttpsError("permission-denied", "تجهيز الملف لقسم الملفات.");
+      // The branch manager hands the signed request form and the financial clearance to the files team.
+      if (dd.formReceived !== true || dd.clearanceReceived !== true) throw new HttpsError("failed-precondition", "أكّد استلام نموذج الطلب موقعاً والمخالصة المالية من الفرع قبل تجهيز الملف.");
       patch.status = "READY";
-      patch.file = { preparedAt: now, readyAt: now, preparedBy: u.uid, preparedByName: u.name || "", note: str(dd.note, 1000) };
+      patch.file = { preparedAt: now, readyAt: now, preparedBy: u.uid, preparedByName: u.name || "", note: str(dd.note, 1000), formReceived: true, clearanceReceived: true };
       wa = "ready";
       logs.push(logEntry(u, "FILE_READY", { note: str(dd.note, 300) }));
     } else if (action === "handover") {

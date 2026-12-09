@@ -32,7 +32,7 @@ const isTodayMs = (ms) => !!ms && new Date(ms).toDateString() === new Date().toD
 // Order of the merged list: waiting now, then the coming appointments
 // (earliest first), then the finished visits (latest first).
 const rankOf = (item) => (item.kind === 'lead'
-  ? (item.v.status === 'ARRIVED' ? 0 : LEAD_OPEN.includes(item.v.status) ? 1 : 2)
+  ? (item.v.status === 'ARRIVED' || (item.v.walkIn && item.v.status === 'SCHEDULED') ? 0 : LEAD_OPEN.includes(item.v.status) ? 1 : 2)
   : (item.v.visitStatus === 'WAITING' ? 0 : 2));
 
 // The parent couldn't be met during a walk-in visit: book a confirmed
@@ -187,17 +187,19 @@ export default function BranchVisits() {
   // «زيارة عميل تسجيل جديد» rows in the same list.
   const [leadVisits, setLeadVisits] = useState([]);
   const [platformUser, setPlatformUser] = useState(false);
+  const [staffPool, setStaffPool] = useState({}); // branch → { academic, admin } officers a new customer can be sent to
   const [kindFilter, setKindFilter] = useState('ALL');
   const loadLeadVisits = useCallback(() => {
     httpsCallable(functions, 'listBranchLeadVisits')({}).then(({ data }) => {
       setLeadVisits(data.visits || []);
       setPlatformUser(data.platform === true);
+      setStaffPool(data.staff || {});
     }).catch((err) => console.error(err));
   }, []);
   useEffect(() => {
     if (!userData) return undefined;
     loadLeadVisits();
-    const id = setInterval(loadLeadVisits, 60000);
+    const id = setInterval(loadLeadVisits, 30000);
     return () => clearInterval(id);
   }, [userData, loadLeadVisits]);
   const todayKey = format(new Date(now), 'yyyy-MM-dd');
@@ -314,7 +316,7 @@ export default function BranchVisits() {
           <ul className="divide-y divide-slate-100">
             {shown.map((item) => {
               if (item.kind === 'lead') {
-                return <LeadVisitRow key={`lead-${item.v.id}`} v={item.v} branchName={branchName} now={now} todayKey={todayKey} platform={platformUser} onChanged={loadLeadVisits} />;
+                return <LeadVisitRow key={`lead-${item.v.id}`} v={item.v} branchName={branchName} now={now} todayKey={todayKey} platform={platformUser} staff={staffPool[item.v.branch]} onChanged={loadLeadVisits} />;
               }
               const v = item.v;
               const waiting = v.visitStatus === 'WAITING';
