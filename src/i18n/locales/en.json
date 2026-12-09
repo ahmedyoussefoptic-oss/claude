@@ -1120,7 +1120,8 @@
       "leaves": "Leave requests",
       "students": "Current students",
       "sped": "Special education"
-    }
+    },
+    "perm_clinic": "School clinic (nurse)"
   },
   "settings": {
     "pageSubtitle": "Edit the branches, departments, and classifications used across the system's lists",
@@ -1743,7 +1744,8 @@
       "supportConsent": "Support programmes — parent consent request",
       "withdrawalNotice": "Withdrawal notice",
       "branchDailyReport": "Branch daily report",
-      "callDailyReport": "Call centre daily report"
+      "callDailyReport": "Call centre daily report",
+      "clinicNotice": "School clinic notice"
     },
     "guideTitle": "Suggested template texts to submit for approval",
     "guideIntro": "Create these four templates in the Taqnyat portal (Message Templates) with the names above, and wait for WhatsApp approval before enabling.",
@@ -1783,7 +1785,8 @@
     "supportNoticeVars": "{{1}} student — {{2}} programme — {{3}} days and time — {{4}} the message — {{5}} the parent's link. «Contact the branch» button /contact/{{1}}. Used for the pledge, group confirmation and absence alerts (and the consent request and its reminder when no consent template is set). Left empty, the meeting template is used; otherwise these messages aren't sent.",
     "withdrawalNoticeVars": "{{1}} student — {{2}} the request and its number — {{3}} branch — {{4}} the message (received / approved / file ready) — {{5}} link. Plus the contact-the-branch button. Without it, the support or meeting notice template is used.",
     "branchReportVars": "{{1}} branch — {{2}} the day and date — {{3}} feedback and tickets (late, escalated, reopened) — {{4}} visits, trips, programmes and maintenance — {{5}} link to the full report. «Contact the branch» button.",
-    "callReportVars": "{{1}} the day and date — {{2}} today's calls and results — {{3}} what is left, late and idle agents — {{4}} active campaigns and progress — {{5}} link to the full report. No buttons."
+    "callReportVars": "{{1}} the day and date — {{2}} today's calls and results — {{3}} what is left, late and idle agents — {{4}} active campaigns and progress — {{5}} link to the full report. No buttons.",
+    "clinicNoticeVars": "{{1}} student — {{2}} the subject (clinic visit / injury / health profile) — {{3}} branch — {{4}} the message (by the visit's decision: back to class / under observation / pick-up / hospital) — {{5}} the /health link. The message carries no medical detail. Plus the contact-the-branch button. Without it, the support or meeting notice template is used."
   },
   "contactBranch": {
     "loading": "Opening the branch chat...",
@@ -7516,5 +7519,169 @@
     "lastRun": "Last run: {{day}} — {{sent}} messages, {{failed}} failed",
     "save": "Save",
     "saved": "Saved"
+  },
+  "clinic": {
+    "title": "School clinic",
+    "subtitle": "A health file for every student, clinic visits, and a WhatsApp notice to the parent",
+    "copyParentLink": "Copy the parents' health-profile link",
+    "copied": "Copied",
+    "tabs": {
+      "file": "Student file",
+      "visits": "Visits log",
+      "report": "Reports",
+      "log": "Access log"
+    },
+    "searchPh": "Student name or national ID (9+ digits)",
+    "search": "Search",
+    "searchHint": "Type part of the name, or the full student ID to open the file directly.",
+    "searchShort": "Search (name / ID / complaint)",
+    "backToSearch": "Find another student",
+    "parentMobile": "Parent mobile",
+    "alerts": "Health alerts",
+    "noProfile": "This student has no health profile yet. Ask the parent to fill it in (the «Ask the parent to update» button).",
+    "none": "None",
+    "nurse": "Nurse",
+    "history": "Clinic visits",
+    "noVisits": "No visits.",
+    "complaint": "Complaint",
+    "temperature": "Temperature",
+    "action": "Action taken",
+    "medication": "Medicine given",
+    "medicationPh": "Medicine and dose (needs the parent's consent)",
+    "consentByPhone": "I got the parent's consent by phone for this medicine (no consent is recorded in the file).",
+    "consentSrc": {
+      "PROFILE": "recorded consent",
+      "PHONE": "phone consent"
+    },
+    "outcome": "Visit decision",
+    "notes": "Nurse notes (not sent to the parent)",
+    "notifyParent": "Notify the parent on WhatsApp",
+    "notifyHint": "The message mentions the visit and what is needed only, with no medical detail. The details sit behind a link protected by the student's ID.",
+    "kinds": {
+      "ILLNESS": "Illness",
+      "INJURY": "Injury",
+      "INCIDENT": "Incident",
+      "CHECKUP": "Check-up"
+    },
+    "outcomes": {
+      "RETURN": "Back to class",
+      "OBSERVE": "Under observation",
+      "LEAVE": "Sent home (parent collects)",
+      "HOSPITAL": "Taken to hospital"
+    },
+    "relations": {
+      "FATHER": "Father",
+      "MOTHER": "Mother",
+      "GUARDIAN": "Guardian",
+      "OTHER": "Other"
+    },
+    "quick": {
+      "HEADACHE": "Headache",
+      "STOMACH": "Stomach ache",
+      "FEVER": "Fever",
+      "NAUSEA": "Nausea",
+      "COLD": "Cold",
+      "DIZZY": "Dizziness",
+      "FALL": "Fall",
+      "NOSEBLEED": "Nosebleed"
+    },
+    "visit": {
+      "title": "Record a visit",
+      "save": "Save the visit",
+      "saved": "Visit saved. Parent notice: {{notice}}"
+    },
+    "notice": {
+      "none": "No notice sent",
+      "sent": "Sent to the parent",
+      "skipped": "Not sent (WhatsApp off or no mobile)",
+      "failed": "Sending failed",
+      "resend": "Resend"
+    },
+    "profile": {
+      "title": "Health profile",
+      "allergies": "Allergies",
+      "chronic": "Chronic illnesses",
+      "medications": "Regular medicines",
+      "bloodType": "Blood type",
+      "emergency": "Emergency contact",
+      "emergencyName": "Emergency contact name",
+      "emergencyRelation": "Relation",
+      "emergencyPhone": "Emergency mobile",
+      "staffNotes": "Clinic notes (internal)",
+      "medConsent": "Parent's consent to basic medicine",
+      "consentYes": "On file",
+      "consentNo": "Not recorded",
+      "consentOnlyParent": "The medicine consent is recorded by the parent alone, on their page. You can edit the rest.",
+      "save": "Save the file",
+      "saved": "Health profile saved.",
+      "requestParent": "Ask the parent to update",
+      "request": {
+        "sent": "The request was sent to the parent on WhatsApp.",
+        "skipped": "Request not sent (WhatsApp off or no mobile).",
+        "failed": "Sending the request failed."
+      },
+      "updated": "Last updated: {{when}} — {{by}}",
+      "byParent": "the parent",
+      "byStaff": "the clinic"
+    },
+    "from": "From",
+    "to": "To",
+    "branch": "Branch",
+    "allBranches": "All branches",
+    "show": "Show",
+    "report": {
+      "title": "School clinic report",
+      "total": "Visits",
+      "students": "Students",
+      "noticesFailed": "Failed notices",
+      "byKind": "By type",
+      "byOutcome": "By decision",
+      "byBranch": "By branch",
+      "topComplaints": "Top complaints",
+      "repeated": "Repeat visitors (3 or more)",
+      "print": "Print"
+    },
+    "log": {
+      "hint": "The last 300 views or changes of health files (system admins only).",
+      "parent": "Parent",
+      "actions": {
+        "VIEW": "opened the file of",
+        "VISIT": "recorded a visit for",
+        "SAVE_PROFILE": "edited the health profile of",
+        "REQUEST_PROFILE": "asked the parent of",
+        "PARENT_SAVE": "updated the health profile of"
+      }
+    }
+  },
+  "health": {
+    "title": "Student health profile",
+    "subtitle": "Keep your child's health details up to date so the school clinic can give the best care in an emergency.",
+    "verifyTitle": "Verify your identity",
+    "studentId": "Student national ID",
+    "last4": "Last 4 digits of the parent mobile registered at the school",
+    "verifyHint": "We check that you are the registered parent to protect the student's health privacy.",
+    "continue": "Continue",
+    "privacy": "A student's health data is confidential: only the clinic nurse and those responsible for the student's safety see it, and every access is logged.",
+    "student": "Student",
+    "noProfile": "No health profile is recorded yet. Please fill in the details below.",
+    "saved": "Health profile saved. Thank you.",
+    "profileTitle": "Health condition",
+    "allergies": "Allergies (food / medicine / other)",
+    "allergiesPh": "Write «none» if there are none",
+    "chronic": "Chronic illnesses",
+    "chronicPh": "e.g. asthma, diabetes, epilepsy… or «none»",
+    "medications": "Medicines taken regularly",
+    "medicationsPh": "Name and dose, or «none»",
+    "bloodType": "Blood type (optional)",
+    "emergencyTitle": "Emergency contact",
+    "emergencyName": "Name",
+    "emergencyRelation": "Relation",
+    "emergencyPhone": "Mobile",
+    "consentTitle": "Consent and declaration",
+    "consentText": "I agree that the school clinic may give my child first aid and basic simple medicines when needed (such as a fever reducer or a mild painkiller) at doses suited to their age, and that they have no allergy to them except what is listed above.",
+    "ack": "I confirm the data is correct and that I am the student's parent.",
+    "save": "Save",
+    "visitsTitle": "Clinic visits",
+    "noVisits": "No visits recorded."
   }
 }

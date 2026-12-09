@@ -238,6 +238,7 @@ exports.createStaffUser = onCall(async (request) => {
       procReceive: !!perms?.procReceive,
       withdrawFiles: !!perms?.withdrawFiles,
       withdrawExec: !!perms?.withdrawExec,
+      clinic: !!perms?.clinic,
       // Trip edit / delete / students / payments (unset = role-based default).
       ...Object.fromEntries(["tripEdit", "tripDelete", "tripStudents", "tripPayments", "tripAccounts"].filter((k) => typeof perms?.[k] === "boolean").map((k) => [k, perms[k]])),
     },
@@ -8717,6 +8718,11 @@ Object.assign(exports, require("./withdrawals")({
   db, Timestamp, FieldValue, HttpsError, onCall, onSchedule, str, callerHasBranch, callerAll, normalizeDigits, studentGrade, studentSection,
   branchResolver, notifyUsers, loadActiveUsers, nextRecordNumber, uploadPublicAttachment, getBucket: () => getStorage().bucket(), coversStage, coversCurriculum, hasPlatform, hasPage,
   taqnyatSend, waParam, toIntlNumber, WA_API_ENABLED, WA_SECRETS, PUBLIC_APP_URL, SCHOOL_NAME,
+}));
+// «عيادة المدرسة» — see functions/clinic.js.
+Object.assign(exports, require("./clinic")({
+  db, Timestamp, FieldValue, HttpsError, onCall, str, callerHasBranch, callerAll, normalizeDigits, studentGrade, studentSection,
+  branchResolver, notifyUsers, loadActiveUsers, taqnyatSend, waParam, toIntlNumber, WA_API_ENABLED, WA_SECRETS, PUBLIC_APP_URL,
 }));
 // «التقرير اليومي للفروع» — see functions/branchReport.js.
 Object.assign(exports, require("./branchReport")({

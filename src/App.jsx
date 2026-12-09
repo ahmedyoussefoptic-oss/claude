@@ -63,6 +63,9 @@ import BranchReport from './pages/BranchReport';
 import CallsReport from './pages/CallsReport';
 import Withdrawals from './pages/platform/Withdrawals';
 import { canSeeWithdrawals } from './config/withdrawals';
+import { canSeeClinic } from './config/clinic';
+import Clinic from './pages/Clinic';
+import ClinicParent from './pages/ClinicParent';
 
 // منصة المكتشف pages: the owner and the users the owner shared them with;
 // its settings, the owner only (firestore.rules enforce both).
@@ -95,6 +98,11 @@ function WithdrawalsOnly({ children }) {
   const { userData } = useAuthStore();
   if (!userData) return null;
   return canSeeWithdrawals(userData) ? children : <Navigate to="/dashboard" replace />;
+}
+function ClinicOnly({ children }) {
+  const { userData } = useAuthStore();
+  if (!userData) return null;
+  return canSeeClinic(userData) ? children : <Navigate to="/dashboard" replace />;
 }
 function PlatformPageOnly({ page, children }) {
   const { userData } = useAuthStore();
@@ -140,6 +148,7 @@ function App() {
         <Route path="/po/:token" element={<PurchaseOrderPublic />} />
         <Route path="/leave" element={<LeaveRequest />} />
         <Route path="/withdraw" element={<WithdrawalRequest />} />
+        <Route path="/health" element={<ClinicParent />} />
         <Route path="/branch-report/:token" element={<BranchReport />} />
         <Route path="/calls-report/:token" element={<CallsReport />} />
         <Route path="/sped/:formId" element={<SpecialEducationForm />} />
@@ -176,6 +185,7 @@ function App() {
           <Route path="activity" element={<ActivityOnly><UserActivity /></ActivityOnly>} />
           <Route path="call-tasks" element={<CallTasksOnly><CallTasks /></CallTasksOnly>} />
           <Route path="attendance" element={<AttendanceOnly><VirtualAttendance /></AttendanceOnly>} />
+          <Route path="clinic" element={<ClinicOnly><Clinic /></ClinicOnly>} />
           <Route path="platform" element={<Navigate to="/platform/home" replace />} />
           <Route path="platform/home" element={<PlatformOnly><PlatformHome /></PlatformOnly>} />
           <Route path="platform/leaves" element={<LeavesOnly><Leaves /></LeavesOnly>} />

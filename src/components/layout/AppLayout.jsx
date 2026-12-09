@@ -1,12 +1,13 @@
 import { Outlet, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import useAuthStore from '../../stores/useAuthStore';
-import { FileMinus2, ChevronDown, Inbox, BarChart3, BookOpenCheck, ShieldCheck, Presentation, ClipboardCheck, LogOut, LayoutDashboard, FileText, Search, User, Menu, PackageSearch, Map, Settings, Wrench, FileBarChart, Archive, GraduationCap, QrCode, Armchair, Bus, LayoutGrid, DoorOpen, UserPlus, Settings2, PhoneCall, MessageSquareText, Activity, PhoneOutgoing, HeartHandshake, Video, Wallet, Hammer, ShoppingCart, Building2 } from 'lucide-react';
+import { HeartPulse, FileMinus2, ChevronDown, Inbox, BarChart3, BookOpenCheck, ShieldCheck, Presentation, ClipboardCheck, LogOut, LayoutDashboard, FileText, Search, User, Menu, PackageSearch, Map, Settings, Wrench, FileBarChart, Archive, GraduationCap, QrCode, Armchair, Bus, LayoutGrid, DoorOpen, UserPlus, Settings2, PhoneCall, MessageSquareText, Activity, PhoneOutgoing, HeartHandshake, Video, Wallet, Hammer, ShoppingCart, Building2 } from 'lucide-react';
 import AssistantPanel from '../assistant/AssistantPanel';
 import { useEffect, useState, useRef } from 'react';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../../config/firebase';
 import { canSeeWithdrawals } from '../../config/withdrawals';
+import { canSeeClinic } from '../../config/clinic';
 import { useAdminPermissions, adminCan, isOwner, canSeePlatform, canSeePlatformPage, canSeeActivity, canSeeLeaves, canSeeCallTasks, canSeeAttendance } from '../../config/adminPermissions';
 import { startPresence } from '../../utils/presence';
 import NotificationBell from './NotificationBell';
@@ -28,7 +29,7 @@ const NAV_GROUPS = [
   { id: 'home', paths: ['/dashboard'] },
   { id: 'records', icon: Inbox, paths: ['/complaints', '/finance', '/tech-support', '/lost-found', '/visits'] },
   { id: 'facilities', icon: Building2, paths: ['/procurement', '/maintenance'] },
-  { id: 'students', icon: GraduationCap, paths: ['/students', '/support-programs', '/meetings', '/surveys', '/trips', '/attendance'] },
+  { id: 'students', icon: GraduationCap, paths: ['/students', '/support-programs', '/meetings', '/surveys', '/trips', '/attendance', '/clinic'] },
   { id: 'calls', icon: PhoneOutgoing, paths: ['/call-tasks', '/calls', '/wa-reports'] },
   { id: 'reports', icon: BarChart3, paths: ['/reports', '/search', '/flow-map', '/activity'] },
   { id: 'admin', icon: ShieldCheck, paths: ['/users', '/branch-qr', '/settings', '/deleted-complaints'] },
@@ -141,6 +142,10 @@ export default function AppLayout() {
   }
   if (!tripsOnly && canSeeAttendance(userData)) {
     navItems.push({ name: t('vc.title'), path: '/attendance', icon: Video });
+  }
+  // «عيادة المدرسة»: the nurses (perms.clinic), admins and the owner.
+  if (!tripsOnly && canSeeClinic(userData)) {
+    navItems.push({ name: t('clinic.title'), path: '/clinic', icon: HeartPulse });
   }
   // Staff given leave-request steps (approve / call / exit) outside the platform.
   if (!canSeePlatform(userData) && canSeeLeaves(userData)) {

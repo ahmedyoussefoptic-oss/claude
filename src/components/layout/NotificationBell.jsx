@@ -73,6 +73,8 @@ const NOTIFICATION_TARGET_PATH = {
   LEAVE_RESCHEDULED: '/platform/leaves',
   LEAD_NEW: '/platform/leads',
   WITHDRAWAL_NEW: '/platform/withdrawals',
+  CLINIC_ALERT: '/dashboard',
+  CLINIC_PROFILE: '/clinic',
   WITHDRAWAL_EXEC: '/platform/withdrawals',
   WITHDRAWAL_EXEC_DONE: '/platform/withdrawals',
   WITHDRAWAL_APPROVED: '/platform/withdrawals',
