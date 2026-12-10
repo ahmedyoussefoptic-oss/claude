@@ -8,7 +8,7 @@ import { UserPlus, AlertTriangle, BellRing, CalendarCheck, UserX, PhoneOff, Grad
 import { db } from '../../config/firebase';
 import { useBranches } from '../../hooks/useOrgData';
 import { useSlaSettings } from '../../utils/businessTime';
-import { LEAD_STAGES, STAGE_COLORS, VISIT_STATUS_STYLES, usePlatformSettings, isSpecialLead, branchLabel } from '../../config/platform';
+import { LEAD_STAGES, STAGE_COLORS, VISIT_STATUS_STYLES, usePlatformSettings, isSpecialLead, branchLabel, ENROLL_FOR, ENROLL_FOR_STYLES } from '../../config/platform';
 import { leadOpen, stageOverdue, followUpOverdue, tsMs } from '../platform/leadUtils';
 import { dayKeyOf } from '../platform/LeadVisits';
 import { Tile, Pill } from '../platform/ui';
@@ -103,6 +103,10 @@ export default function NewCustomersDashboard() {
       reminders, visits: vis, staffRows, byId, ownerOf, visitOwner, late, todayStart,
       stages: LEAD_STAGES.filter((s) => s !== 'ENROLLED').map((s) => [s, open.filter((l) => l.stage === s && !l.sideStatus).length]),
       side: open.filter((l) => l.sideStatus).length,
+      enroll: [...ENROLL_FOR, 'NONE'].map((k) => {
+        const of = (l) => (l.enrollFor || 'NONE') === k;
+        return [k, open.filter(of).length, list.filter((l) => of(l) && l.stage === 'ENROLLED').length];
+      }),
     };
   }, [leads, visits, branch, track, settings, slaCfg, now]);
 
@@ -149,6 +153,13 @@ export default function NewCustomersDashboard() {
         <Tile label={t('dashboard.leads.unassigned')} value={d.unassigned} icon={UserX} tone={d.unassigned ? 'text-rose-600' : 'text-slate-900'} />
         <Tile label={t('dashboard.leads.noContact')} value={d.noContact} sub={t('dashboard.leads.noContactSub')} icon={PhoneOff} tone={d.noContact ? 'text-orange-600' : 'text-slate-900'} />
         <Tile label={t('dashboard.leads.enrolledMonth')} value={d.enrolledMonth} icon={GraduationCap} tone="text-emerald-700" />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-slate-500 font-medium">{t('platform.enrollFor.title')}:</span>
+        {d.enroll.map(([k, openN, enrolledN]) => (
+          <Pill key={k} className={ENROLL_FOR_STYLES[k] || 'bg-slate-100 text-slate-600 border-slate-200'}>{t(`platform.enrollFor.${k}`)} — {t('platform.enrollFor.counts', { open: openN, enrolled: enrolledN })}</Pill>
+        ))}
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">

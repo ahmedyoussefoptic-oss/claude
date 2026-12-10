@@ -8,6 +8,7 @@ import { UserPlus, Armchair, Handshake, UserX, DoorOpen, Loader2, FolderOpen, Ma
 import { functions } from '../../config/firebase';
 import { formatMinutes } from '../../utils/duration';
 import PhoneLink from '../common/PhoneLink';
+import { ENROLL_FOR_STYLES } from '../../config/platform';
 import VisitFlowDialog from './VisitFlowDialog';
 import { FLOW_TRACKS, trackState } from './visitFlow';
 
@@ -84,6 +85,7 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, s
           {v.parentName}
           <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-600 text-white inline-flex items-center gap-1"><UserPlus className="w-3 h-3" />{t('branchVisits.lead.badge')}</span>
           {v.walkIn && <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-white text-emerald-700 border border-emerald-300 inline-flex items-center gap-1"><Link2 className="w-3 h-3" />{t('branchVisits.flow.walkInBadge')}</span>}
+          {v.enrollFor && <span className={`px-2 py-0.5 rounded-md border text-[11px] font-medium ${ENROLL_FOR_STYLES[v.enrollFor]}`}>{t(`platform.enrollFor.${v.enrollFor}`)}</span>}
           {v.phone && <PhoneLink phone={v.phone} className="text-sm font-normal text-slate-500" />}
         </p>
         <p className="text-sm text-slate-600">{t('branchVisits.lead.studentsLine', { students: v.students || '—', branch: branchName(v.branch) })}</p>

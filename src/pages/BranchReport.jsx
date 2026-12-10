@@ -118,7 +118,7 @@ export default function BranchReport() {
                 <table className="w-full text-sm">
                   <thead><tr><th className={th}>{t('branchReport.time')}</th><th className={th}>{t('branchReport.kindLabel')}</th><th className={th}>{t('branchReport.parent')}</th><th className={th}>{t('branchReport.students')}</th><th className={th}>{t('branchReport.purpose')}</th><th className={th}>{t('branchReport.status')}</th></tr></thead>
                   <tbody>{r.visits.map((v, i) => (
-                    <tr key={i}><td className={td}><span dir="ltr">{v.time || '—'}</span></td><td className={td}>{kindPill(v.kind)}</td><td className={td}>{v.name || '—'}</td><td className={td}>{v.students || '—'}</td><td className={td}>{v.purpose || '—'}</td><td className={td}>{vStatus(v)}</td></tr>
+                    <tr key={i}><td className={td}><span dir="ltr">{v.time || '—'}</span></td><td className={td}>{kindPill(v.kind)}{v.enrollFor && <span className="block text-xs text-slate-500 mt-0.5">{t(`platform.enrollFor.${v.enrollFor}`)}</span>}</td><td className={td}>{v.name || '—'}</td><td className={td}>{v.students || '—'}</td><td className={td}>{v.purpose || '—'}</td><td className={td}>{vStatus(v)}</td></tr>
                   ))}</tbody>
                 </table>
               </div>
@@ -133,7 +133,7 @@ export default function BranchReport() {
                 <table className="w-full text-sm">
                   <thead><tr><th className={th}>{t('branchReport.day')}</th><th className={th}>{t('branchReport.kindLabel')}</th><th className={th}>{t('branchReport.parent')}</th><th className={th}>{t('branchReport.students')}</th><th className={th}>{t('branchReport.status')}</th></tr></thead>
                   <tbody>{r.openVisits.map((v, i) => (
-                    <tr key={i}><td className={td}><span dir="ltr">{v.day} {v.time}</span></td><td className={td}>{kindPill(v.kind)}</td><td className={td}>{v.name || '—'}</td><td className={td}>{v.students || '—'}</td><td className={td}>{vStatus(v)}</td></tr>
+                    <tr key={i}><td className={td}><span dir="ltr">{v.day} {v.time}</span></td><td className={td}>{kindPill(v.kind)}{v.enrollFor && <span className="block text-xs text-slate-500 mt-0.5">{t(`platform.enrollFor.${v.enrollFor}`)}</span>}</td><td className={td}>{v.name || '—'}</td><td className={td}>{v.students || '—'}</td><td className={td}>{vStatus(v)}</td></tr>
                   ))}</tbody>
                 </table>
               </div>

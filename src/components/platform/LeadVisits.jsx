@@ -95,7 +95,7 @@ export function VisitForm({ lead, visit, onClose }) {
         const fields = {
           ...data, leadId: lead.id, leadCode: lead.code || '', parentName: lead.parentName || '', phone: lead.phone || '',
           students: (lead.students || []).map((s) => `${s.name || ''} ${s.grade || ''}`.trim()).filter(Boolean).join('، '),
-          assignedToName: lead.assignedToName || '', status: 'SCHEDULED', reminderCount: 0, createdAt: now, createdByName: tools.userData?.name || '',
+          assignedToName: lead.assignedToName || '', enrollFor: lead.enrollFor || '', status: 'SCHEDULED', reminderCount: 0, createdAt: now, createdByName: tools.userData?.name || '',
         };
         const ref = await addDoc(collection(db, 'leadVisits'), fields);
         saved = { id: ref.id, ...fields };

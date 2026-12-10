@@ -7,7 +7,7 @@ import { format, isThisWeek, isThisMonth } from 'date-fns';
 import { db } from '../../config/firebase';
 import { useBranches } from '../../hooks/useOrgData';
 import { useSlaSettings } from '../../utils/businessTime';
-import { LEAD_STAGES, LEAD_SOURCES, STAGE_COLORS, SIDE_STYLES, SPECIAL_ED_STYLE, usePlatformSettings, branchLabel, isSpecialLead } from '../../config/platform';
+import { LEAD_STAGES, LEAD_SOURCES, STAGE_COLORS, SIDE_STYLES, SPECIAL_ED_STYLE, usePlatformSettings, branchLabel, isSpecialLead, ENROLL_FOR, ENROLL_FOR_STYLES } from '../../config/platform';
 import { Tile, Pill, btn } from '../../components/platform/ui';
 import LeadForm from '../../components/platform/LeadForm';
 import LeadDetails from '../../components/platform/LeadDetails';
@@ -35,6 +35,7 @@ export default function Leads() {
   const [branch, setBranch] = useState('');
   const [source, setSource] = useState('');
   const [assignee, setAssignee] = useState('');
+  const [enrollFor, setEnrollFor] = useState(''); // '' = all, NONE = not recorded
   const [term, setTerm] = useState('');
   const [quick, setQuick] = useState('OPEN'); // OPEN | OVERDUE | FOLLOWUP_TODAY | CLOSED | ALL
   const [showForm, setShowForm] = useState(false);
@@ -58,10 +59,11 @@ export default function Leads() {
     if (branch && l.branch !== branch) return false;
     if (source && l.source !== source) return false;
     if (assignee && l.assignedToName !== assignee) return false;
+    if (enrollFor && (l.enrollFor || 'NONE') !== enrollFor) return false;
     const q = term.trim();
     if (q && !`${l.parentName} ${l.phone} 0${String(l.phone).slice(3)} ${l.code} ${(l.students || []).map((s) => s.name).join(' ')}`.includes(q)) return false;
     return true;
-  }), [leads, track, branch, source, assignee, term]);
+  }), [leads, track, branch, source, assignee, enrollFor, term]);
   const trackCount = useMemo(() => { const sp = (leads || []).filter((l) => isSpecialLead(l) && leadOpen(l)).length; return { SPECIAL: sp, GENERAL: (leads || []).filter(leadOpen).length - sp }; }, [leads]);
 
   const shown = filtered.filter((l) => ({
@@ -92,6 +94,7 @@ export default function Leads() {
         <p className="text-xs text-slate-500 mt-0.5" dir="ltr">{(l.students || []).map((s) => s.grade).filter(Boolean).join(' · ') || '—'}</p>
         <p className="text-[11px] text-slate-400 mt-1">{branchName(l.branch)} · {t(`platform.leads.sources.${l.source}`, l.source)}</p>
         {l.interest && <Pill className={`${INTEREST_STYLE[l.interest] || ''} mt-1 me-1`}>{t('platform.leads.form.interest')}: {t(`platform.leads.interest.${l.interest}`)}</Pill>}
+        {l.enrollFor && <Pill className={`${ENROLL_FOR_STYLES[l.enrollFor]} mt-1 me-1`}>{t(`platform.enrollFor.${l.enrollFor}`)}</Pill>}
         {isSpecialLead(l) && <Pill className={`${SPECIAL_ED_STYLE} mt-1`}>{t('platform.leads.trackSpecial')}</Pill>}
         {l.sideStatus && <Pill className={`${SIDE_STYLES[l.sideStatus]} border-transparent mt-1`}>{t(`platform.leads.side.${l.sideStatus}`)}</Pill>}
         {l.visitAt?.toDate && l.visitAt.toMillis() >= new Date().setHours(0, 0, 0, 0) && <p className="text-[11px] mt-1 flex items-center gap-1 text-cyan-700"><CalendarCheck className="w-3 h-3" />{t('platform.visits.upcoming')} <span dir="ltr">{format(l.visitAt.toDate(), 'dd/MM HH:mm')}</span></p>}
@@ -146,6 +149,7 @@ export default function Leads() {
           {select(branch, setBranch, branches.map((b) => [b.id, branchLabel(b.id, b.name)]), t('common.allBranches'))}
           {select(source, setSource, LEAD_SOURCES.map((s) => [s, t(`platform.leads.sources.${s}`)]), t('platform.leads.allSources'))}
           {select(assignee, setAssignee, assignees.map((a) => [a, a]), t('platform.leads.allAssignees'))}
+          {select(enrollFor, setEnrollFor, [...ENROLL_FOR, 'NONE'].map((k) => [k, t(`platform.enrollFor.${k}`)]), t('platform.enrollFor.all'))}
           {!['report', 'visits'].includes(view) && select(quick === 'OPEN' ? '' : quick, (v) => setQuick(v || 'OPEN'), [['OVERDUE', t('platform.leads.statOverdue')], ['FOLLOWUP_TODAY', t('platform.leads.statToday')], ['CLOSED', t('platform.leads.closed')], ['ALL', t('platform.leads.all')]], t('platform.leads.statOpen'))}
         </div>
 
@@ -170,7 +174,7 @@ export default function Leads() {
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="bg-slate-50 text-slate-500 text-xs"><tr>
-                    {[t('platform.code'), t('platform.leads.form.parentName'), t('platform.leads.form.students'), t('common.branch'), t('platform.leads.stage'), t('platform.leads.form.source'), t('platform.leads.form.assignedTo'), t('platform.leads.nextFollowUp')].map((h) => <th key={h} className="px-3 py-2 text-start font-medium">{h}</th>)}
+                    {[t('platform.code'), t('platform.leads.form.parentName'), t('platform.leads.form.students'), t('common.branch'), t('platform.enrollFor.title'), t('platform.leads.stage'), t('platform.leads.form.source'), t('platform.leads.form.assignedTo'), t('platform.leads.nextFollowUp')].map((h) => <th key={h} className="px-3 py-2 text-start font-medium">{h}</th>)}
                   </tr></thead>
                   <tbody className="divide-y divide-slate-100">
                     {shown.map((l) => (
@@ -179,6 +183,7 @@ export default function Leads() {
                         <td className="px-3 py-2"><p className="font-medium text-slate-900">{l.parentName}</p><p className="text-xs text-slate-400"><PhoneLink phone={l.phone} /></p></td>
                         <td className="px-3 py-2 text-slate-600">{(l.students || []).map((s) => `${s.name || ''} ${s.grade || ''}`.trim()).join('، ')}</td>
                         <td className="px-3 py-2 text-slate-600">{branchName(l.branch)}</td>
+                        <td className="px-3 py-2">{l.enrollFor ? <Pill className={ENROLL_FOR_STYLES[l.enrollFor]}>{t(`platform.enrollFor.${l.enrollFor}`)}</Pill> : <span className="text-slate-400">—</span>}</td>
                         <td className="px-3 py-2"><span className="inline-flex items-center gap-1.5 text-xs"><span className={`w-2 h-2 rounded-full ${STAGE_COLORS[l.stage]}`} />{t(`platform.leads.stages.${l.stage}`)}</span>{l.sideStatus && <Pill className={`${SIDE_STYLES[l.sideStatus]} border-transparent mr-1`}>{t(`platform.leads.side.${l.sideStatus}`)}</Pill>}</td>
                         <td className="px-3 py-2 text-slate-600">{t(`platform.leads.sources.${l.source}`, l.source)}</td>
                         <td className="px-3 py-2 text-slate-600">{l.assignedToName || '—'}</td>

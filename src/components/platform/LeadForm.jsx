@@ -11,6 +11,7 @@ import { STAGES } from '../../config/complaintTypes';
 import { LEAD_SOURCES, INTEREST_LEVELS, normalizePhone, randomCode, branchLabel } from '../../config/platform';
 import { Modal, Field, inputCls, btn } from './ui';
 import HeardFromField from './HeardFromField';
+import EnrollForField from './EnrollForField';
 
 const emptyStudent = () => ({ name: '', gender: '', birthDate: '', grade: '', curriculum: '', currentSchool: '' });
 
@@ -28,7 +29,7 @@ export default function LeadForm({ lead, onClose, onSaved }) {
     district: lead?.district || '', preferredContact: lead?.preferredContact || 'CALL', branch: lead?.branch || '', source: lead?.source || 'CALL_CENTER',
     campaign: lead?.campaign || '', referrer: lead?.referrer || '', heardFrom: lead?.heardFrom || '', heardFromSub: lead?.heardFromSub || '', interest: lead?.interest || '', assignedTo: lead?.assignedTo || user?.uid || '',
     nextFollowUp: format(lead?.nextFollowUp?.toDate ? lead.nextFollowUp.toDate() : new Date(Date.now() + 86400e3), "yyyy-MM-dd'T'HH:mm"),
-    note: '',
+    enrollFor: lead?.enrollFor || '', note: '',
   }));
   const [students, setStudents] = useState(() => (lead?.students?.length ? lead.students : [emptyStudent()]));
   const [busy, setBusy] = useState(false);
@@ -42,6 +43,7 @@ export default function LeadForm({ lead, onClose, onSaved }) {
     const phone = normalizePhone(form.phone);
     if (!form.parentName.trim() || !/^9665\d{8}$/.test(phone)) { setError(t('platform.leads.form.required')); return; }
     if (!students.some((s) => s.name.trim() || s.grade)) { setError(t('platform.leads.form.studentRequired')); return; }
+    if (!lead && !form.enrollFor) { setError(t('platform.enrollFor.required')); return; }
     setBusy(true);
     try {
       if (!lead) {
@@ -52,7 +54,7 @@ export default function LeadForm({ lead, onClose, onSaved }) {
       const now = Timestamp.now();
       const data = {
         parentName: form.parentName.trim(), phone, altPhone: normalizePhone(form.altPhone) || '', email: form.email.trim().toLowerCase(), district: form.district.trim(), preferredContact: form.preferredContact,
-        branch: form.branch, source: form.source, campaign: form.campaign.trim(), referrer: form.referrer.trim(), heardFrom: form.heardFrom, heardFromSub: form.heardFrom ? form.heardFromSub : '', interest: form.interest,
+        branch: form.branch, source: form.source, campaign: form.campaign.trim(), referrer: form.referrer.trim(), heardFrom: form.heardFrom, heardFromSub: form.heardFrom ? form.heardFromSub : '', interest: form.interest, enrollFor: form.enrollFor,
         assignedTo: assignee?.id || null, assignedToName: assignee?.name || '',
         nextFollowUp: Timestamp.fromDate(new Date(form.nextFollowUp)),
         students: students.filter((s) => s.name.trim() || s.grade).map((s) => ({ ...s, name: s.name.trim(), currentSchool: s.currentSchool.trim() })),
@@ -87,6 +89,7 @@ export default function LeadForm({ lead, onClose, onSaved }) {
           <button onClick={() => onSaved(duplicate.id)} className={`${btn.small} bg-amber-600 text-white`}>{t('platform.leads.form.openExisting')}</button>
         </div>
       )}
+      <EnrollForField required={!lead} value={form.enrollFor} onChange={(enrollFor) => setForm((f) => ({ ...f, enrollFor }))} />
       <h3 className="text-sm font-bold text-slate-800">{t('platform.leads.form.parent')}</h3>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <Field label={t('platform.leads.form.parentName')} required><input value={form.parentName} onChange={set('parentName')} className={inputCls} /></Field>

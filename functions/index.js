@@ -5278,6 +5278,8 @@ exports.deleteLeaveRequest = onCall(async (request) => {
 // --- New customers / enrollment follow-up (العملاء الجدد) --------------------
 const LEAD_SOURCES = ["CALL_CENTER", "WHATSAPP", "WALK_IN", "WEBSITE", "CAMPAIGN", "REFERRAL", "OTHER"];
 const normalizePhone = (p) => toIntlNumber(p);
+// What the family registers for; mirrored in src/config/platform.js.
+const ENROLL_FOR_LABELS = { TERM2: "تسجيل للترم الثاني", NEXT_YEAR: "تسجيل للعام الدراسي الجديد" };
 
 // Public inquiry form (/join): website, campaigns, branch QR, referral link.
 // One file per parent phone — a repeat inquiry is added to the existing file.
@@ -5292,6 +5294,8 @@ async function upsertLeadFromPublic(d, label) {
   })).filter((s) => s.name || s.grade);
   if (!students.length) throw new HttpsError("invalid-argument", "أضف بيانات طالب واحد على الأقل.");
   const source = LEAD_SOURCES.includes(d.source) ? d.source : "WEBSITE";
+  const enrollFor = Object.hasOwn(ENROLL_FOR_LABELS, d.enrollFor) ? d.enrollFor : "";
+  const enrollText = enrollFor ? ` — ${ENROLL_FOR_LABELS[enrollFor]}` : "";
   // «كيف تعرفت على المدرسة» (options edited in the platform settings).
   const heardFrom = str(d.heardFrom, 60);
   const heardFromSub = heardFrom ? str(d.heardFromSub, 60) : "";
@@ -5301,21 +5305,21 @@ async function upsertLeadFromPublic(d, label) {
   const existing = await db.collection("leads").where("phone", "==", phone).limit(1).get();
   if (!existing.empty) {
     const ref = existing.docs[0].ref;
-    await ref.collection("activity").add({ type: "INQUIRY_AGAIN", text: `${label} (${students.map((s) => s.name || s.grade).join("، ")})${heardText}`, byName: "ولي الأمر (نموذج إلكتروني)", at: now });
-    await ref.update({ updatedAt: now, lastInboundAt: now, ...(heardFrom && !existing.docs[0].data().heardFrom ? { heardFrom, heardFromSub } : {}), ...(email && !existing.docs[0].data().email ? { email } : {}) });
-    return { ref, code: existing.docs[0].data().code, existing: true, lead: existing.docs[0].data(), students, parentName, phone };
+    await ref.collection("activity").add({ type: "INQUIRY_AGAIN", text: `${label} (${students.map((s) => s.name || s.grade).join("، ")})${enrollText}${heardText}`, byName: "ولي الأمر (نموذج إلكتروني)", at: now });
+    await ref.update({ updatedAt: now, lastInboundAt: now, ...(heardFrom && !existing.docs[0].data().heardFrom ? { heardFrom, heardFromSub } : {}), ...(email && !existing.docs[0].data().email ? { email } : {}), ...(enrollFor && existing.docs[0].data().stage !== "ENROLLED" ? { enrollFor } : {}) });
+    return { ref, code: existing.docs[0].data().code, existing: true, lead: existing.docs[0].data(), students, parentName, phone, enrollFor };
   }
   const code = await newCode("leads", "code", "LD");
   const ref = await db.collection("leads").add({
     code, parentName, phone, altPhone: normalizePhone(d.altPhone) || "", email, district: str(d.district, 60), preferredContact: str(d.preferredContact, 20),
-    students, branch: str(d.branch, 40), suggestedBranch: "", source, campaign: str(d.campaign, 60), referrer: str(d.ref, 60), heardFrom, heardFromSub,
+    students, branch: str(d.branch, 40), suggestedBranch: "", source, campaign: str(d.campaign, 60), referrer: str(d.ref, 60), heardFrom, heardFromSub, enrollFor,
     stage: "INQUIRY", sideStatus: null, sideReason: "", interest: "", assignedTo: null, assignedToName: "",
     nextFollowUp: Timestamp.fromMillis(Date.now() + 24 * 3600e3), stageEnteredAt: now, noAnswerCount: 0,
     createdAt: now, updatedAt: now, lastInboundAt: now, firstResponseAt: null,
   });
-  await ref.collection("activity").add({ type: "CREATED", text: `فتح الملف — ${label}${heardText}`, byName: "ولي الأمر (نموذج إلكتروني)", at: now });
-  await notifyUsers(await platformOwners(), { title: "عميل محتمل جديد", body: `${parentName} — ${students.map((s) => s.grade).filter(Boolean).join("، ")}`, complaintId: ref.id, type: "LEAD_NEW" });
-  return { ref, code, existing: false, lead: { stage: "INQUIRY" }, students, parentName, phone };
+  await ref.collection("activity").add({ type: "CREATED", text: `فتح الملف — ${label}${enrollText}${heardText}`, byName: "ولي الأمر (نموذج إلكتروني)", at: now });
+  await notifyUsers(await platformOwners(), { title: "عميل محتمل جديد", body: `${parentName} — ${students.map((s) => s.grade).filter(Boolean).join("، ")}${enrollText}`, complaintId: ref.id, type: "LEAD_NEW" });
+  return { ref, code, existing: false, lead: { stage: "INQUIRY" }, students, parentName, phone, enrollFor };
 }
 
 // A family that registers through the branch's own link (/join?branch=…, source
@@ -5336,7 +5340,7 @@ exports.submitLeadInquiry = onCall(async (request) => {
     const students = studentsSummary(lead.students);
     const visitRef = await db.collection("leadVisits").add({
       type: "VISIT", at: now, dayKey: riyadhDay(), branch, host: "", notes: "", leadId: lead.ref.id, leadCode: lead.code, parentName: lead.parentName, phone: lead.phone, students,
-      assignedToName: "", status: "SCHEDULED", appointmentId: null, source: "BRANCH_LINK", walkIn: true, reminderCount: 0,
+      assignedToName: "", enrollFor: lead.enrollFor, status: "SCHEDULED", appointmentId: null, source: "BRANCH_LINK", walkIn: true, reminderCount: 0,
       createdAt: now, createdByName: "ولي الأمر (رابط الفرع)", updatedAt: now,
     });
     await lead.ref.update({ visitAt: now, nextVisitId: visitRef.id, updatedAt: now });
@@ -5380,7 +5384,7 @@ exports.submitNewStudentVisit = onCall({ secrets: WA_SECRETS }, async (request) 
   const visitRef = await db.collection("leadVisits").add({
     type: visitType, at: reserved.start, dayKey: new Date(reserved.start.toMillis() + APPT_TZ_MS).toISOString().slice(0, 10), branch, host: "",
     notes: str(d.notes, 300), leadId: lead.ref.id, leadCode: lead.code, parentName: lead.parentName, phone: lead.phone, students,
-    assignedToName: "", status: "REQUESTED", appointmentId: reserved.id, source: "PUBLIC_LINK", reminderCount: 0,
+    assignedToName: "", enrollFor: lead.enrollFor, status: "REQUESTED", appointmentId: reserved.id, source: "PUBLIC_LINK", reminderCount: 0,
     createdAt: now, createdByName: "ولي الأمر (رابط طلب الزيارة)", updatedAt: now,
   });
   await db.collection("appointments").doc(reserved.id).update({ leadVisitId: visitRef.id });
@@ -5564,7 +5568,7 @@ exports.listBranchLeadVisits = onCall(async (request) => {
         can: { manage: flowManager(u, v.branch), academic: platform || v.flow?.tracks?.academic?.userId === uid || (u.isPrincipal === true && coversBranch(u, v.branch)), admin: platform || v.flow?.tracks?.admin?.userId === uid || (u.isPrincipal === true && coversBranch(u, v.branch)) },
         id: v.id, leadId: platform ? v.leadId : null, leadCode: v.leadCode || "", type: v.type, at: ms(v.at), dayKey: v.dayKey, branch: v.branch,
         status: v.status, parentName: v.parentName || "", phone: v.phone || "", students: v.students || "", host: v.host || "", notes: v.notes || "",
-        source: v.source || "", assignedToName: v.assignedToName || "", arrivedAt: ms(v.arrivedAt), arrivedByName: v.arrivedByName || "",
+        source: v.source || "", assignedToName: v.assignedToName || "", enrollFor: v.enrollFor || "", arrivedAt: ms(v.arrivedAt), arrivedByName: v.arrivedByName || "",
         metAt: ms(v.metAt), metByName: v.metByName || "", academicMet: v.academicMet ? { name: v.academicMet.name || "", note: v.academicMet.note || "" } : null, statusByName: v.statusByName || "", confirmedByName: v.confirmedByName || "", hasSlot: !!v.appointmentId,
       })),
   };

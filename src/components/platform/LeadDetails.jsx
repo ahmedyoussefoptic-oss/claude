@@ -11,7 +11,7 @@ import { waLink } from '../../utils/whatsapp';
 import { uploadStaffFile } from '../../utils/uploadStaffFile';
 import { useSlaSettings } from '../../utils/businessTime';
 import {
-  LEAD_STAGES, LEAD_SIDE, LOSS_REASONS, INTEREST_LEVELS, ACTIVITY_TYPES, TEST_RESULTS, LEAD_DOCUMENTS, STAGE_COLORS, SIDE_STYLES, usePlatformSettings, branchLabel,
+  LEAD_STAGES, LEAD_SIDE, LOSS_REASONS, INTEREST_LEVELS, ACTIVITY_TYPES, TEST_RESULTS, LEAD_DOCUMENTS, STAGE_COLORS, SIDE_STYLES, usePlatformSettings, branchLabel, ENROLL_FOR_STYLES,
 } from '../../config/platform';
 import { Modal, Field, Pill, inputCls, btn } from './ui';
 import LeadForm from './LeadForm';
@@ -157,6 +157,7 @@ export default function LeadDetails({ lead, onClose }) {
         ))}
       </div>
       <div className="flex flex-wrap gap-2 text-xs">
+        {lead.enrollFor && <Pill className={ENROLL_FOR_STYLES[lead.enrollFor]}>{t(`platform.enrollFor.${lead.enrollFor}`)}</Pill>}
         {overdue && <Pill className="bg-rose-100 text-rose-700 border-rose-200"><AlertTriangle className="w-3 h-3 ml-1" />{t('platform.leads.stageOverdue')}</Pill>}
         {followLate && <Pill className="bg-amber-100 text-amber-800 border-amber-200">{t('platform.leads.followUpLate')}</Pill>}
         {lead.nextFollowUp && <span className="text-slate-500">{t('platform.leads.nextFollowUp')}: <b dir="ltr">{format(lead.nextFollowUp.toDate(), 'yyyy-MM-dd HH:mm')}</b></span>}

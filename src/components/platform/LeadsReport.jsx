@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { FileDown } from 'lucide-react';
-import { LEAD_STAGES, LOSS_REASONS, STAGE_COLORS } from '../../config/platform';
+import { LEAD_STAGES, LOSS_REASONS, STAGE_COLORS, ENROLL_FOR } from '../../config/platform';
 import { reached, leadOpen, stageOverdue, followUpOverdue, tsMs } from './leadUtils';
 import { btn } from './ui';
 
@@ -37,6 +37,13 @@ export default function LeadsReport({ leads, settings, slaCfg, branchName }) {
   const byHeardFrom = group(heardLabel);
   const byStaff = group((l) => l.assignedToName);
   const byBranch = group((l) => l.branch);
+  const enrollKeys = [...ENROLL_FOR, 'NONE'];
+  const enrollLabel = (k) => t(`platform.enrollFor.${k}`);
+  const byEnrollFor = group((l) => l.enrollFor || 'NONE');
+  const branchEnroll = byBranch.map(([b, v]) => [b, v.total, enrollKeys.map((k) => {
+    const list = leads.filter((l) => (l.branch || '—') === b && (l.enrollFor || 'NONE') === k);
+    return { total: list.length, enrolled: list.filter((l) => l.stage === 'ENROLLED').length };
+  })]);
 
   // Seats: enrolled students per branch+grade vs capacity in settings.
   const seats = {};
@@ -51,7 +58,7 @@ export default function LeadsReport({ leads, settings, slaCfg, branchName }) {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(leads.map((l) => ({
       [t('platform.code')]: l.code, [t('platform.leads.form.parentName')]: l.parentName, [t('platform.leads.form.phone')]: `0${String(l.phone).slice(3)}`, [t('join.emailShort')]: l.email || '',
-      [t('platform.leads.form.students')]: (l.students || []).map((s) => `${s.name} ${s.grade}`).join('، '), [t('common.branch')]: branchName(l.branch),
+      [t('platform.leads.form.students')]: (l.students || []).map((s) => `${s.name} ${s.grade}`).join('، '), [t('common.branch')]: branchName(l.branch), [t('platform.enrollFor.title')]: enrollLabel(l.enrollFor || 'NONE'),
       [t('platform.leads.form.source')]: t(`platform.leads.sources.${l.source}`, l.source), [t('join.heardFrom')]: heardLabel(l), [t('platform.leads.stage')]: t(`platform.leads.stages.${l.stage}`),
       [t('platform.leads.sideTitle')]: l.sideStatus ? t(`platform.leads.side.${l.sideStatus}`) : '', [t('platform.leads.form.assignedTo')]: l.assignedToName || '',
       [t('platform.leads.nextFollowUp')]: l.nextFollowUp?.toDate ? l.nextFollowUp.toDate().toISOString().slice(0, 16).replace('T', ' ') : '',
@@ -104,6 +111,17 @@ export default function LeadsReport({ leads, settings, slaCfg, branchName }) {
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {table(t('platform.enrollFor.byType'), byEnrollFor.map(([k, v]) => [enrollLabel(k), v]), t('platform.enrollFor.title'))}
+        <section className="border border-slate-100 rounded-2xl p-4 overflow-x-auto">
+          <h3 className="font-bold text-slate-800 mb-1">{t('platform.enrollFor.byBranch')}</h3>
+          <p className="text-xs text-slate-400 mb-2">{t('platform.enrollFor.byBranchHint')}</p>
+          <table className="w-full text-sm">
+            <thead><tr className="border-b border-slate-100"><th className={th}>{t('common.branch')}</th>{enrollKeys.map((k) => <th key={k} className={th}>{enrollLabel(k)}</th>)}<th className={th}>{t('platform.leads.report.total')}</th></tr></thead>
+            <tbody>{branchEnroll.map(([b, total, cells]) => (
+              <tr key={b} className="border-b border-slate-50"><td className="py-2 px-2 text-slate-800">{branchName(b)}</td>{cells.map((c, i) => <td key={enrollKeys[i]} className={td}>{c.total}{c.enrolled > 0 && <span className="text-emerald-700"> ({c.enrolled})</span>}</td>)}<td className={`${td} font-bold`}>{total}</td></tr>
+            ))}</tbody>
+          </table>
+        </section>
         {table(t('platform.leads.report.bySource'), bySource.map(([k, v]) => [t(`platform.leads.sources.${k}`, k), v]), t('platform.leads.form.source'))}
         {table(t('platform.leads.report.byHeardFrom'), byHeardFrom, t('join.heardFrom'))}
         {table(t('platform.leads.report.byBranch'), byBranch.map(([k, v]) => [branchName(k), v]), t('common.branch'))}

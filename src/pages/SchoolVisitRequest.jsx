@@ -11,6 +11,7 @@ import { STAGES } from '../config/complaintTypes';
 import { LEAD_SOURCES } from '../config/platform';
 import PublicHeader from '../components/common/PublicHeader';
 import HeardFromField from '../components/platform/HeardFromField';
+import EnrollForField from '../components/platform/EnrollForField';
 
 const inputCls = 'w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary';
 const emptyStudent = () => ({ name: '', gender: '', birthDate: '', grade: '', curriculum: '', currentSchool: '' });
@@ -27,7 +28,7 @@ export default function SchoolVisitRequest() {
   const departments = useDepartments();
   const lockedBranch = params.get('branch') || '';
   const [mode, setMode] = useState(null); // 'current' | 'new'
-  const [form, setForm] = useState({ parentName: '', phone: '', district: '', branch: lockedBranch, visitType: 'VISIT_TOUR', notes: '', heardFrom: '', heardFromSub: '' });
+  const [form, setForm] = useState({ parentName: '', phone: '', district: '', branch: lockedBranch, visitType: 'VISIT_TOUR', notes: '', heardFrom: '', heardFromSub: '', enrollFor: '' });
   const [students, setStudents] = useState([emptyStudent()]);
   const [slot, setSlot] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -110,6 +111,7 @@ export default function SchoolVisitRequest() {
                 <p className="font-bold text-slate-900 flex items-center gap-2"><School className="w-5 h-5 text-emerald-600" />{t('schoolVisit.newReg')}</p>
                 <button type="button" onClick={() => setMode(null)} className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-sm">{t('common.back')}</button>
               </div>
+              <EnrollForField required value={form.enrollFor} onChange={(enrollFor) => setForm((f) => ({ ...f, enrollFor }))} />
               <section className="space-y-3">
                 <h2 className="text-sm font-bold text-slate-800">{t('join.parent')}</h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

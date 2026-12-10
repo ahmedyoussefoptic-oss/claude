@@ -27,6 +27,9 @@ export const LEAD_SIDE = ['POSTPONED', 'LOST', 'UNQUALIFIED', 'WAITLIST'];
 export const LOSS_REASONS = ['PRICE', 'DISTANCE', 'OTHER_SCHOOL', 'NO_SEAT', 'BAD_SERVICE', 'NO_ANSWER', 'OTHER'];
 export const LEAD_SOURCES = ['CALL_CENTER', 'WHATSAPP', 'WALK_IN', 'WEBSITE', 'CAMPAIGN', 'REFERRAL', 'OTHER'];
 export const INTEREST_LEVELS = ['HIGH', 'MEDIUM', 'LOW'];
+// What the family registers for (leads.enrollFor). Mirrored in functions/index.js.
+export const ENROLL_FOR = ['TERM2', 'NEXT_YEAR'];
+export const ENROLL_FOR_STYLES = { TERM2: 'bg-orange-50 text-orange-800 border-orange-200', NEXT_YEAR: 'bg-teal-50 text-teal-800 border-teal-200' };
 export const ACTIVITY_TYPES = ['CALL', 'WHATSAPP', 'VISIT', 'NOTE', 'NO_ANSWER'];
 export const TEST_RESULTS = ['ACCEPTED', 'CONDITIONAL', 'REJECTED'];
 export const LEAD_DOCUMENTS = ['nationalId', 'birthCertificate', 'vaccination', 'lastCertificate'];

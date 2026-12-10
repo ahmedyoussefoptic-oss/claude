@@ -98,7 +98,7 @@ module.exports = function branchReportModule(d) {
       const v = x.data();
       const r = of(v.branch);
       if (!r || v.status === "CANCELLED") return;
-      r.visits.push({ kind: "NEW", time: timeOf(v.at), name: v.parentName || "", students: v.students || "", status: v.status || "", purpose: v.type || "" });
+      r.visits.push({ kind: "NEW", enrollFor: v.enrollFor || "", time: timeOf(v.at), name: v.parentName || "", students: v.students || "", status: v.status || "", purpose: v.type || "" });
     });
     const complaintIds = [...new Set([...appts.docs, ...pastAppts.docs].map((x) => x.data()).filter((a) => a.complaintDocId && a.kind !== "NEW_STUDENT").map((a) => a.complaintDocId))];
     const recs = new Map();
@@ -121,7 +121,7 @@ module.exports = function branchReportModule(d) {
       const v = x.data();
       const r = of(v.branch);
       if (!r || !LEAD_VISIT_OPEN.includes(v.status)) return;
-      r.openVisits.push({ kind: "NEW", day: v.dayKey, time: timeOf(v.at), name: v.parentName || "", students: v.students || "", status: v.status });
+      r.openVisits.push({ kind: "NEW", enrollFor: v.enrollFor || "", day: v.dayKey, time: timeOf(v.at), name: v.parentName || "", students: v.students || "", status: v.status });
     });
     pastAppts.docs.forEach((x) => {
       const a = x.data();

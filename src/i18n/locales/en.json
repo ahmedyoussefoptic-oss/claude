@@ -3398,6 +3398,18 @@
       "replace": "Replace template file",
       "replaced": "Template replaced with {{name}}. The link and the sent entries are unchanged; the ministry file now downloads with the new template.",
       "replaceOther": "The new file is for a different stage or year ({{stage}} — {{year}}). Replace anyway?"
+    },
+    "enrollFor": {
+      "title": "Registration for",
+      "TERM2": "Second term",
+      "NEXT_YEAR": "New academic year",
+      "NONE": "Not specified",
+      "all": "All registration types",
+      "required": "Choose what the registration is for.",
+      "byType": "By registration type",
+      "byBranch": "Registration type per branch",
+      "byBranchHint": "Files, with enrolled ones in brackets.",
+      "counts": "open {{open}} · enrolled {{enrolled}}"
     }
   },
   "leaveRequest": {

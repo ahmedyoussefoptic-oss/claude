@@ -9,6 +9,7 @@ import { STAGES } from '../config/complaintTypes';
 import { LEAD_SOURCES, isSpecialBranch, branchLabel } from '../config/platform';
 import PublicHeader from '../components/common/PublicHeader';
 import HeardFromField from '../components/platform/HeardFromField';
+import EnrollForField from '../components/platform/EnrollForField';
 
 const inputCls = 'w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary';
 const emptyStudent = () => ({ name: '', gender: '', birthDate: '', grade: '', curriculum: '', currentSchool: '' });
@@ -23,7 +24,7 @@ export default function JoinInquiry() {
   const branches = useBranches();
   const departments = useDepartments();
   const lockedBranch = params.get('branch') || '';
-  const [form, setForm] = useState({ parentName: '', phone: '', email: '', district: '', branch: lockedBranch, preferredContact: 'CALL', heardFrom: '', heardFromSub: '' });
+  const [form, setForm] = useState({ parentName: '', phone: '', email: '', district: '', branch: lockedBranch, preferredContact: 'CALL', heardFrom: '', heardFromSub: '', enrollFor: '' });
   const [students, setStudents] = useState([emptyStudent()]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -75,6 +76,7 @@ export default function JoinInquiry() {
           </div>
         ) : (
           <form onSubmit={submit} className={`${card} space-y-5`}>
+            <EnrollForField required value={form.enrollFor} onChange={(enrollFor) => setForm((f) => ({ ...f, enrollFor }))} />
             <section className="space-y-3">
               <h2 className="text-sm font-bold text-slate-800">{t('join.parent')}</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
