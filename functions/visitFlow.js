@@ -200,10 +200,10 @@ module.exports = function visitFlowModule(d) {
       if (!manage) throw new HttpsError("permission-denied", "تحديد سبب الزيارة لموظف الاستقبال.");
       if (!REASONS.includes(dd.reason)) throw new HttpsError("invalid-argument", "اختر سبب الزيارة.");
       // Grades 10–12: the previous certificates must be seen at the academic meeting.
-      let needsCerts = false;
+      let needsCerts = (visit.grades || []).some((g) => CERT_STAGES.includes(g));
       if (visit.leadId) {
         const lead = (await db.collection("leads").doc(visit.leadId).get()).data();
-        needsCerts = (lead?.students || []).some((s) => CERT_STAGES.includes(s.grade));
+        needsCerts = needsCerts || (lead?.students || []).some((s) => CERT_STAGES.includes(s.grade));
       }
       await visitRef.update({ "flow.reason": dd.reason, "flow.reasonAt": now, "flow.reasonByName": actor.name, "flow.needsCerts": needsCerts, updatedAt: now });
       return { ok: true };

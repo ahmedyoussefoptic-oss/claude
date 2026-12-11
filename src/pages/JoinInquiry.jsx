@@ -71,7 +71,7 @@ export default function JoinInquiry() {
           <div className={`${card} text-center`}>
             <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4"><CheckCircle2 className="w-7 h-7" /></div>
             <h2 className="text-xl font-bold text-slate-900 mb-2">{t('join.doneTitle')}</h2>
-            <p className="text-sm text-slate-600">{done.existing ? t('join.doneExisting') : done.walkIn ? t('join.doneWalkIn') : t('join.doneBody')}</p>
+            <p className="text-sm text-slate-600">{done.walkIn ? t('join.doneWalkIn') : done.existing ? t('join.doneExisting') : t('join.doneBody')}</p>
             <p className="font-mono font-bold text-lg mt-3" dir="ltr">{done.code}</p>
           </div>
         ) : (

@@ -5323,38 +5323,55 @@ async function upsertLeadFromPublic(d, label) {
 }
 
 // A family that registers through the branch's own link (/join?branch=…, source
-// WALK_IN) and had no file before is at the branch now: a visit (status
-// SCHEDULED, no slot) is opened at once so reception sees it in «زيارات
-// الفروع», confirms the arrival and starts the new-customer flow
-// (functions/visitFlow.js). A family that already has a file is not re-listed.
+// WALK_IN) is at the branch now, with or without an earlier file, so reception
+// sees it at once in «زيارات الفروع», confirms the arrival and starts the
+// new-customer flow (functions/visitFlow.js). An appointment it already has at
+// this branch today is the visit; otherwise one is opened (SCHEDULED, no slot).
 exports.submitLeadInquiry = onCall(async (request) => {
   const d = request.data || {};
   const lead = await upsertLeadFromPublic(d, "استفسار من النموذج الإلكتروني");
-  if (lead.existing) return { code: lead.code, existing: true };
+  const result = { code: lead.code, ...(lead.existing ? { existing: true } : {}) };
   const branch = str(d.branch, 40);
-  if (d.walkIn !== true || d.source !== "WALK_IN" || !branch) return { code: lead.code };
+  if (d.walkIn !== true || d.source !== "WALK_IN" || !branch) return result;
   try {
     const branchSnap = await db.collection("branches").doc(branch).get();
-    if (!branchSnap.exists) return { code: lead.code };
+    if (!branchSnap.exists) return result;
     const now = Timestamp.now();
+    const today = riyadhDay();
     const students = studentsSummary(lead.students);
-    const visitRef = await db.collection("leadVisits").add({
-      type: "VISIT", at: now, dayKey: riyadhDay(), branch, host: "", notes: "", leadId: lead.ref.id, leadCode: lead.code, parentName: lead.parentName, phone: lead.phone, students,
-      assignedToName: "", enrollFor: lead.enrollFor, status: "SCHEDULED", appointmentId: null, source: "BRANCH_LINK", walkIn: true, reminderCount: 0,
-      createdAt: now, createdByName: "ولي الأمر (رابط الفرع)", updatedAt: now,
-    });
-    await lead.ref.update({ visitAt: now, nextVisitId: visitRef.id, updatedAt: now });
+    // The grades typed now (a sibling may be new to the file) — see leadVisitFlow «reason».
+    const grades = lead.students.map((s) => s.grade).filter(Boolean);
+    const open = lead.existing
+      ? (await db.collection("leadVisits").where("leadId", "==", lead.ref.id).get()).docs.filter((x) => LEAD_VISIT_OPEN.includes(x.data().status))
+      : [];
+    const here = open.find((x) => x.data().branch === branch && x.data().dayKey === today);
+    let visitRef = here?.ref;
+    if (here) {
+      // Already on reception's screen: sent twice, or the arrival is recorded.
+      if (here.data().walkIn === true || here.data().status === "ARRIVED") return { ...result, walkIn: true };
+      await visitRef.update({ walkIn: true, grades, updatedAt: now });
+    } else {
+      const later = open.find((x) => x.data().at?.toMillis() > Date.now())?.data();
+      const notes = !lead.existing ? "" : `له ملف سابق${later ? ` — ولديه موعد آخر: ${formatRiyadh(later.at.toMillis())}` : ""}`;
+      visitRef = await db.collection("leadVisits").add({
+        type: "VISIT", at: now, dayKey: today, branch, host: "", notes, leadId: lead.ref.id, leadCode: lead.code, parentName: lead.parentName, phone: lead.phone, students, grades,
+        assignedToName: lead.lead.assignedToName || "", enrollFor: lead.enrollFor || lead.lead.enrollFor || "", status: "SCHEDULED", appointmentId: null, source: "BRANCH_LINK", walkIn: true, reminderCount: 0,
+        createdAt: now, createdByName: "ولي الأمر (رابط الفرع)", updatedAt: now,
+      });
+      // A booked appointment stays the file's next visit.
+      if (!later) await lead.ref.update({ visitAt: now, nextVisitId: visitRef.id, updatedAt: now });
+    }
     await lead.ref.collection("activity").add({ type: "VISIT", text: "سجّل بياناته عبر رابط الفرع — بانتظار تأكيد الاستقبال", byName: "ولي الأمر (رابط الفرع)", at: now });
     const users = await loadActiveUsers();
     const to = users.filter((u) => u.role === "RECEPTIONIST" && coversBranch(u, branch)).map((u) => u.id);
     await notifyUsers(to.length ? to : users.filter((u) => u.isPrincipal === true && coversBranch(u, branch)).map((u) => u.id), {
-      title: "عميل جديد سجّل بياناته عبر رابط الفرع",
+      title: lead.existing ? "عميل له ملف سابق سجّل عبر رابط الفرع" : "عميل جديد سجّل بياناته عبر رابط الفرع",
       body: `${lead.parentName} — ${students}. أكّد وصوله من «زيارات الفروع».`, complaintId: visitRef.id, type: "LEAD_VISIT_WALKIN",
     });
-    return { code: lead.code, walkIn: true };
+    return { ...result, walkIn: true };
   } catch (err) {
     console.error("walk-in visit", err.message);
-    return { code: lead.code };
+    return result;
   }
 });
 

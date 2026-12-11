@@ -66,7 +66,7 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, s
   };
   const flow = v.flow || { tracks: {} };
   const fb = v.status === 'ATTENDED' ? flow.feedback : null;
-  const awaitingArrival = v.walkIn && v.status === 'SCHEDULED';
+  const awaitingArrival = v.walkIn && open; // registered at the branch; reception has not confirmed yet
   const tone = waiting ? 'rose' : v.status === 'ATTENDED' ? 'teal' : v.status === 'NO_SHOW' ? 'slate' : v.status === 'REQUESTED' || awaitingArrival ? 'amber' : 'emerald';
   const pill = {
     rose: 'bg-rose-100 text-rose-700 border-rose-200', teal: 'bg-teal-100 text-teal-700 border-teal-200', slate: 'bg-slate-100 text-slate-600 border-slate-200',

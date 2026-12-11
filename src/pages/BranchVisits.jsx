@@ -32,7 +32,7 @@ const isTodayMs = (ms) => !!ms && new Date(ms).toDateString() === new Date().toD
 // Order of the merged list: waiting now, then the coming appointments
 // (earliest first), then the finished visits (latest first).
 const rankOf = (item) => (item.kind === 'lead'
-  ? (item.v.status === 'ARRIVED' || (item.v.walkIn && item.v.status === 'SCHEDULED') ? 0 : LEAD_OPEN.includes(item.v.status) ? 1 : 2)
+  ? (item.v.status === 'ARRIVED' || (item.v.walkIn && LEAD_OPEN.includes(item.v.status)) ? 0 : LEAD_OPEN.includes(item.v.status) ? 1 : 2)
   : (item.v.visitStatus === 'WAITING' ? 0 : 2));
 
 // The parent couldn't be met during a walk-in visit: book a confirmed
