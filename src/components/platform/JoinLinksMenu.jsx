@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import QRCode from 'qrcode';
 import { Link2, Copy, Check, QrCode, ChevronDown } from 'lucide-react';
@@ -19,15 +20,38 @@ export const joinLink = (branchId, src) => {
 export default function JoinLinksMenu() {
   const { t } = useTranslation();
   const branches = useBranches();
-  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState(null); // the open menu's place on screen
+  const open = !!pos;
   const [copied, setCopied] = useState('');
   const ref = useRef(null);
+  const menuRef = useRef(null);
+
+  // The menu is drawn on the page itself, not inside the header: the navy
+  // header card clips whatever leaves it (overflow-hidden).
+  const place = () => {
+    const r = ref.current.getBoundingClientRect();
+    const width = Math.min(320, window.innerWidth - 16);
+    const edge = document.documentElement.dir === 'rtl' ? r.left : r.right - width;
+    const below = window.innerHeight - r.bottom - 12;
+    const up = below < 240 && r.top > below;
+    return {
+      width, left: Math.max(8, Math.min(edge, window.innerWidth - width - 8)), maxHeight: up ? r.top - 12 : below,
+      ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }),
+    };
+  };
 
   useEffect(() => {
     if (!open) return undefined;
-    const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    const close = (e) => { if (!ref.current?.contains(e.target) && !menuRef.current?.contains(e.target)) setPos(null); };
+    const move = (e) => { if (!menuRef.current?.contains(e.target)) setPos(place()); };
     document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
+    window.addEventListener('scroll', move, true);
+    window.addEventListener('resize', move);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      window.removeEventListener('scroll', move, true);
+      window.removeEventListener('resize', move);
+    };
   }, [open]);
 
   const copy = async (k, text) => { try { await navigator.clipboard.writeText(text); setCopied(k); setTimeout(() => setCopied(''), 1500); } catch { /* ignore */ } };
@@ -42,9 +66,9 @@ export default function JoinLinksMenu() {
 
   return (
     <div className="relative" ref={ref}>
-      <button type="button" onClick={() => setOpen((o) => !o)} className={btn.ghost}><Link2 className="w-4 h-4" />{t('platform.leads.links.title')}<ChevronDown className="w-3.5 h-3.5" /></button>
-      {open && (
-        <div className="absolute z-30 mt-1 end-0 w-80 max-w-[calc(100vw-2rem)] bg-white border border-slate-200 rounded-xl shadow-lg p-2 space-y-1">
+      <button type="button" onClick={() => setPos(open ? null : place())} className={btn.ghost}><Link2 className="w-4 h-4" />{t('platform.leads.links.title')}<ChevronDown className="w-3.5 h-3.5" /></button>
+      {open && createPortal(
+        <div ref={menuRef} style={pos} className="fixed z-50 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg p-2 space-y-1">
           <p className="text-[11px] text-slate-500 px-2 py-1">{t('platform.leads.links.hint')}</p>
           {rows.map(([id, name]) => {
             // A branch's link records «زيارة الفرع»; the all-branches link is the website's.
@@ -57,7 +81,8 @@ export default function JoinLinksMenu() {
               </div>
             );
           })}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

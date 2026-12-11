@@ -2,13 +2,45 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
 import { httpsCallable } from 'firebase/functions';
-import { Loader2, Printer, ClipboardList, AlertTriangle, CalendarClock, DoorOpen, Bus, BookOpen, Wrench, MessageSquareWarning, Monitor } from 'lucide-react';
+import { Loader2, Printer, ClipboardList, AlertTriangle, CalendarClock, DoorOpen, Bus, BookOpen, Wrench, MessageSquareWarning, Monitor, Award, Star } from 'lucide-react';
 import { functions } from '../config/firebase';
 import PublicHeader from '../components/common/PublicHeader';
 
 const card = 'w-full max-w-4xl bg-white p-4 md:p-5 rounded-2xl shadow-sm border border-slate-200 print:shadow-none print:break-inside-avoid';
 const th = 'px-2 py-1.5 text-start font-medium text-slate-600 bg-slate-50 border-b border-slate-200 whitespace-nowrap';
 const td = 'px-2 py-1.5 border-b border-slate-100 align-top';
+
+// Gold, silver, bronze, then the school's blue.
+const RANK_STYLE = ['bg-amber-400 text-amber-950', 'bg-slate-300 text-slate-800', 'bg-orange-300 text-orange-950', 'bg-sky-100 text-sky-800', 'bg-sky-100 text-sky-800'];
+
+// «وسام التميّز» — the branch's five who solved the most feedback.
+function Stars({ list, days, t }) {
+  return (
+    <section className="w-full max-w-4xl rounded-2xl border-2 border-amber-300 bg-gradient-to-b from-amber-50 to-white p-4 md:p-5 print:break-inside-avoid [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
+      <div className="flex flex-col items-center text-center">
+        <span className="w-16 h-16 rounded-full bg-gradient-to-br from-amber-300 to-amber-500 text-white flex items-center justify-center ring-4 ring-amber-100 shadow-md"><Award className="w-9 h-9" /></span>
+        <h2 className="mt-2 text-xl font-extrabold text-amber-800 flex items-center gap-1.5"><Star className="w-4 h-4 fill-amber-400 text-amber-400" />{t('branchReport.stars.title')}<Star className="w-4 h-4 fill-amber-400 text-amber-400" /></h2>
+        <p className="text-sm text-slate-600">{t('branchReport.stars.subtitle', { n: days })}</p>
+      </div>
+      <ol className="mt-4 space-y-2">
+        {list.map((p, i) => (
+          <li key={`${p.name}-${i}`} className={`flex items-center gap-3 rounded-xl border p-3 bg-white ${i === 0 ? 'border-amber-300 shadow-sm' : 'border-slate-100'}`}>
+            <span className={`w-9 h-9 shrink-0 rounded-full flex items-center justify-center font-extrabold ${RANK_STYLE[i]}`}>{i + 1}</span>
+            <div className="flex-1 min-w-0">
+              <p className="font-bold text-slate-900">{p.name}</p>
+              {p.title && <p className="text-xs text-slate-500">{p.title}</p>}
+            </div>
+            <div className="text-end shrink-0">
+              <p className="text-sm font-bold text-emerald-700">{t('branchReport.stars.solved', { n: p.solved })}</p>
+              <p className="text-xs text-slate-500">{t('branchReport.stars.onTime', { n: p.onTime })}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <p className="text-sm font-medium text-amber-800 text-center mt-3">{t('branchReport.stars.thanks')}</p>
+    </section>
+  );
+}
 
 const dayLabel = (day, lang) => {
   try { return new Date(`${day}T12:00:00Z`).toLocaleDateString(lang === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }); } catch { return day; }
@@ -106,6 +138,8 @@ export default function BranchReport() {
             </div>
           ))}
         </div>
+
+        {r.stars?.length > 0 && <Stars list={r.stars} days={r.starsDays} t={t} />}
 
         <Section icon={MessageSquareWarning} title={t('branchReport.feedback')} tone="text-rose-600">{group(f, cStatus)}</Section>
         <Section icon={Monitor} title={t('branchReport.tech')} tone="text-amber-600">{group(tk, tStatus)}</Section>

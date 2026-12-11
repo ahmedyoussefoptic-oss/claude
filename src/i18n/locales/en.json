@@ -7540,7 +7540,14 @@
     "mntTitle": "Work",
     "place": "Place",
     "priority": "Priority",
-    "lateTag": "late"
+    "lateTag": "late",
+    "stars": {
+      "title": "Excellence award",
+      "subtitle": "Top staff in solving feedback over the last {{n}} days",
+      "solved": "Solved: {{n}}",
+      "onTime": "Within deadline: {{n}}",
+      "thanks": "Thank you for your outstanding effort 🌟"
+    }
   },
   "branchReportSettings": {
     "title": "Branches' daily report (WhatsApp)",

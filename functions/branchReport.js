@@ -6,6 +6,7 @@
 //   - today's visits: new customers (registration visits) and current students' parents
 //   - visits not closed (past days still open, parents waiting at the branch)
 //   - the branch's trips today, school programmes today, facilities maintenance
+//   - «وسام التميّز»: the five who solved the most feedback (last 30 days)
 //   settings/branchDailyReport { enabled, users: { branch: [uid] }, lastRun }
 //   branchReports/{token}   one branch's report for one day (the data as sent; no phones or IDs)
 // Read and written only here (firestore.rules deny the collection). Two
@@ -19,6 +20,10 @@ const MNT_OPEN = ["NEW", "ASSIGNED", "IN_PROGRESS", "WAITING_PARTS"];
 const TZ = 3 * 3600e3;
 const KEEP_DAYS = 14;
 const LIST_MAX = 25;
+const STAR_DAYS = 30;
+const STAR_COUNT = 5;
+// The activity-log actions that put a person's own solution on a record.
+const SOLVE_ACTIONS = ["SOLUTION_ADDED", "PARTIAL_SOLUTION_ADDED", "VISIT_MET"];
 
 module.exports = function branchReportModule(d) {
   const {
@@ -38,6 +43,53 @@ module.exports = function branchReportModule(d) {
 
   // A school programme cycle's class days (as in functions/support.js).
   const classDay = (c, day) => day >= c.startDay && day <= c.endDay && (c.weekdays || [1, 4]).includes(new Date(`${day}T12:00:00Z`).getUTCDay()) && !(c.holidays || []).includes(day);
+
+  // --- «وسام التميّز» ----------------------------------------------------------
+  // Per branch, the five who solved the most feedback in the 30 days before
+  // `day`. Credit goes to whoever wrote a solution (or a part of it, or met the
+  // parent and solved it) per the record's activity log — not to every
+  // assignee, as quality officers are assigned automatically. Ties: more solved
+  // within the deadline, then by name.
+  async function topSolvers(day) {
+    const end = Date.parse(`${day}T00:00:00+03:00`);
+    const solved = await db.collection("complaints")
+      .where("solvedAt", ">=", Timestamp.fromMillis(end - STAR_DAYS * 86400e3))
+      .where("solvedAt", "<", Timestamp.fromMillis(end)).get();
+    // Reopened and rejected records don't count.
+    const docs = solved.docs.filter((x) => { const c = x.data(); return c.branch && !c.deletedAt && ["SOLVED", "CLOSED"].includes(c.status); });
+    const branches = new Map();
+    for (let i = 0; i < docs.length; i += 50) {
+      const part = docs.slice(i, i + 50);
+      const logs = await Promise.all(part.map((x) => x.ref.collection("activityLog").where("action", "in", SOLVE_ACTIONS).get()));
+      part.forEach((x, j) => {
+        const c = x.data();
+        const solvers = new Set(logs[j].docs.map((l) => l.data())
+          .filter((l) => l.actorId && (l.action !== "VISIT_MET" || l.metadata?.solved === true))
+          .map((l) => l.actorId));
+        const onTime = ms(c.dueDate) > 0 && ms(c.solvedAt) <= ms(c.dueDate);
+        if (!branches.has(c.branch)) branches.set(c.branch, new Map());
+        const people = branches.get(c.branch);
+        solvers.forEach((id) => {
+          const p = people.get(id) || { solved: 0, onTime: 0 };
+          p.solved++;
+          if (onTime) p.onTime++;
+          people.set(id, p);
+        });
+      });
+    }
+    // Names from the user accounts; a stopped or removed account is left out.
+    const ids = [...new Set([...branches.values()].flatMap((m) => [...m.keys()]))];
+    const users = new Map();
+    for (let i = 0; i < ids.length; i += 300) {
+      const snaps = await db.getAll(...ids.slice(i, i + 300).map((id) => db.collection("users").doc(id)));
+      snaps.forEach((x) => { const u = x.exists ? x.data() : null; if (u && u.active !== false && u.name) users.set(x.id, u); });
+    }
+    return new Map([...branches].map(([b, people]) => [b, [...people]
+      .filter(([id]) => users.has(id))
+      .map(([id, p]) => ({ name: String(users.get(id).name), title: String(users.get(id).jobTitle || ""), ...p }))
+      .sort((a, z) => z.solved - a.solved || z.onTime - a.onTime || a.name.localeCompare(z.name, "ar"))
+      .slice(0, STAR_COUNT)]));
+  }
 
   // --- the report of every branch for one day ----------------------------------
   async function build(day) {
@@ -71,6 +123,13 @@ module.exports = function branchReportModule(d) {
       return reports.get(b);
     };
     Object.keys(names).forEach(of);
+
+    // The honour list never holds back the report itself.
+    try {
+      (await topSolvers(day)).forEach((list, b) => { const r = of(b); if (r) Object.assign(r, { stars: list, starsDays: STAR_DAYS }); });
+    } catch (err) {
+      console.error("branch report top solvers", err.message);
+    }
 
     // Feedback and tech tickets still open.
     complaints.docs.forEach((x) => {
