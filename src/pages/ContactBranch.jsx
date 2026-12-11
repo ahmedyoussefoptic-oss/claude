@@ -25,12 +25,13 @@ export default function ContactBranch() {
       try {
         // Trip messages carry BR-<branch>[-<section>] instead of a record
         // number; both docs are publicly readable.
-        const br = /^BR-([A-Za-z0-9_]+)(?:-([A-Za-z0-9_]+))?$/.exec(id || '');
+        // VR-<branch> is the "reschedule my visit" link of the visit reminder.
+        const br = /^(BR|VR)-([A-Za-z0-9_]+)(?:-([A-Za-z0-9_]+))?$/.exec(id || '');
         if (br) {
-          const [branchSnap, deptSnap] = await Promise.all([getDoc(doc(db, 'branches', br[1])), br[2] ? getDoc(doc(db, 'departments', br[2])) : null]);
+          const [branchSnap, deptSnap] = await Promise.all([getDoc(doc(db, 'branches', br[2])), br[3] ? getDoc(doc(db, 'departments', br[3])) : null]);
           const number = toWhatsAppNumber(deptSnap?.data()?.whatsappNumber || '') || toWhatsAppNumber(branchSnap.data()?.whatsappNumber || '');
           if (!number) throw new Error('no number');
-          const url = `https://wa.me/${number}?text=${encodeURIComponent(t('contactBranch.prefillTrip'))}`;
+          const url = `https://wa.me/${number}?text=${encodeURIComponent(t(br[1] === 'VR' ? 'contactBranch.prefillVisit' : 'contactBranch.prefillTrip'))}`;
           setLink(url);
           window.location.replace(url);
           return;

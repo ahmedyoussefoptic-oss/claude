@@ -1798,7 +1798,8 @@
     "notFound": "Couldn't find a contact number for this request.",
     "prefill": "Hello, I'm contacting you about request {{id}}",
     "button": "Contact the branch on WhatsApp",
-    "prefillTrip": "Hello, I am contacting you about a school trip"
+    "prefillTrip": "Hello, I am contacting you about a school trip",
+    "prefillVisit": "Hello, I would like to reschedule my school visit."
   },
   "branchVisits": {
     "title": "Branch visits",
@@ -3049,7 +3050,8 @@
         "WEBSITE": "Website",
         "CAMPAIGN": "Ad campaign",
         "REFERRAL": "Parent referral",
-        "OTHER": "Other"
+        "OTHER": "Other",
+        "META": "Meta ads"
       },
       "interest": {
         "HIGH": "High",
@@ -3324,7 +3326,7 @@
       "saved": "Appointment saved.",
       "sendConfirmWa": "Send confirmation on WhatsApp",
       "msgConfirm": "Hello {{parent}},\nYour {{type}} at Al Moktashef International Schools — {{branch}} is confirmed.\nTime: {{when}}\nWe look forward to welcoming you.",
-      "msgReminder": "Hello {{parent}},\nA reminder of your {{type}} at Al Moktashef International Schools — {{branch}}.\nTime: {{when}}\nIf you need to change it, please let us know.",
+      "msgReminder": "الأستاذ/ة {{parent}} المحترم/ة،\n\nيسرّنا تذكيركم بموعد زيارتكم وجولتكم المدرسية القادمة في مدارس المكتشف العالمية – فرع {{branchAr}}.\n\n📅 {{dateAr}}\n🕙 الساعة {{timeAr}}\n\nنتطلع إلى استقبالكم والترحيب بكم، وتعريفكم بمدارسنا ومرافقها!\n\nوفي حال رغبتكم في تغيير موعد الزيارة، نرجو إبلاغنا من خلال الرابط أدناه:\n\n{{link}}\n\nDear Mr/Ms. {{parent}},\n\nWe are pleased to remind you of your upcoming school visit and tour at Al Moktashef International Schools – {{branchEn}} Branch.\n\n📅 {{dateEn}}\n🕙 {{timeEn}}\n\nWe look forward to welcoming you and introducing you to our school!\n\nIf you would like to reschedule your visit, kindly let us know through the link below:\n{{link}}",
       "log": {
         "booked": "Booked {{type}} — {{when}}",
         "rescheduled": "Moved {{type}} to {{when}}",
@@ -3344,7 +3346,9 @@
       "autoRemind": "Automatically remind tomorrow's appointments every day at 5:00 PM",
       "suggested": "Suggested template text (for approval in the Taqnyat portal), with a \"contact the branch\" URL button like the other templates:",
       "arrivedAt": "Arrived {{time}} ({{name}})",
-      "metByLine": "Received by: {{name}}"
+      "metByLine": "Received by: {{name}}",
+      "reminderTemplateName": "Reminder template name (Arabic and English)",
+      "reminderTemplateHint": "Create a template with the text below in the Taqnyat portal (no buttons) and write its name here once approved. It works alongside the general template above; if empty, the general template sends reminders."
     },
     "sped": {
       "title": "Special education data",
@@ -3410,6 +3414,35 @@
       "byBranch": "Registration type per branch",
       "byBranchHint": "Files, with enrolled ones in brackets.",
       "counts": "open {{open}} · enrolled {{enrolled}}"
+    },
+    "meta": {
+      "title": "Meta ads connection",
+      "hint": "Everyone who fills the instant form of your Facebook or Instagram ads appears in New customers within about 5 minutes, and the customer service team is notified.",
+      "how": "How do I get the Page ID and the access token?",
+      "step1": "At developers.facebook.com create a Business app owned by the school's business portfolio.",
+      "step2": "In business settings (business.facebook.com/settings): Users, then System users, add a system user with the admin role.",
+      "step3": "Assign the school's Page, the ad account and the app to the system user with full control. If Leads access is restricted on the Page, add it there too.",
+      "step4": "On the system user choose Generate token, pick the app, an expiry of Never, and the permissions leads_retrieval, pages_show_list, pages_read_engagement, pages_manage_ads and ads_management.",
+      "step5": "Paste the token here with the Page ID (About, then Page transparency), then press Connect and check.",
+      "pageId": "Facebook Page ID",
+      "connected": "Page",
+      "token": "Access token",
+      "tokenHint": "Kept on the server and never shown again.",
+      "tokenSaved": "A token is saved. Leave empty if unchanged.",
+      "connect": "Connect and check",
+      "found": "Connected. Forms found: {{n}}",
+      "forms": "Each form's branch",
+      "formsHint": "If the form asks for the branch, the parent's answer wins.",
+      "noBranch": "No branch — the team decides",
+      "inactive": "(inactive)",
+      "enabled": "Pull new customers automatically every 5 minutes",
+      "syncNow": "Pull now",
+      "pulled": "Done. New entries: {{n}}",
+      "lastRun": "Last pull",
+      "total": "Received from Meta in total: {{n}}",
+      "disconnect": "Disconnect",
+      "disconnectConfirm": "Disconnect and erase the token? Customer files stay as they are.",
+      "answers": "Ad form answers"
     }
   },
   "leaveRequest": {
@@ -7866,5 +7899,16 @@
     "thanksBody": "We received your rating and will take it into account. You are welcome to contact us any time with questions or to complete the registration.",
     "already": "We already received your rating — thank you.",
     "signature": "Al Moktashef International Schools"
+  },
+  "visitChange": {
+    "title": "Reschedule your visit",
+    "current": "Your appointment",
+    "newTime": "Your new appointment",
+    "save": "Confirm the new time",
+    "done": "Your visit has been moved. We look forward to welcoming you",
+    "pending": "The branch will confirm the time with you.",
+    "closed": "This appointment can't be changed from the link. Please contact the branch.",
+    "limit": "The appointment has been moved several times. Please contact the branch to move it again.",
+    "contact": "Contact the branch"
   }
 }

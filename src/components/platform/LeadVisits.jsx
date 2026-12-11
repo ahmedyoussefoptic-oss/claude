@@ -11,6 +11,7 @@ import { useBranches } from '../../hooks/useOrgData';
 import { useWhatsAppApi } from '../../hooks/useWhatsAppApi';
 import { waLink } from '../../utils/whatsapp';
 import { VISIT_TYPES, VISIT_ACTIVE, VISIT_STATUS_STYLES, INTEREST_LEVELS, LEAD_STAGES, usePlatformSettings } from '../../config/platform';
+import { visitReminderValues } from '../../utils/visitReminder';
 import { Modal, Field, Pill, Tile, inputCls, btn } from './ui';
 import { leadOpen } from './leadUtils';
 import AcademicMeeting, { academicReady } from '../visits/AcademicMeeting';
@@ -35,7 +36,9 @@ export function useVisitTools() {
   const when = (v) => (v.at?.toDate ? format(v.at.toDate(), 'EEEE d MMMM · h:mm a', { locale: dateLocale }) : '');
   const typeLabel = (v) => t(`platform.visits.types.${v.type}`, v.type);
   const message = (v, kind) => t(kind === 'confirm' ? 'platform.visits.msgConfirm' : 'platform.visits.msgReminder', {
-    parent: v.parentName, type: typeLabel(v), branch: branchName(v.branch), when: when(v), interpolation: { escapeValue: false },
+    ...(kind === 'confirm' || !v.at?.toDate ? { parent: v.parentName } : visitReminderValues(v, branchName(v.branch), window.location.origin)),
+    ...(kind === 'confirm' ? { type: typeLabel(v), branch: branchName(v.branch), when: when(v) } : {}),
+    interpolation: { escapeValue: false },
   });
   const logText = (key, v) => t(`platform.visits.log.${key}`, { type: typeLabel(v), when: when(v), interpolation: { escapeValue: false } });
   const by = () => ({ byName: userData?.name || '', byId: user?.uid || null });

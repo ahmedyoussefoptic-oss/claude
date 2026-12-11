@@ -36,6 +36,7 @@ const NOTIFICATION_TARGET_PATH = {
   LEAD_VISIT_TRACK: '/visits',
   LEAD_VISIT_TRACK_DONE: '/visits',
   LEAD_VISIT_FEEDBACK: '/visits',
+  LEAD_VISIT_CHANGED: '/visits',
   WA_REPORT_MISSING: '/wa-reports',
   VIEWED: '/complaints',
   IT_VIEWED: '/tech-support',

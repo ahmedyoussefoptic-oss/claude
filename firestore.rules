@@ -629,7 +629,9 @@ service cloud.firestore {
         // Branch daily reports: read and written only by functions/branchReport.js.
         'branchReports',
         // Call centre daily reports: read and written only by functions/callReport.js.
-        'callReports'
+        'callReports',
+        // Meta ad forms already taken in: written only by functions/metaLeads.js.
+        'metaLeadIds'
       ]);
     }
   }

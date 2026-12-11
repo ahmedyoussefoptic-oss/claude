@@ -5276,7 +5276,7 @@ exports.deleteLeaveRequest = onCall(async (request) => {
 });
 
 // --- New customers / enrollment follow-up (العملاء الجدد) --------------------
-const LEAD_SOURCES = ["CALL_CENTER", "WHATSAPP", "WALK_IN", "WEBSITE", "CAMPAIGN", "REFERRAL", "OTHER"];
+const LEAD_SOURCES = ["CALL_CENTER", "WHATSAPP", "WALK_IN", "WEBSITE", "CAMPAIGN", "META", "REFERRAL", "OTHER"];
 const normalizePhone = (p) => toIntlNumber(p);
 // What the family registers for; mirrored in src/config/platform.js.
 const ENROLL_FOR_LABELS = { TERM2: "تسجيل للترم الثاني", NEXT_YEAR: "تسجيل للعام الدراسي الجديد" };
@@ -5746,17 +5746,30 @@ const LEAD_VISIT_LINES = {
   reminder: (v, branchName) => `نذكّركم بموعدكم في ${branchName}، ونسعد باستقبالكم${v.host ? `، وسيكون في استقبالكم ${v.host}` : ""}. في حال رغبتكم بتغيير الموعد يرجى التواصل مع الفرع.`,
 };
 
+const visitReminder = require("./visitReminder");
+
 async function leadVisitWa() {
   if (!WA_API_ENABLED) return null;
   const [waSnap, ps] = await Promise.all([db.collection("settings").doc("whatsappApi").get(), loadPlatformSettings()]);
   const wa = waSnap.exists ? waSnap.data() : {};
   if (!wa.enabled || !String(ps.leadVisitTemplate || "").trim()) return null;
-  return { language: wa.language || "ar", template: String(ps.leadVisitTemplate).trim(), ps };
+  return { language: wa.language || "ar", template: String(ps.leadVisitTemplate).trim(), reminderTemplate: String(ps.leadVisitReminderTemplate || "").trim(), ps };
 }
 
 async function sendLeadVisitMessage(cfg, v, kind, branchName) {
   const to = toIntlNumber(v.phone);
   if (!to) throw new Error("لا يوجد رقم جوال صحيح لولي الأمر.");
+  // The reminder has its own bilingual template (ten body variables, no button) once it is named.
+  if (kind === "reminder" && cfg.reminderTemplate) {
+    const values = visitReminder.reminderValues(v, branchName, PUBLIC_APP_URL);
+    await taqnyatSend({
+      to,
+      type: "template",
+      template: { name: cfg.reminderTemplate, language: { code: cfg.language } },
+      components: [{ type: "body", parameters: visitReminder.reminderParams(values).map((x) => ({ type: "text", text: waParam(x) })) }],
+    }, { kind: "leadVisit", event: kind, collection: "leadVisits", docId: v.id || null });
+    return;
+  }
   const payload = {
     to,
     type: "template",
@@ -5785,7 +5798,7 @@ async function remindLeadVisits(docs, kind, actorName, actorId, cfg, extra = {})
     for (let d = queue.shift(); d; d = queue.shift()) {
       const v = d.data();
       try {
-        await sendLeadVisitMessage(cfg, v, kind, branchNames.get(v.branch) || "المدرسة");
+        await sendLeadVisitMessage(cfg, { ...v, id: d.id }, kind, branchNames.get(v.branch) || "المدرسة");
         const now = Timestamp.now();
         await d.ref.update({
           ...(kind === "reminder" ? { reminderCount: FieldValue.increment(1), lastReminderAt: now, lastReminderByName: actorName, lastReminderVia: "API" } : { confirmationSentAt: now }),
@@ -8809,6 +8822,15 @@ Object.assign(exports, require("./callReport")({
   WA_API_ENABLED, WA_SECRETS, PUBLIC_APP_URL, SCHOOL_NAME, riyadhDay: () => riyadhDay(),
 }));
 // «المشتريات» — see functions/procurement.js.
+// The reminder's link: the parent moves their new-customer visit.
+Object.assign(exports, require("./visitChange")({
+  db, Timestamp, FieldValue, HttpsError, onCall, WA_SECRETS, APPT_TZ_MS, reserveAppointment, formatRiyadh,
+  loadActiveUsers, notifyUsers, coversBranch, leadVisitWa, sendLeadVisitMessage,
+}));
+// New-customer files from the instant forms of the school's Meta ads.
+Object.assign(exports, require("./metaLeads")({
+  db, Timestamp, HttpsError, onCall, onSchedule, str, toIntlNumber, newCode, notifyUsers, loadActiveUsers, hasPage,
+}));
 Object.assign(exports, require("./procurement")({
   db, Timestamp, FieldValue, HttpsError, onCall, onSchedule, str, callerHasBranch, callerAll, normalizeDigits,
   notifyUsers, loadActiveUsers, nextRecordNumber, uploadPublicAttachment, getBucket: () => getStorage().bucket(), riyadhDay: () => riyadhDay(),

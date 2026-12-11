@@ -10,10 +10,14 @@ import { joinLink as buildJoinLink } from '../../components/platform/JoinLinksMe
 import { STAGES } from '../../config/complaintTypes';
 import { Field, inputCls, btn } from '../../components/platform/ui';
 import PageHero from '../../components/common/PageHero';
+import MetaLeadsCard from '../../components/platform/MetaLeadsCard';
+import useAuthStore from '../../stores/useAuthStore';
 
 // Suggested WhatsApp template for visit confirmations / reminders
 // (sendLeadVisitReminders fills the five variables and the button).
 const VISIT_TEMPLATE = 'مرحباً {{1}}،\nموعد {{2}} في مدارس المكتشف العالمية\nالموعد: {{3}}\n{{4}}\nللتواصل مع الفرع: {{5}}\n\nهذا الرقم مخصص للإشعارات فقط ولا يستقبل الردود، للتواصل مع الفرع اضغط زر "تواصل مع الفرع".';
+// The bilingual reminder (functions/visitReminder.js fills the ten variables in this order).
+const REMINDER_TEMPLATE = 'الأستاذ/ة {{1}} المحترم/ة،\n\nيسرّنا تذكيركم بموعد زيارتكم وجولتكم المدرسية القادمة في مدارس المكتشف العالمية – فرع {{2}}.\n\n📅 {{3}}\n🕙 الساعة {{4}}\n\nنتطلع إلى استقبالكم والترحيب بكم، وتعريفكم بمدارسنا ومرافقها!\n\nوفي حال رغبتكم في تغيير موعد الزيارة، نرجو إبلاغنا من خلال الرابط أدناه:\n{{5}}\n\nDear Mr/Ms. {{6}},\n\nWe are pleased to remind you of your upcoming school visit and tour at Al Moktashef International Schools – {{7}} Branch.\n\n📅 {{8}}\n🕙 {{9}}\n\nWe look forward to welcoming you and introducing you to our school!\n\nIf you would like to reschedule your visit, kindly let us know through the link below:\n{{10}}\n\nمدارس المكتشف العالمية | Al Moktashef International Schools';
 const VISIT_TEMPLATE_VARS = '{{1}} ولي الأمر · {{2}} نوع الموعد · {{3}} التاريخ والوقت · {{4}} نص التأكيد أو التذكير · {{5}} رابط التواصل مع الفرع — زر الرابط: ' + window.location.origin + '/contact/{{1}}';
 
 // إعدادات المنصة — limits and deadlines for the platform modules, seats per
@@ -21,6 +25,7 @@ const VISIT_TEMPLATE_VARS = '{{1}} ولي الأمر · {{2}} نوع الموع�
 export default function PlatformSettings() {
   const { t } = useTranslation();
   const settings = usePlatformSettings();
+  const isOwner = useAuthStore((s) => s.userData?.isOwner === true);
   const branches = useBranches();
   const [draft, setDraft] = useState(settings);
   const [capBranch, setCapBranch] = useState('');
@@ -51,6 +56,7 @@ export default function PlatformSettings() {
       stageSla: Object.fromEntries(LEAD_STAGES.map((s) => [s, Math.max(0, Number(draft.stageSla[s]) || 0)])),
       capacity: draft.capacity || {},
       leadVisitTemplate: String(draft.leadVisitTemplate || '').trim(),
+      leadVisitReminderTemplate: String(draft.leadVisitReminderTemplate || '').trim(),
       leadVisitAutoRemind: draft.leadVisitAutoRemind === true,
     }, { merge: true });
     await saveHeardFromOptions(heard.map((o) => ({ label: o.label, subs: o.subs.split(/[,،\n]/) })));
@@ -107,6 +113,8 @@ export default function PlatformSettings() {
         <p className="text-xs text-slate-400 flex items-center gap-1"><Link2 className="w-3.5 h-3.5" />{t('platform.settings.referralHint')}</p>
       </section>
 
+      {isOwner && <MetaLeadsCard />}
+
       <section className={card}>
         <h3 className="font-bold text-slate-900">{t('platform.settings.heardFrom')}</h3>
         <p className="text-xs text-slate-500">{t('platform.settings.heardFromHint')}</p>
@@ -157,6 +165,11 @@ export default function PlatformSettings() {
             <button onClick={() => copy('tpl', VISIT_TEMPLATE)} className="absolute top-2 left-2 p-1.5 text-slate-400 hover:text-primary">{copied === 'tpl' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}</button>
           </div>
           <p className="text-[11px] text-slate-400" dir="rtl">{VISIT_TEMPLATE_VARS}</p>
+        </div>
+        <Field label={t('platform.visits.reminderTemplateName')} hint={t('platform.visits.reminderTemplateHint')}><input value={draft.leadVisitReminderTemplate || ''} onChange={(e) => setDraft((d) => ({ ...d, leadVisitReminderTemplate: e.target.value }))} className={`${inputCls} max-w-sm font-mono`} dir="ltr" placeholder="lead_visit_reminder_bilingual" /></Field>
+        <div className="relative">
+          <pre className="whitespace-pre-wrap text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-lg p-3 pl-10 text-slate-700 font-sans" dir="auto">{REMINDER_TEMPLATE}</pre>
+          <button onClick={() => copy('rem', REMINDER_TEMPLATE)} className="absolute top-2 left-2 p-1.5 text-slate-400 hover:text-primary">{copied === 'rem' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}</button>
         </div>
       </section>
 

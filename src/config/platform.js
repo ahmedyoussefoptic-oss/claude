@@ -25,7 +25,7 @@ export const PICKUP_RELATIONS = ['FATHER', 'MOTHER', 'BROTHER', 'SISTER', 'UNCLE
 export const LEAD_STAGES = ['INQUIRY', 'QUALIFIED', 'VISIT_BOOKED', 'VISITED', 'TEST', 'RESULT', 'DOCUMENTS', 'PAYMENT', 'ENROLLED'];
 export const LEAD_SIDE = ['POSTPONED', 'LOST', 'UNQUALIFIED', 'WAITLIST'];
 export const LOSS_REASONS = ['PRICE', 'DISTANCE', 'OTHER_SCHOOL', 'NO_SEAT', 'BAD_SERVICE', 'NO_ANSWER', 'OTHER'];
-export const LEAD_SOURCES = ['CALL_CENTER', 'WHATSAPP', 'WALK_IN', 'WEBSITE', 'CAMPAIGN', 'REFERRAL', 'OTHER'];
+export const LEAD_SOURCES = ['CALL_CENTER', 'WHATSAPP', 'WALK_IN', 'WEBSITE', 'CAMPAIGN', 'META', 'REFERRAL', 'OTHER'];
 export const INTEREST_LEVELS = ['HIGH', 'MEDIUM', 'LOW'];
 // What the family registers for (leads.enrollFor). Mirrored in functions/index.js.
 export const ENROLL_FOR = ['TERM2', 'NEXT_YEAR'];
@@ -80,6 +80,7 @@ export const DEFAULT_PLATFORM_SETTINGS = {
   academicYear: defaultAcademicYear(),
   capacity: {}, // { [branchId]: { [grade]: seats } }
   leadVisitTemplate: '', // WhatsApp API template for visit confirmations / reminders
+  leadVisitReminderTemplate: '', // the bilingual reminder template; empty = reminders use leadVisitTemplate
   leadVisitAutoRemind: false, // remind tomorrow's visits every day at 17:00
 };
 

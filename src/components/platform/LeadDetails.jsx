@@ -259,6 +259,14 @@ export default function LeadDetails({ lead, onClose }) {
               {lead.paymentReceipt?.fileUrl && <a href={lead.paymentReceipt.fileUrl} target="_blank" rel="noreferrer" className="text-primary flex items-center gap-1"><Paperclip className="w-3.5 h-3.5" />{t('platform.leads.receipt')}</a>}
               {lead.sideReason && <span className="text-rose-600">{lead.sideStatus === 'LOST' ? t(`platform.leads.loss.${lead.sideReason}`, lead.sideReason) : lead.sideReason}</span>}
             </div>
+            {lead.meta?.answers?.length > 0 && (
+              <div className="mt-3 rounded-xl border border-sky-100 bg-sky-50/50 p-3">
+                <p className="text-xs font-bold text-sky-900">{t('platform.meta.answers')} — {lead.meta.formName}</p>
+                <dl className="mt-1.5 space-y-1 text-xs">
+                  {lead.meta.answers.map((x) => <div key={x.q} className="flex flex-wrap gap-x-2"><dt className="text-slate-500">{x.q}:</dt><dd className="text-slate-800 font-medium" dir="auto">{x.a}</dd></div>)}
+                </dl>
+              </div>
+            )}
           </div>
 
           <LeadVisitsSection lead={lead} />
