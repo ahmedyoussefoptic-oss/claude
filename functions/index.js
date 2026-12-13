@@ -5449,8 +5449,10 @@ exports.decideVisitRequest = onCall({ secrets: WA_SECRETS }, async (request) => 
   const log = (text) => leadRef.collection("activity").add({ type: "VISIT", text, byName: actorName, byId: request.auth.uid, at: now });
 
   if (action === "cancel" || action === "attended" || action === "noShow") {
-    const academic = action === "attended" ? await academicMeeting(request.data?.academic, visit.branch, { uid: request.auth.uid, name: actorName }) : null;
-    await applyLeadVisitOutcome(visitRef, { ...visit, appointmentId: apptRef.id }, { attended: "ATTENDED", noShow: "NO_SHOW", cancel: "CANCELLED" }[action], { uid: request.auth.uid, name: actorName }, { reason, academic });
+    const skip = action === "attended" && request.data?.skipAcademic === true;
+    if (skip && !canOverrideVisit(caller)) throw new HttpsError("permission-denied", "تخطّي المقابلة الأكاديمية للمالك ومدير النظام فقط.");
+    const academic = action === "attended" && !skip ? await academicMeeting(request.data?.academic, visit.branch, { uid: request.auth.uid, name: actorName }) : null;
+    await applyLeadVisitOutcome(visitRef, { ...visit, appointmentId: apptRef.id }, { attended: "ATTENDED", noShow: "NO_SHOW", cancel: "CANCELLED" }[action], { uid: request.auth.uid, name: actorName }, { reason, academic, academicSkipped: skip ? skippedAcademic({ uid: request.auth.uid, name: actorName }) : null });
     return { ok: true };
   }
   let start = appt.start;
@@ -5503,6 +5505,9 @@ const LEAD_VISIT_LOG = {
 // Who may open «زيارات الفروع» (mirrors canSeeModule in src/utils/scope.js).
 const seesVisits = (u) => u.role === "ADMIN" || u.role === "RECEPTIONIST" || (u.tripsAccess !== "tripsOnly" && (typeof u.modules?.visits === "boolean" ? u.modules.visits : true));
 const coversBranch = (u, branch) => u.role === "ADMIN" || u.access === "all" || (u.branches || []).includes(branch) || u.branch === branch;
+// Skipping the academic meeting and deleting a visit: the owner and system admins only.
+const canOverrideVisit = (u) => u.isOwner === true || u.role === "ADMIN";
+const skippedAcademic = (actor) => ({ byName: actor.name || "", byId: actor.uid || null, at: Timestamp.now() });
 
 // The academic affairs staff member who met a visiting family (department
 // ACADEMIC, of the visit's branch — or of any branch when it has none) and
@@ -5520,12 +5525,12 @@ async function academicMeeting(raw, branch, actor) {
   return { id, name: m.name || "", note, at: Timestamp.now(), byName: actor.name || "", byId: actor.uid || null };
 }
 
-async function applyLeadVisitOutcome(visitRef, visit, status, actor, { reason = "", interest = "", metBy = null, note = "", academic = null, log = true } = {}) {
+async function applyLeadVisitOutcome(visitRef, visit, status, actor, { reason = "", interest = "", metBy = null, note = "", academic = null, academicSkipped = null, log = true } = {}) {
   const now = Timestamp.now();
   const upd = { status, statusAt: now, statusByName: actor.name, updatedAt: now };
   if (status === "ARRIVED") Object.assign(upd, { arrivedAt: now, arrivedByName: actor.name });
   if (status === "ATTENDED") {
-    Object.assign(upd, { metAt: now, ...(metBy ? { metByIds: metBy.map((m) => m.id), metByName: metBy.map((m) => m.name).join("، ") } : {}), ...(interest ? { interest } : {}), ...(academic ? { academicMet: academic } : {}) });
+    Object.assign(upd, { metAt: now, ...(metBy ? { metByIds: metBy.map((m) => m.id), metByName: metBy.map((m) => m.name).join("، ") } : {}), ...(interest ? { interest } : {}), ...(academic ? { academicMet: academic } : {}), ...(academicSkipped ? { academicSkipped } : {}) });
     if (note) upd.receptionNote = note;
   }
   if (status === "CANCELLED" && reason) upd.cancelReason = reason;
@@ -5555,7 +5560,7 @@ async function applyLeadVisitOutcome(visitRef, visit, status, actor, { reason = 
     if (Object.keys(patch).length) await leadRef.update({ ...patch, updatedAt: now });
   }
   const when = visit.at?.toMillis ? formatRiyadh(visit.at.toMillis()) : "";
-  const extra = status === "ATTENDED" ? `${upd.metByName ? ` — استقبلها: ${upd.metByName}` : ""}${academic ? ` — الشؤون الأكاديمية: ${academic.name}: ${academic.note}` : ""}` : status === "CANCELLED" && reason ? `: ${reason}` : "";
+  const extra = status === "ATTENDED" ? `${upd.metByName ? ` — استقبلها: ${upd.metByName}` : ""}${academic ? ` — الشؤون الأكاديمية: ${academic.name}: ${academic.note}` : ""}${academicSkipped ? ` — تم تخطّي المقابلة الأكاديمية بقرار ${academicSkipped.byName}` : ""}` : status === "CANCELLED" && reason ? `: ${reason}` : "";
   if (log) await leadRef.collection("activity").add({ type: "VISIT", text: `${LEAD_VISIT_LOG[status] || status} (${LEAD_VISIT_TYPES[visit.type] || ""} — ${when})${extra}${note ? ` — ${note}` : ""}`, byName: actor.name, byId: actor.uid || null, at: now });
 }
 
@@ -5581,8 +5586,8 @@ exports.listBranchLeadVisits = onCall(async (request) => {
     platform, staff,
     visits: seen
       .map((v) => ({
-        walkIn: v.walkIn === true, flow: visitFlowModule.flowOut(v),
-        can: { manage: flowManager(u, v.branch), academic: platform || v.flow?.tracks?.academic?.userId === uid || (u.isPrincipal === true && coversBranch(u, v.branch)), admin: platform || v.flow?.tracks?.admin?.userId === uid || (u.isPrincipal === true && coversBranch(u, v.branch)) },
+        walkIn: v.walkIn === true, flow: visitFlowModule.flowOut(v), tourGuide: v.tourGuide || "", academicSkipped: v.academicSkipped ? { byName: v.academicSkipped.byName || "" } : null,
+        can: { override: canOverrideVisit(u), manage: flowManager(u, v.branch), academic: platform || v.flow?.tracks?.academic?.userId === uid || (u.isPrincipal === true && coversBranch(u, v.branch)), admin: platform || v.flow?.tracks?.admin?.userId === uid || (u.isPrincipal === true && coversBranch(u, v.branch)) },
         id: v.id, leadId: platform ? v.leadId : null, leadCode: v.leadCode || "", type: v.type, at: ms(v.at), dayKey: v.dayKey, branch: v.branch,
         status: v.status, parentName: v.parentName || "", phone: v.phone || "", students: v.students || "", host: v.host || "", notes: v.notes || "",
         source: v.source || "", assignedToName: v.assignedToName || "", enrollFor: v.enrollFor || "", arrivedAt: ms(v.arrivedAt), arrivedByName: v.arrivedByName || "",
@@ -5628,14 +5633,19 @@ exports.leadVisitAction = onCall(async (request) => {
 
   let metBy = null;
   let academic = null;
+  let academicSkipped = null;
   if (status === "ATTENDED") {
     const ids = [...new Set((Array.isArray(request.data?.metByIds) ? request.data.metByIds : []).filter((x) => typeof x === "string" && x))].slice(0, 8);
     if (ids.length) metBy = await resolveVisitStaff(ids, { branch: visit.branch, assignedTo: [] }, u.role === "RECEPTIONIST" ? null : { id: request.auth.uid, name: u.name });
-    // The family must meet someone from the branch's academic affairs, who writes notes.
-    academic = await academicMeeting(request.data?.academic, visit.branch, actor);
+    // The family must meet someone from the branch's academic affairs, who writes notes —
+    // unless the owner / a system admin skips that meeting.
+    if (request.data?.skipAcademic === true) {
+      if (!canOverrideVisit(u)) throw new HttpsError("permission-denied", "تخطّي المقابلة الأكاديمية للمالك ومدير النظام فقط.");
+      academicSkipped = skippedAcademic(actor);
+    } else academic = await academicMeeting(request.data?.academic, visit.branch, actor);
   }
   const interest = platform && ["HIGH", "MEDIUM", "LOW"].includes(request.data?.interest) ? request.data.interest : "";
-  await applyLeadVisitOutcome(visitRef, visit, status, actor, { reason: str(request.data?.reason, 300), interest, metBy, note: str(request.data?.note, 300), academic });
+  await applyLeadVisitOutcome(visitRef, visit, status, actor, { reason: str(request.data?.reason, 300), interest, metBy, note: str(request.data?.note, 300), academic, academicSkipped });
 
   if (status === "ARRIVED") {
     const [users, lead] = await Promise.all([loadActiveUsers(), visit.leadId ? db.collection("leads").doc(visit.leadId).get() : null]);
@@ -5649,6 +5659,64 @@ exports.leadVisitAction = onCall(async (request) => {
     });
   }
   return { ok: true };
+});
+
+// Deleting a new-customer visit from «زيارات الفروع» (the owner and system
+// admins): a copy goes to deletedLeadVisits, its slot is freed, and the lead's
+// file keeps a line in the timeline (the lead itself is never deleted).
+exports.deleteLeadVisit = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
+  const u = (await db.collection("users").doc(request.auth.uid).get()).data();
+  if (!u || u.active === false || !canOverrideVisit(u)) throw new HttpsError("permission-denied", "حذف الزيارات للمالك ومدير النظام فقط.");
+  const visitRef = db.collection("leadVisits").doc(String(request.data?.visitId || "_"));
+  const snap = await visitRef.get();
+  if (!snap.exists) throw new HttpsError("not-found", "لم يتم العثور على الزيارة.");
+  const visit = snap.data();
+  const now = Timestamp.now();
+  const name = u.name || "مستخدم";
+  await db.collection("deletedLeadVisits").doc(snap.id).set({ ...visit, deletedAt: now, deletedBy: request.auth.uid, deletedByName: name });
+  if (visit.appointmentId) await db.collection("appointments").doc(visit.appointmentId).update({ status: "CANCELLED", cancelledAt: now }).catch(() => {});
+  await visitRef.delete();
+  if (visit.leadId) {
+    const leadRef = db.collection("leads").doc(visit.leadId);
+    const lead = (await leadRef.get()).data();
+    if (lead) {
+      if (lead.nextVisitId === snap.id) await leadRef.update({ visitAt: null, nextVisitId: null, updatedAt: now });
+      const when = visit.at?.toMillis ? formatRiyadh(visit.at.toMillis()) : "";
+      await leadRef.collection("activity").add({ type: "VISIT", text: `حُذفت الزيارة (${LEAD_VISIT_TYPES[visit.type] || ""} — ${when}) من زيارات الفروع`, byName: name, byId: request.auth.uid, at: now });
+    }
+  }
+  return { ok: true };
+});
+
+// Deleting a new customer's whole file (the owner and system admins): the file,
+// its timeline and its visits are copied to deletedLeads / deletedLeadVisits
+// first, and the visits' reserved slots are freed.
+exports.deleteLead = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
+  const u = (await db.collection("users").doc(request.auth.uid).get()).data();
+  if (!u || u.active === false || !canOverrideVisit(u)) throw new HttpsError("permission-denied", "حذف العملاء الجدد للمالك ومدير النظام فقط.");
+  const leadRef = db.collection("leads").doc(String(request.data?.leadId || "_"));
+  const snap = await leadRef.get();
+  if (!snap.exists) throw new HttpsError("not-found", "لم يتم العثور على ملف العميل.");
+  const now = Timestamp.now();
+  const by = { deletedAt: now, deletedBy: request.auth.uid, deletedByName: u.name || "" };
+  const copy = db.collection("deletedLeads").doc(snap.id);
+  await copy.set({ ...snap.data(), ...by });
+  const acts = await leadRef.collection("activity").get();
+  for (let i = 0; i < acts.docs.length; i += 400) {
+    const batch = db.batch();
+    acts.docs.slice(i, i + 400).forEach((a) => { batch.set(copy.collection("activity").doc(a.id), a.data()); batch.delete(a.ref); });
+    await batch.commit();
+  }
+  const visits = await db.collection("leadVisits").where("leadId", "==", snap.id).get();
+  for (const v of visits.docs) {
+    await db.collection("deletedLeadVisits").doc(v.id).set({ ...v.data(), ...by });
+    if (v.data().appointmentId) await db.collection("appointments").doc(v.data().appointmentId).update({ status: "CANCELLED", cancelledAt: now }).catch(() => {});
+    await v.ref.delete();
+  }
+  await leadRef.delete();
+  return { ok: true, visits: visits.size };
 });
 
 const TRACK_IDS = ["academic", "admin"];
@@ -5752,7 +5820,8 @@ async function leadVisitWa() {
   if (!WA_API_ENABLED) return null;
   const [waSnap, ps] = await Promise.all([db.collection("settings").doc("whatsappApi").get(), loadPlatformSettings()]);
   const wa = waSnap.exists ? waSnap.data() : {};
-  if (!wa.enabled || !String(ps.leadVisitTemplate || "").trim()) return null;
+  // Either template is enough to send: the confirmation / generic one, or the bilingual reminder.
+  if (!wa.enabled || !(String(ps.leadVisitTemplate || "").trim() || String(ps.leadVisitReminderTemplate || "").trim())) return null;
   return { language: wa.language || "ar", template: String(ps.leadVisitTemplate).trim(), reminderTemplate: String(ps.leadVisitReminderTemplate || "").trim(), ps };
 }
 
@@ -5770,6 +5839,7 @@ async function sendLeadVisitMessage(cfg, v, kind, branchName) {
     }, { kind: "leadVisit", event: kind, collection: "leadVisits", docId: v.id || null });
     return;
   }
+  if (!cfg.template) throw new Error("لم يُحدد قالب تأكيد الموعد في إعدادات المنصة.");
   const payload = {
     to,
     type: "template",
@@ -5811,6 +5881,8 @@ async function remindLeadVisits(docs, kind, actorName, actorId, cfg, extra = {})
             text: `${kind === "reminder" ? "تذكير" : "تأكيد"} موعد ${LEAD_VISIT_TYPES[v.type] || ""} — ${formatRiyadh(v.at.toMillis())} (واتساب API)`,
             byName: actorName, byId: actorId || null, at: now,
           });
+          // So the daily calls report finds the file (a staff member sent it).
+          if (actorId) await db.collection("leads").doc(v.leadId).update({ callActivityAt: now }).catch(() => {});
         }
         sent++;
       } catch (err) {
@@ -8804,7 +8876,7 @@ Object.assign(exports, require("./withdrawals")({
 // «مسار زيارة العميل الجديد» — see functions/visitFlow.js.
 Object.assign(exports, visitFlowModule({
   db, Timestamp, HttpsError, onCall, str, loadActiveUsers, notifyUsers, taqnyatSend, waParam, toIntlNumber, WA_API_ENABLED, WA_SECRETS, PUBLIC_APP_URL,
-  applyLeadVisitOutcome, flowManager, coversBranch, hasPage,
+  applyLeadVisitOutcome, flowManager, coversBranch, hasPage, canOverrideVisit,
 }));
 // «عيادة المدرسة» — see functions/clinic.js.
 Object.assign(exports, require("./clinic")({

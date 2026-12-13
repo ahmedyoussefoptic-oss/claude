@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { collection, onSnapshot, query, where, orderBy, limit, getCountFromServer } from 'firebase/firestore';
-import { LayoutDashboard, DoorOpen, UserPlus, GraduationCap, Settings2, FileText, Bus, Armchair, ChevronLeft, Lock, CalendarCheck } from 'lucide-react';
+import { LayoutDashboard, DoorOpen, UserPlus, GraduationCap, Settings2, FileText, Bus, Armchair, ChevronLeft, Lock, CalendarCheck, GaugeCircle } from 'lucide-react';
 import { isToday } from 'date-fns';
 import { db } from '../../config/firebase';
 import { useSlaSettings } from '../../utils/businessTime';
@@ -49,6 +49,7 @@ export default function PlatformHome() {
   const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '—');
 
   const modules = [
+    { to: '/platform/enrollment', icon: GaugeCircle, color: 'from-emerald-500 to-sky-600', title: t('enrollDash.title'), stats: [[t('enrollDash.kpi.students'), counts.students ?? '…'], [t('enrollDash.kpi.prospects'), openLeads.length], [t('enrollDash.kpi.lost'), generalLeads.filter((l) => l.sideStatus === 'LOST').length]] },
     { to: '/platform/leaves', icon: DoorOpen, color: 'from-amber-400 to-orange-500', title: t('platform.leaves.title'), stats: [[t('platform.leaves.statPending'), leaves.filter((l) => l.status === 'PENDING').length], [t('platform.home.leavesToday'), todayLeaves.length], [t('platform.leaves.statExited'), todayLeaves.filter((l) => ['EXITED', 'RETURNED'].includes(l.status)).length]] },
     { to: '/platform/leads', icon: UserPlus, color: 'from-sky-500 to-blue-600', title: t('platform.leads.title'), stats: [[t('platform.leads.statOpen'), openLeads.length], [t('platform.leads.statOverdue'), overdueLeads], [t('platform.leads.report.conversion'), pct(enrolled, generalLeads.length)], [t('platform.leads.trackSpecial'), specialOpen]] },
     { to: '/platform/leads?view=visits', icon: CalendarCheck, color: 'from-cyan-500 to-teal-600', title: t('platform.visits.homeTitle'), stats: [[t('platform.visits.tiles.total'), visits.length], [t('platform.visits.tiles.attended'), visits.filter((v) => v.status === 'ATTENDED').length], [t('platform.visits.tiles.toRemind'), visits.filter((v) => ['SCHEDULED', 'CONFIRMED'].includes(v.status) && !v.reminderCount).length]] },

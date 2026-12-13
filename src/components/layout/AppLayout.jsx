@@ -1,7 +1,7 @@
 import { Outlet, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import useAuthStore from '../../stores/useAuthStore';
-import { HeartPulse, FileMinus2, ChevronDown, Inbox, BarChart3, BookOpenCheck, ShieldCheck, Presentation, ClipboardCheck, LogOut, LayoutDashboard, FileText, Search, User, Menu, PackageSearch, Map, Settings, Wrench, FileBarChart, Archive, GraduationCap, QrCode, Armchair, Bus, LayoutGrid, DoorOpen, UserPlus, Settings2, PhoneCall, MessageSquareText, Activity, PhoneOutgoing, HeartHandshake, Video, Wallet, Hammer, ShoppingCart, Building2 } from 'lucide-react';
+import { HeartPulse, FileMinus2, ChevronDown, Inbox, BarChart3, BookOpenCheck, ShieldCheck, Presentation, ClipboardCheck, LogOut, LayoutDashboard, FileText, Search, User, Menu, PackageSearch, Map, Settings, Wrench, FileBarChart, Archive, GraduationCap, QrCode, Armchair, Bus, LayoutGrid, GaugeCircle, DoorOpen, UserPlus, Settings2, PhoneCall, MessageSquareText, Activity, PhoneOutgoing, HeartHandshake, Video, Wallet, Hammer, ShoppingCart, Building2 } from 'lucide-react';
 import AssistantPanel from '../assistant/AssistantPanel';
 import { useEffect, useState, useRef } from 'react';
 import { httpsCallable } from 'firebase/functions';
@@ -166,6 +166,7 @@ export default function AppLayout() {
   if (canSeePlatform(userData)) {
     navItems.push(
       { name: t('platform.home.title'), path: '/platform/home', icon: LayoutGrid },
+      { name: t('enrollDash.title'), path: '/platform/enrollment', icon: GaugeCircle },
       { name: t('platform.leaves.title'), path: '/platform/leaves', icon: DoorOpen },
       { name: t('platform.leads.title'), path: '/platform/leads', icon: UserPlus },
       { name: t('platform.students.title'), path: '/platform/students', icon: GraduationCap },

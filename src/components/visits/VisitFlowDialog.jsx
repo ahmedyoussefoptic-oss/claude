@@ -5,7 +5,8 @@ import { format } from 'date-fns';
 import { GraduationCap, Briefcase, BellRing, CheckCircle2, Loader2, Flag, RotateCcw, ClipboardCheck, AlertTriangle, UserPlus, X, HeartHandshake } from 'lucide-react';
 import { functions } from '../../config/firebase';
 import PhoneLink from '../common/PhoneLink';
-import { FLOW_REASONS, FLOW_TRACKS, REASON_TRACKS, checksOf, requiredTracks, trackState, allTracksDone } from './visitFlow';
+import TourGuideField from './TourGuideField';
+import { FLOW_REASONS, FLOW_TRACKS, REASON_TRACKS, checksOf, requiredTracks, trackState } from './visitFlow';
 
 const call = (data) => httpsCallable(functions, 'leadVisitFlow')(data).then((r) => r.data);
 // Isolated (LRI … PDI) so the time keeps its order inside Arabic text.
@@ -116,8 +117,11 @@ export default function VisitFlowDialog({ v, staff, onClose, onChanged }) {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState(null);
   const [info, setInfo] = useState(null);
+  const [skipAcademic, setSkipAcademic] = useState(false);
   const flow = v.flow;
-  const need = requiredTracks(flow);
+  const canSkip = v.can.override && requiredTracks(flow).includes('academic') && !flow.tracks.academic?.doneAt;
+  const skipping = canSkip && skipAcademic;
+  const need = requiredTracks(flow).filter((tr) => !(skipping && tr === 'academic'));
 
   const run = async (data, key) => {
     setBusy(key);
@@ -137,7 +141,7 @@ export default function VisitFlowDialog({ v, staff, onClose, onChanged }) {
 
   const blocker = !flow.reason ? t('branchVisits.flow.pickReasonFirst')
     : need.some((tr) => !flow.tracks[tr]?.userId) ? t('branchVisits.flow.finishNeedNotify', { track: t(`branchVisits.flow.tracks.${need.find((tr) => !flow.tracks[tr]?.userId)}`) })
-      : !allTracksDone(flow) ? t('branchVisits.flow.finishNeedDone') : '';
+      : !need.every((tr) => flow.tracks[tr]?.doneAt) ? t('branchVisits.flow.finishNeedDone') : '';
 
   return (
     <div className="fixed inset-0 bg-slate-900/50 z-[100] flex items-center justify-center p-4" onClick={(e) => e.stopPropagation()}>
@@ -164,6 +168,10 @@ export default function VisitFlowDialog({ v, staff, onClose, onChanged }) {
           {flow.reason && <p className="text-[11px] text-slate-500">{t('branchVisits.flow.reasonNeeds', { tracks: REASON_TRACKS[flow.reason].map((tr) => t(`branchVisits.flow.tracks.${tr}`)).join(' + ') })}</p>}
         </section>
 
+        <section className="rounded-2xl border border-slate-200 p-3.5">
+          <TourGuideField v={v} onChanged={onChanged} />
+        </section>
+
         <section className="space-y-3">
           {FLOW_TRACKS.map((track) => <TrackCard key={`${track}-${flow.tracks[track]?.userId || ''}`} track={track} v={v} staff={staff?.[track] || []} onRun={run} busy={busy} />)}
         </section>
@@ -180,11 +188,16 @@ export default function VisitFlowDialog({ v, staff, onClose, onChanged }) {
         )}
 
         <div className="border-t border-slate-100 pt-3 space-y-2">
+          {canSkip && (
+            <label className="flex items-center gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 cursor-pointer">
+              <input type="checkbox" checked={skipAcademic} onChange={(e) => setSkipAcademic(e.target.checked)} />{t('academicMeet.skip')}
+            </label>
+          )}
           {v.can.manage && blocker && <p className="text-xs text-amber-700 flex items-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5" />{blocker}</p>}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={onClose} className="px-4 py-2 text-sm rounded-xl border border-slate-300 bg-white">{t('common.close')}</button>
             {v.can.manage && (
-              <button type="button" disabled={!!busy || !!blocker} onClick={() => { if (window.confirm(t('branchVisits.flow.finishConfirm'))) run({ action: 'finish' }, 'finish'); }} className="px-5 py-2 text-sm rounded-xl bg-teal-600 text-white font-medium flex items-center gap-2 disabled:opacity-50">
+              <button type="button" disabled={!!busy || !!blocker} onClick={() => { if (window.confirm(t('branchVisits.flow.finishConfirm'))) run({ action: 'finish', ...(skipping ? { skipAcademic: true } : {}) }, 'finish'); }} className="px-5 py-2 text-sm rounded-xl bg-teal-600 text-white font-medium flex items-center gap-2 disabled:opacity-50">
                 {busy === 'finish' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Flag className="w-4 h-4" />}{t('branchVisits.flow.finish')}
               </button>
             )}

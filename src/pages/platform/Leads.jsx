@@ -17,12 +17,15 @@ import { LeadVisitsDay, dayKeyOf } from '../../components/platform/LeadVisits';
 import { leadOpen, stageOverdue, followUpOverdue, tsMs } from '../../components/platform/leadUtils';
 import PageHero from '../../components/common/PageHero';
 import PhoneLink from '../../components/common/PhoneLink';
+import { logLeadTouch } from '../../utils/leadContact';
+import useAuthStore from '../../stores/useAuthStore';
 
 // العملاء الجدد — every enquiry about enrolling becomes a file that moves
 // through nine stages until the student is enrolled (or is closed with a
 // documented reason), with a mandatory next follow-up.
 export default function Leads() {
   const { t } = useTranslation();
+  const { user, userData } = useAuthStore();
   const branches = useBranches();
   const branchName = (id) => branchLabel(id, branches.find((b) => b.id === id)?.name);
   const settings = usePlatformSettings();
@@ -180,7 +183,7 @@ export default function Leads() {
                     {shown.map((l) => (
                       <tr key={l.id} onClick={() => setOpenId(l.id)} className={`cursor-pointer hover:bg-slate-50 ${isLate(l) ? 'bg-rose-50/40' : ''}`}>
                         <td className="px-3 py-2 font-mono text-xs text-slate-500" dir="ltr">{l.code}</td>
-                        <td className="px-3 py-2"><p className="font-medium text-slate-900">{l.parentName}</p><p className="text-xs text-slate-400"><PhoneLink phone={l.phone} /></p></td>
+                        <td className="px-3 py-2"><p className="font-medium text-slate-900">{l.parentName}</p><p className="text-xs text-slate-400"><PhoneLink phone={l.phone} onCall={() => logLeadTouch(l.id, 'DIAL', { byId: user?.uid, byName: userData?.name, text: t('platform.leads.touchText.DIAL') })} /></p></td>
                         <td className="px-3 py-2 text-slate-600">{(l.students || []).map((s) => `${s.name || ''} ${s.grade || ''}`.trim()).join('، ')}</td>
                         <td className="px-3 py-2 text-slate-600">{branchName(l.branch)}</td>
                         <td className="px-3 py-2">{l.enrollFor ? <Pill className={ENROLL_FOR_STYLES[l.enrollFor]}>{t(`platform.enrollFor.${l.enrollFor}`)}</Pill> : <span className="text-slate-400">—</span>}</td>

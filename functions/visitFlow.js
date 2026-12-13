@@ -87,7 +87,7 @@ function flowOut(v) {
 module.exports = function visitFlowModule(d) {
   const {
     db, Timestamp, HttpsError, onCall, str, loadActiveUsers, notifyUsers, taqnyatSend, waParam, toIntlNumber, WA_API_ENABLED, WA_SECRETS = [], PUBLIC_APP_URL = "",
-    applyLeadVisitOutcome, flowManager, coversBranch, hasPage,
+    applyLeadVisitOutcome, flowManager, coversBranch, hasPage, canOverrideVisit,
   } = d;
   const out = {};
 
@@ -183,6 +183,16 @@ module.exports = function visitFlowModule(d) {
       }
       const r = await sendFeedback(visitRef, visit, now);
       return { ok: true, wa: r.wa.status, why: r.wa.why || "" };
+    }
+    // The name of the school-tour guide, typed by hand by reception (any time after the arrival is recorded).
+    if (action === "tourGuide") {
+      if (!manage) throw new HttpsError("permission-denied", "اسم القائم بالجولة لموظف الاستقبال أو مدير الفرع.");
+      const name = str(dd.name, 80);
+      await visitRef.update({ tourGuide: name, tourGuideByName: actor.name, updatedAt: now });
+      if (visit.leadId) {
+        await db.collection("leads").doc(visit.leadId).collection("activity").add({ type: "VISIT", text: name ? `القائم بالجولة المدرسية: ${name}` : "أُزيل اسم القائم بالجولة المدرسية", byName: actor.name, byId: uid, at: now }).catch(() => {});
+      }
+      return { ok: true };
     }
     if (visit.status !== "ARRIVED") throw new HttpsError("failed-precondition", "أكّد وصول الأسرة أولاً (أو حدّث الصفحة).");
     const needTrack = () => {
@@ -282,7 +292,10 @@ module.exports = function visitFlowModule(d) {
     if (action === "finish") {
       if (!manage) throw new HttpsError("permission-denied", "إنهاء الزيارة لموظف الاستقبال أو مدير الفرع.");
       if (!flow.reason) throw new HttpsError("failed-precondition", "اختر سبب الزيارة.");
-      const need = requiredTracks(flow);
+      // The owner / a system admin may end the visit without the academic meeting.
+      const skip = dd.skipAcademic === true && !flow.tracks?.academic?.doneAt;
+      if (skip && !canOverrideVisit(u)) throw new HttpsError("permission-denied", "تخطّي المقابلة الأكاديمية للمالك ومدير النظام فقط.");
+      const need = requiredTracks(flow).filter((t) => !(skip && t === "academic"));
       const notNotified = need.filter((t) => !flow.tracks?.[t]?.userId);
       if (notNotified.length) throw new HttpsError("failed-precondition", `أشعر المسؤول ${TRACK_AR[notNotified[0]]} أولاً.`);
       const open = need.filter((t) => !flow.tracks[t].doneAt);
@@ -291,7 +304,8 @@ module.exports = function visitFlowModule(d) {
       const m = flow.tracks?.admin?.doneAt ? flow.tracks.admin : null;
       const academic = a ? { id: a.userId, name: a.userName || "", note: a.comment || "", at: a.doneAt, byName: a.doneByName || "", byId: null } : null;
       const metBy = [a, m].filter(Boolean).map((x) => ({ id: x.userId, name: x.userName || "" }));
-      await applyLeadVisitOutcome(visitRef, visit, "ATTENDED", actor, { metBy, academic, note: "", log: false });
+      const academicSkipped = skip ? { byName: actor.name, byId: uid, at: now } : null;
+      await applyLeadVisitOutcome(visitRef, visit, "ATTENDED", actor, { metBy, academic, academicSkipped, note: "", log: false });
       await visitRef.update({ "flow.doneAt": now, "flow.doneByName": actor.name });
       // The parent's thank-you + rating message; never blocks finishing.
       let fb = { wa: { status: "failed" } };
@@ -301,6 +315,7 @@ module.exports = function visitFlowModule(d) {
         const lines = [
           `نتيجة زيارة العميل الجديد — ${REASON_AR[flow.reason]}`,
           ...(a ? [part(a, "academic")] : []), ...(m ? [part(m, "admin")] : []),
+          ...(skip ? [`تم تخطّي المقابلة الأكاديمية بقرار ${actor.name}`] : []),
           { sent: "أُرسلت لولي الأمر رسالة شكر وتقييم عبر واتساب.", skipped: "لم تُرسل رسالة التقييم عبر واتساب (القالب أو رقم الجوال غير متاح) — يمكن إرسالها أو نسخ رابطها من زيارات الفروع.", failed: "تعذّر إرسال رسالة التقييم — يمكن إعادة المحاولة من زيارات الفروع." }[fb.wa?.status] || "",
         ].filter(Boolean);
         await db.collection("leads").doc(visit.leadId).collection("activity").add({ type: "VISIT", text: lines.join("\n"), byName: actor.name, byId: uid, at: now }).catch(() => {});

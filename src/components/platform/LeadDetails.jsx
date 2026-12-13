@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { httpsCallable } from 'firebase/functions';
 import { collection, addDoc, doc, updateDoc, onSnapshot, query, orderBy, Timestamp, increment } from 'firebase/firestore';
-import { MessageCircle, Pencil, Loader2, ChevronLeft, PauseCircle, XCircle, ListOrdered, RotateCcw, CheckCircle2, AlertTriangle, Paperclip, Upload, CalendarPlus } from 'lucide-react';
+import { MessageCircle, Pencil, Loader2, ChevronLeft, PauseCircle, XCircle, ListOrdered, RotateCcw, CheckCircle2, AlertTriangle, Paperclip, Upload, CalendarPlus, Trash2 } from 'lucide-react';
 import { format, formatDistanceToNow } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
-import { db } from '../../config/firebase';
+import { db, functions } from '../../config/firebase';
 import useAuthStore from '../../stores/useAuthStore';
 import { useBranches, useDepartments } from '../../hooks/useOrgData';
 import { waLink } from '../../utils/whatsapp';
@@ -18,6 +19,8 @@ import LeadForm from './LeadForm';
 import { LeadVisitsSection, VisitForm } from './LeadVisits';
 import { leadOpen, stageOverdue, followUpOverdue, tsMs } from './leadUtils';
 import PhoneLink from '../common/PhoneLink';
+import { logLeadTouch } from '../../utils/leadContact';
+import { canOverrideVisit } from '../../config/adminPermissions';
 import AcademicMeeting, { academicReady, useAcademicStaff } from '../visits/AcademicMeeting';
 
 const dtLocal = (ms) => format(new Date(ms), "yyyy-MM-dd'T'HH:mm");
@@ -53,6 +56,7 @@ export default function LeadDetails({ lead, onClose }) {
   const [target, setTarget] = useState(nextStage);
   const academicStaff = useAcademicStaff(lead.branch);
   const [academic, setAcademic] = useState({ id: '', note: '' });
+  const [skipAcademic, setSkipAcademic] = useState(false);
   // Reaching «visited» (or beyond it) without a recorded academic meeting needs one.
   const needsAcademic = !lead.academicMet && IDX(lead.stage) < IDX('VISITED') && IDX(target) >= IDX('VISITED');
   const openAdvance = (s) => { setTarget(s); setError(null); setPanel('advance'); };
@@ -66,7 +70,20 @@ export default function LeadDetails({ lead, onClose }) {
     setActivity(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
   }, () => {}), [lead.id]);
 
+  const removeLead = async () => {
+    if (!window.confirm(t('platform.leads.deleteLead.confirm', { name: lead.parentName }))) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await httpsCallable(functions, 'deleteLead')({ leadId: lead.id });
+      onClose();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
   const by = () => ({ byName: userData?.name || '', byId: user.uid });
+  const touch = (type) => logLeadTouch(lead.id, type, { ...by(), text: t(`platform.leads.touchText.${type}`) });
   const write = async (patch, act) => {
     setBusy(true);
     setError(null);
@@ -87,9 +104,9 @@ export default function LeadDetails({ lead, onClose }) {
       VISIT_BOOKED: adv.visitAt, VISITED: adv.interest, TEST: adv.testAt, RESULT: adv.testResult, ENROLLED: adv.academicNumber.trim(),
     }[target];
     if (need === '' || (target !== 'ENROLLED' && !adv.followUp)) { setError(t('platform.leads.advanceMissing')); return; }
-    if (needsAcademic && !academicReady(academic)) { setError(t('academicMeet.required')); return; }
+    if (needsAcademic && !skipAcademic && !academicReady(academic)) { setError(t('academicMeet.required')); return; }
     const manual = target !== nextStage;
-    const met = needsAcademic ? { id: academic.id, name: academicStaff.find((u) => u.id === academic.id)?.name || '', note: academic.note.trim(), at: Timestamp.now(), byName: userData?.name || '', byId: user.uid } : null;
+    const met = needsAcademic && !skipAcademic ? { id: academic.id, name: academicStaff.find((u) => u.id === academic.id)?.name || '', note: academic.note.trim(), at: Timestamp.now(), byName: userData?.name || '', byId: user.uid } : null;
     const now = Timestamp.now();
     let receipt = null;
     if (adv.receipt) receipt = await uploadStaffFile('leads', lead.code, adv.receipt);
@@ -100,11 +117,12 @@ export default function LeadDetails({ lead, onClose }) {
       ...(target === 'VISITED' ? { interest: adv.interest, visitedAt: now } : {}),
       ...(target === 'TEST' ? { testAt: Timestamp.fromDate(new Date(adv.testAt)) } : {}),
       ...(target === 'RESULT' ? { testResult: adv.testResult } : {}),
-      ...(met ? { academicMet: met, ...(lead.visitedAt ? {} : { visitedAt: now }) } : {}),
+      ...(met ? { academicMet: met } : {}),
+      ...(needsAcademic && !lead.visitedAt ? { visitedAt: now } : {}),
       ...(receipt ? { paymentReceipt: receipt } : {}),
       ...(adv.amount ? { paidAmount: Number(adv.amount) || 0 } : {}),
     };
-    const text = [t(`platform.leads.stages.${target}`), manual ? t('platform.leads.manualTag') : '', met ? `${t('academicMeet.line', { name: met.name })}: ${met.note}` : '', adv.note.trim()].filter(Boolean).join(' — ');
+    const text = [t(`platform.leads.stages.${target}`), manual ? t('platform.leads.manualTag') : '', met ? `${t('academicMeet.line', { name: met.name })}: ${met.note}` : '', needsAcademic && skipAcademic ? t('academicMeet.skippedBy', { name: userData?.name || '' }) : '', adv.note.trim()].filter(Boolean).join(' — ');
     await write(patch, { type: 'STAGE', stage: target, text });
   };
 
@@ -125,6 +143,7 @@ export default function LeadDetails({ lead, onClose }) {
       ...(first ? { firstResponseAt: Timestamp.now() } : {}),
       ...(log.type === 'NO_ANSWER' ? { noAnswerCount: increment(1) } : {}),
       lastContactAt: Timestamp.now(),
+      callActivityAt: Timestamp.now(),
     }, { type: log.type, text: log.text.trim() || t('platform.leads.activityTypes.NO_ANSWER') });
     setLog((l) => ({ ...l, text: '' }));
   };
@@ -139,11 +158,12 @@ export default function LeadDetails({ lead, onClose }) {
     <Modal
       title={<span className="flex flex-wrap items-center gap-2">{lead.parentName}<span className="text-xs font-mono font-normal text-slate-400" dir="ltr">{lead.code}</span>{lead.sideStatus && <Pill className={`${SIDE_STYLES[lead.sideStatus]} border-transparent`}>{t(`platform.leads.side.${lead.sideStatus}`)}</Pill>}</span>}
       subtitle={<span className="flex flex-wrap items-center gap-3">
-        <PhoneLink phone={lead.phone} />{lead.altPhone && <PhoneLink phone={lead.altPhone} />}
-        <a href={waLink(lead.phone, msg)} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-emerald-700"><MessageCircle className="w-4 h-4" />WhatsApp</a>
+        <PhoneLink phone={lead.phone} onCall={() => touch('DIAL')} />{lead.altPhone && <PhoneLink phone={lead.altPhone} onCall={() => touch('DIAL')} />}
+        <a href={waLink(lead.phone, msg)} target="_blank" rel="noreferrer" onClick={() => touch('WA_OPEN')} className="flex items-center gap-1 text-emerald-700"><MessageCircle className="w-4 h-4" />WhatsApp</a>
         <span>{branchName(lead.branch)} · {t(`platform.leads.sources.${lead.source}`, lead.source)}{lead.assignedToName && ` · ${lead.assignedToName}`}</span>
       </span>}
       onClose={onClose} size="max-w-5xl"
+      footer={canOverrideVisit(userData) ? <button disabled={busy} onClick={removeLead} className={btn.danger}><Trash2 className="w-4 h-4" />{t('platform.leads.deleteLead.button')}</button> : null}
     >
       {error && <div className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{error}</div>}
 
@@ -206,7 +226,16 @@ export default function LeadDetails({ lead, onClose }) {
               </Field>
             )}
             {target !== 'ENROLLED' && <Field label={t('platform.leads.nextFollowUp')} required><input type="datetime-local" value={adv.followUp} onChange={(e) => setAdv((a) => ({ ...a, followUp: e.target.value }))} className={inputCls} dir="ltr" /></Field>}
-            {needsAcademic && <div className="md:col-span-3"><AcademicMeeting branch={lead.branch} value={academic} onChange={setAcademic} /></div>}
+            {needsAcademic && (
+              <div className="md:col-span-3 space-y-2">
+                {!skipAcademic && <AcademicMeeting branch={lead.branch} value={academic} onChange={setAcademic} />}
+                {canOverrideVisit(userData) && (
+                  <label className="flex items-center gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 cursor-pointer">
+                    <input type="checkbox" checked={skipAcademic} onChange={(e) => setSkipAcademic(e.target.checked)} />{t('academicMeet.skip')}
+                  </label>
+                )}
+              </div>
+            )}
             <Field label={t('platform.notes')} className="md:col-span-3"><input value={adv.note} onChange={(e) => setAdv((a) => ({ ...a, note: e.target.value }))} className={inputCls} /></Field>
           </div>
           <div className="flex justify-end gap-2"><button onClick={() => setPanel(null)} className={btn.ghost}>{t('common.cancel')}</button><button disabled={busy} onClick={advance} className={btn.primary}>{busy && <Loader2 className="w-4 h-4 animate-spin" />}{t('common.confirm')}</button></div>
@@ -274,6 +303,7 @@ export default function LeadDetails({ lead, onClose }) {
           {open && (
             <div className="border border-slate-100 rounded-2xl p-4 space-y-3">
               <p className="text-sm font-bold text-slate-800">{t('platform.leads.logTitle')}</p>
+              <p className="text-xs text-slate-500">{t('platform.leads.logReportHint')}</p>
               <div className="flex flex-wrap gap-1.5">
                 {ACTIVITY_TYPES.map((x) => <button key={x} onClick={() => setLog((l) => ({ ...l, type: x }))} className={`px-2.5 py-1 rounded-lg text-xs border ${log.type === x ? 'bg-primary text-white border-primary' : 'bg-white text-slate-600 border-slate-200'}`}>{t(`platform.leads.activityTypes.${x}`)}</button>)}
               </div>

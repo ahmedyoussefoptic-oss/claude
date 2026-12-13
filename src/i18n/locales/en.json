@@ -1692,7 +1692,9 @@
     "bookDoneTitle": "Appointment request received",
     "bookDoneBody": "The principal will confirm it or suggest another time and you'll get a message. When you arrive, scan the QR code and choose “I have an appointment”.",
     "metWithOthers": "Also in the meeting (optional)",
-    "metWithPlaceholder": "Add colleagues who joined..."
+    "metWithPlaceholder": "Add colleagues who joined...",
+    "newCustomer": "I am a new family — I want to register my child at the school",
+    "newCustomerHint": "Enter your details here and the registration team at the branch will receive you."
   },
   "branchQr": {
     "title": "Branch visit QR codes",
@@ -1991,6 +1993,17 @@
         "resentNo": "Could not send by WhatsApp{{why}} — copy the link and send it yourself",
         "comment": "Parent's comment"
       }
+    },
+    "tourGuide": {
+      "label": "School tour guide",
+      "none": "No tour guide recorded",
+      "add": "Add name",
+      "edit": "Edit",
+      "placeholder": "Name of the school tour guide"
+    },
+    "deleteVisit": {
+      "button": "Delete visit",
+      "confirm": "Delete {{name}}'s visit from the branch visits for good? A copy is kept and the customer's file stays."
     }
   },
   "slaSettings": {
@@ -3085,7 +3098,9 @@
         "STAGE": "Stage change",
         "SIDE": "Side status",
         "INQUIRY_AGAIN": "New inquiry",
-        "FEEDBACK": "Parent's rating"
+        "FEEDBACK": "Parent's rating",
+        "DIAL": "Call button",
+        "WA_OPEN": "WhatsApp button"
       },
       "activity": {
         "created": "File opened",
@@ -3179,7 +3194,16 @@
       "trackAll": "All",
       "trackGeneral": "General education",
       "trackSpecial": "Special education",
-      "cardParent": "Parent"
+      "cardParent": "Parent",
+      "touchText": {
+        "DIAL": "Pressed the call button",
+        "WA_OPEN": "Opened the WhatsApp chat"
+      },
+      "logReportHint": "Write the result of each call (call or no answer) so the daily calls report is right.",
+      "deleteLead": {
+        "button": "Delete customer",
+        "confirm": "Delete {{name}}'s file with its timeline and visits? A copy is kept, but it cannot be restored from the screen."
+      }
     },
     "students": {
       "title": "Current students",
@@ -7513,7 +7537,9 @@
     "note": "Academic affairs notes",
     "notePh": "The student's level, suitable grade, what was discussed…",
     "required": "Choose who from academic affairs met the family and write their notes.",
-    "line": "Academic affairs ({{name}})"
+    "line": "Academic affairs ({{name}})",
+    "skip": "Skip the academic meeting (owner and system admins only)",
+    "skippedBy": "The academic meeting was skipped by {{name}}"
   },
   "branchReport": {
     "title": "Branch daily report",
@@ -7677,6 +7703,15 @@
       "none": "No calls recorded for this day.",
       "webhookNote": "Calls arrive through the webhook and may not include every Bevatel call.",
       "untimed": "{{n}} answered calls without a recorded talk time."
+    },
+    "leads": {
+      "title": "New customers",
+      "customers": "Customers contacted",
+      "unlogged": "Calls with no result",
+      "newToday": "Arrived today",
+      "waiting": "Not contacted yet",
+      "none": "No contact with new customers recorded today.",
+      "note": "These calls are also in today's figures above. \"No result\" means the call button was pressed and nothing was written."
     }
   },
   "callsReportSettings": {
@@ -7910,5 +7945,99 @@
     "closed": "This appointment can't be changed from the link. Please contact the branch.",
     "limit": "The appointment has been moved several times. Please contact the branch to move it again.",
     "contact": "Contact the branch"
+  },
+  "enrollDash": {
+    "title": "Enrollment tracking",
+    "subtitle": "One board: the school's current students, new customers and their sources, prospects, lost customers and why, and withdrawal requests and their path.",
+    "filters": "Filters",
+    "empty": "No data.",
+    "track": {
+      "ALL": "All tracks",
+      "GENERAL": "General education",
+      "SPECIAL": "Special education"
+    },
+    "periods": {
+      "ALL": "All time",
+      "MONTH": "This month",
+      "D90": "Last 90 days",
+      "YEAR": "This year"
+    },
+    "kpi": {
+      "students": "Current students",
+      "studentsSub": "From the student roster",
+      "leads": "New customers",
+      "prospects": "Prospects",
+      "prospectsSub": "Follow-up overdue: {{n}}",
+      "enrolled": "Enrolled",
+      "conversion": "Conversion {{pct}}",
+      "lost": "Lost customers",
+      "lostSub": "{{pct}} of new customers",
+      "withdrawals": "Withdrawal requests",
+      "withdrawalsSub": "Open now: {{n}}"
+    },
+    "students": {
+      "title": "Current students",
+      "hint": "Active students in the roster (withdrawn ones left out).",
+      "unit": "students",
+      "byBranch": "By branch",
+      "byStage": "By stage"
+    },
+    "sources": {
+      "title": "New customers and their sources",
+      "hint": "{{n}} new customers by how they reached us.",
+      "trend": "Last 6 months: arrived / enrolled",
+      "created": "New customers",
+      "enrolled": "Enrolled"
+    },
+    "prospects": {
+      "title": "Prospects",
+      "hint": "Open files still being followed up.",
+      "open": "Being followed",
+      "overdue": "Overdue",
+      "postponed": "Postponed",
+      "waitlist": "Waitlist",
+      "byStage": "By current stage",
+      "byInterest": "Interest level",
+      "noInterest": "Not set",
+      "funnel": "Enrollment path (how many reached each stage)"
+    },
+    "lost": {
+      "title": "Lost customers",
+      "hint": "Files closed as «lost» and why.",
+      "count": "Lost",
+      "rate": "Loss rate",
+      "unqualified": "Not qualified",
+      "reasons": "Reasons for losing them",
+      "noReason": "No reason recorded",
+      "none": "No lost customers.",
+      "atStage": "Stage they were lost at",
+      "bySource": "By source"
+    },
+    "withdrawals": {
+      "title": "Withdrawal requests",
+      "hint": "The requests, their reasons and where each one stands.",
+      "total": "All requests",
+      "active": "Open now",
+      "late": "Late",
+      "withdrawn": "Withdrawn",
+      "retained": "Changed their mind",
+      "retention": "Retention rate",
+      "path": "Request path",
+      "avgDays": "average {{n}} days until the file is handed over",
+      "reasons": "Reasons for withdrawing",
+      "byBranch": "By branch",
+      "none": "No requests.",
+      "studentsLeft": "Students who actually left in this period: {{n}}"
+    },
+    "enroll": {
+      "title": "New customers by registration type",
+      "hint": "Second term of this year, the new academic year, and not set. Click a card to filter the whole board by it.",
+      "unit": "customers",
+      "open": "Open",
+      "visited": "Visited",
+      "enrolled": "Enrolled",
+      "lost": "Lost",
+      "conversion": "Conversion {{pct}}"
+    }
   }
 }

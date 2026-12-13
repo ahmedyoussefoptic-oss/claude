@@ -13,6 +13,8 @@ import { leadOpen, stageOverdue, followUpOverdue, tsMs } from '../platform/leadU
 import { dayKeyOf } from '../platform/LeadVisits';
 import { Tile, Pill } from '../platform/ui';
 import PhoneLink from '../common/PhoneLink';
+import { logLeadTouch } from '../../utils/leadContact';
+import useAuthStore from '../../stores/useAuthStore';
 
 const NO_ONE = '__none__';
 const LTR = ({ children }) => <span dir="ltr">{children}</span>;
@@ -22,6 +24,8 @@ const LTR = ({ children }) => <span dir="ltr">{children}</span>;
 // service agent, what she is following up — for the users of the platform.
 export default function NewCustomersDashboard() {
   const { t, i18n } = useTranslation();
+  const { user, userData } = useAuthStore();
+  const dialled = (leadId) => () => logLeadTouch(leadId, 'DIAL', { byId: user?.uid, byName: userData?.name, text: t('platform.leads.touchText.DIAL') });
   const navigate = useNavigate();
   const dateLocale = i18n.language === 'ar' ? ar : enUS;
   const branches = useBranches();
@@ -182,7 +186,7 @@ export default function NewCustomersDashboard() {
                       {past && <p className="text-[11px] font-normal"><LTR>{format(at, 'dd/MM')}</LTR></p>}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-slate-900 flex flex-wrap items-center gap-x-2 gap-y-1">{l.parentName}<PhoneLink phone={l.phone} className="text-xs font-normal text-slate-500" /></p>
+                      <p className="text-sm font-medium text-slate-900 flex flex-wrap items-center gap-x-2 gap-y-1">{l.parentName}<PhoneLink phone={l.phone} onCall={dialled(l.id)} className="text-xs font-normal text-slate-500" /></p>
                       <p className="text-xs text-slate-500 truncate">{[grades(l), branchName(l.branch)].filter(Boolean).join(' · ')}</p>
                       <p className="text-[11px] text-slate-400 flex flex-wrap items-center gap-x-2 mt-0.5">
                         <span className="inline-flex items-center gap-1"><span className={`w-2 h-2 rounded-full ${STAGE_COLORS[l.stage]}`} />{t(`platform.leads.stages.${l.stage}`)}</span>
@@ -217,7 +221,7 @@ export default function NewCustomersDashboard() {
                           <li key={v.id} onClick={() => openLead(v.leadId)} className="px-4 py-2.5 flex items-start gap-3 cursor-pointer hover:bg-slate-50">
                             <div className="w-20 shrink-0 text-xs font-medium text-slate-700">{v.at?.toDate && <LTR>{time(tsMs(v.at))}</LTR>}</div>
                             <div className="flex-1 min-w-0">
-                              <p className="text-sm font-medium text-slate-900 flex flex-wrap items-center gap-x-2 gap-y-1">{v.parentName || lead?.parentName}<PhoneLink phone={v.phone || lead?.phone} className="text-xs font-normal text-slate-500" /></p>
+                              <p className="text-sm font-medium text-slate-900 flex flex-wrap items-center gap-x-2 gap-y-1">{v.parentName || lead?.parentName}<PhoneLink phone={v.phone || lead?.phone} onCall={dialled(v.leadId)} className="text-xs font-normal text-slate-500" /></p>
                               <p className="text-xs text-slate-500 truncate">{[t(`platform.visits.types.${v.type}`, v.type || ''), branchName(v.branch), grades(lead)].filter(Boolean).join(' · ')}</p>
                               <p className="text-[11px] text-slate-400 flex flex-wrap items-center gap-x-2 mt-0.5">
                                 <Pill className={VISIT_STATUS_STYLES[v.status]}>{t(`platform.visits.statuses.${v.status}`)}</Pill>

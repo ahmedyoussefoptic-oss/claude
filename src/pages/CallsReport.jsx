@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
 import { httpsCallable } from 'firebase/functions';
-import { Loader2, Printer, PhoneCall, PhoneIncoming, AlertTriangle, Users, Megaphone, Building2, UserX } from 'lucide-react';
+import { Loader2, Printer, PhoneCall, PhoneIncoming, AlertTriangle, Users, Megaphone, Building2, UserX, UserPlus } from 'lucide-react';
 import { functions } from '../config/firebase';
 import PublicHeader from '../components/common/PublicHeader';
 
@@ -54,6 +54,7 @@ export default function CallsReport() {
 
   const T = r.totals;
   const C = r.calls || {};
+  const N = r.newCustomers; // reports made before this section have none
   const maxHour = Math.max(1, ...(C.hours || []).map((h) => h.inbound));
   const tiles = [
     [t('callsReport.tile.attempts'), T.attempts, 'text-sky-700'],
@@ -91,6 +92,33 @@ export default function CallsReport() {
             </div>
           ))}
         </div>
+
+        {N && (
+          <Section icon={UserPlus} title={t('callsReport.leads.title')} tone="text-teal-600">
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  [t('callsReport.leads.customers'), N.customers, 'text-teal-700'],
+                  [t('callsReport.tile.attempts'), N.attempts, 'text-sky-700'],
+                  [t('callsReport.tile.answered'), N.answered, 'text-emerald-700'],
+                  [t('callsReport.tile.noAnswer'), N.noAnswer, 'text-amber-700'],
+                  [t('callsReport.leads.unlogged'), N.unlogged, 'text-rose-700'],
+                  [t('callsReport.tile.whatsapp'), N.whatsapp, 'text-green-700'],
+                  [t('callsReport.leads.newToday'), N.newToday, 'text-violet-700'],
+                  [t('callsReport.leads.waiting'), N.waiting, 'text-rose-700'],
+                ].map(([label, n, tone]) => (
+                  <div key={label} className="rounded-xl border border-slate-200 p-3 text-center"><p className={`text-xl font-bold ${tone}`}>{n}</p><p className="text-xs text-slate-600 mt-0.5">{label}</p></div>
+                ))}
+              </div>
+              {[[t('callsReport.agent'), N.agents], [t('callsReport.branch'), N.branches]].map(([first, list]) => (
+                <AnTable key={first} title={first} head={[first, t('callsReport.leads.customers'), t('callsReport.col.attempts'), t('callsReport.col.answered'), t('callsReport.col.noAnswer'), t('callsReport.leads.unlogged'), t('callsReport.col.whatsapp')]}
+                  rows={list.map((x) => [x.name || '—', x.customers, x.attempts, x.answered, x.noAnswer, x.unlogged, x.whatsapp])} />
+              ))}
+              {!N.agents.length && <p className="text-sm text-slate-400">{t('callsReport.leads.none')}</p>}
+              <p className="text-xs text-slate-500">{t('callsReport.leads.note')}</p>
+            </div>
+          </Section>
+        )}
 
         <Section icon={PhoneIncoming} title={t('callsReport.an.title')} tone="text-sky-600">
           {r.calls?.available ? (

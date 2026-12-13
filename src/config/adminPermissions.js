@@ -19,6 +19,8 @@ export function useAdminPermissions() {
 }
 
 export const isOwner = (userData) => userData?.isOwner === true;
+// Deleting a new-customer visit and skipping its academic meeting: the owner and system admins only (also enforced in functions/index.js).
+export const canOverrideVisit = (userData) => !!userData && userData.active !== false && (userData.isOwner === true || userData.role === 'ADMIN');
 // منصة المكتشف: the owner and the users the owner shared it with.
 // «نشاط المستخدمين»: the owner and the users the owner shared it with.
 export const canSeeActivity = (userData) => isOwner(userData) || (userData?.activityAccess === true && userData?.active !== false);

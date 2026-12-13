@@ -16,6 +16,8 @@ import { Modal, Field, Pill, Tile, inputCls, btn } from './ui';
 import { leadOpen } from './leadUtils';
 import AcademicMeeting, { academicReady } from '../visits/AcademicMeeting';
 import PhoneLink from '../common/PhoneLink';
+import { logLeadTouch } from '../../utils/leadContact';
+import { canOverrideVisit } from '../../config/adminPermissions';
 
 // Visit / school-tour appointments for new-customer files (leadVisits):
 // booking from the lead's file, a day view with its own indicators, and
@@ -52,17 +54,18 @@ export function useVisitTools() {
       ? { reminderCount: increment(1), lastReminderAt: now, lastReminderByName: userData?.name || '', lastReminderVia: 'MANUAL', updatedAt: now }
       : { confirmationSentAt: now, updatedAt: now });
     await logLead(v.leadId, logText(kind, v), 'WHATSAPP');
+    await updateDoc(doc(db, 'leads', v.leadId), { callActivityAt: now });
   };
 
   // Through leadVisitAction, so the visit, its reserved slot (public-link
   // requests) and the lead's stage / follow-up always move together — the
   // same path the branch visits page uses.
-  const setStatus = async (v, status, _lead, interest, academic = null) => {
+  const setStatus = async (v, status, _lead, interest, academic = null, skipAcademic = false) => {
     const action = { CONFIRMED: 'confirmed', ATTENDED: 'attended', NO_SHOW: 'noShow', CANCELLED: 'cancel' }[status];
-    await httpsCallable(functions, 'leadVisitAction')({ visitId: v.id, action, interest: interest || '', ...(academic ? { academic } : {}) });
+    await httpsCallable(functions, 'leadVisitAction')({ visitId: v.id, action, interest: interest || '', ...(skipAcademic ? { skipAcademic: true } : academic ? { academic } : {}) });
   };
 
-  return { t, dateLocale, apiReady, branches, branchName, when, typeLabel, message, logText, logLead, sendApi, markManual, setStatus, userData };
+  return { t, dateLocale, apiReady, branches, branchName, when, typeLabel, message, logText, logLead, sendApi, markManual, setStatus, userData, uid: user?.uid };
 }
 
 // Book a new appointment for `lead`, or move `visit` to another time.
@@ -178,6 +181,7 @@ export function VisitRow({ v, lead, tools, onOpenLead, showLead }) {
   const [attending, setAttending] = useState(false);
   const [interest, setInterest] = useState(lead?.interest || '');
   const [academic, setAcademic] = useState({ id: '', note: '' });
+  const [skipAcademic, setSkipAcademic] = useState(false);
   const [editing, setEditing] = useState(false);
   const active = VISIT_ACTIVE.includes(v.status);
   const arrived = v.status === 'ARRIVED';
@@ -212,7 +216,7 @@ export function VisitRow({ v, lead, tools, onOpenLead, showLead }) {
             {v.host && <span className="flex items-center gap-1"><User className="w-3.5 h-3.5" />{v.host}</span>}
             {showLead && v.students && <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{v.students}</span>}
             {showLead && v.assignedToName && <span>· {v.assignedToName}</span>}
-            {showLead && v.phone && <PhoneLink phone={v.phone} />}
+            {showLead && v.phone && <PhoneLink phone={v.phone} onCall={() => logLeadTouch(v.leadId, 'DIAL', { byId: tools.uid, byName: tools.userData?.name, text: t('platform.leads.touchText.DIAL') })} />}
           </p>
           {v.notes && <p className="text-xs text-slate-600">{v.notes}</p>}
           <p className="text-[11px] text-slate-400 flex flex-wrap gap-x-3">
@@ -242,11 +246,16 @@ export function VisitRow({ v, lead, tools, onOpenLead, showLead }) {
       </div>
       {attending && (
         <div className="mt-3 flex flex-wrap items-end gap-2 bg-emerald-50 border border-emerald-100 rounded-xl p-3">
-          <div className="w-full"><AcademicMeeting branch={v.branch} value={academic} onChange={setAcademic} /></div>
+          {!skipAcademic && <div className="w-full"><AcademicMeeting branch={v.branch} value={academic} onChange={setAcademic} /></div>}
+          {canOverrideVisit(tools.userData) && (
+            <label className="w-full flex items-center gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 cursor-pointer">
+              <input type="checkbox" checked={skipAcademic} onChange={(e) => setSkipAcademic(e.target.checked)} />{t('academicMeet.skip')}
+            </label>
+          )}
           <Field label={t('platform.visits.interestAsk')}>
             <select value={interest} onChange={(e) => setInterest(e.target.value)} className={inputCls}><option value="">—</option>{INTEREST_LEVELS.map((x) => <option key={x} value={x}>{t(`platform.leads.interest.${x}`)}</option>)}</select>
           </Field>
-          <button disabled={!!busy || !academicReady(academic)} onClick={run('attend', async () => { await tools.setStatus(v, 'ATTENDED', lead, interest, academic); setAttending(false); })} className={btn.primary}>{busy === 'attend' && <Loader2 className="w-4 h-4 animate-spin" />}{t('platform.visits.attendedSave')}</button>
+          <button disabled={!!busy || (!skipAcademic && !academicReady(academic))} onClick={run('attend', async () => { await tools.setStatus(v, 'ATTENDED', lead, interest, academic, skipAcademic); setAttending(false); })} className={btn.primary}>{busy === 'attend' && <Loader2 className="w-4 h-4 animate-spin" />}{t('platform.visits.attendedSave')}</button>
         </div>
       )}
       {error && <p className="text-xs text-red-600 mt-2">{error}</p>}

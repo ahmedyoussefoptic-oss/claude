@@ -9,6 +9,8 @@
 //   - each agent (calls, answer rate, what they still owe, idle agents)
 //   - each active campaign (progress, today's calls, late, days left)
 //   - each branch's calls and what is left
+//   - the new customers: calls and WhatsApp from their files (also counted in
+//     the day's totals), who made them, and who was not contacted yet
 //   - the call analysis (the calls page: Bevatel's calls): inbound answered /
 //     missed and the numbers not called back, waits and talk times, each branch,
 //     agent and queue, the busy hours, and the last week day by day
@@ -78,6 +80,45 @@ module.exports = function callReportModule(d) {
       ...t, notReturned: notReturnedOf(today), repeat, untimed: today.filter((c) => c.answered && !(c.talkSec > 0)).length,
       peakHour: peak ? peak.hour : null, peakCalls: peak ? peak.inbound : 0, hours, agents, queues, branches, trend,
     };
+  }
+
+  // --- the new customers (leads) ----------------------------------------------
+  // Staff entries on a file's timeline today: a written result (CALL = they
+  // answered, NO_ANSWER), a WhatsApp, or only a press on the call / WhatsApp
+  // button (DIAL / WA_OPEN). A press with its result written counts once.
+  const TOUCHES = ["CALL", "NO_ANSWER", "WHATSAPP", "DIAL", "WA_OPEN"];
+  const presses = (list) => list.reduce((acc, at) => (at - acc.last >= 120000 ? { n: acc.n + 1, last: at } : acc), { n: 0, last: 0 }).n;
+  async function leadCalls(day) {
+    const start = Date.parse(`${day}T00:00:00+03:00`);
+    const end = start + 86400e3;
+    const since = Timestamp.fromMillis(start);
+    const leads = db.collection("leads");
+    const [a, b, created, never] = await Promise.all([
+      leads.where("callActivityAt", ">=", since).get(),
+      leads.where("lastContactAt", ">=", since).get(),
+      leads.where("createdAt", ">=", since).get(),
+      leads.where("stage", "==", "INQUIRY").get(),
+    ]);
+    const files = [...new Map([...a.docs, ...b.docs].map((x) => [x.id, x])).values()];
+    const rows = [];
+    for (let i = 0; i < files.length; i += 20) {
+      await Promise.all(files.slice(i, i + 20).map(async (file) => {
+        const acts = (await leads.doc(file.id).collection("activity").where("at", ">=", since).get()).docs
+          .map((x) => x.data()).filter((x) => x.byId && TOUCHES.includes(x.type) && ms(x.at) < end).sort((x, y) => ms(x.at) - ms(y.at));
+        const people = acts.reduce((m, x) => { (m[x.byId] ||= []).push(x); return m; }, {});
+        Object.entries(people).forEach(([byId, list]) => {
+          const of = (type) => list.filter((x) => x.type === type);
+          const answered = of("CALL").length;
+          const noAnswer = of("NO_ANSWER").length;
+          const unlogged = Math.max(0, presses(of("DIAL").map((x) => ms(x.at))) - answered - noAnswer);
+          const whatsapp = Math.max(of("WHATSAPP").length, presses(of("WA_OPEN").map((x) => ms(x.at))));
+          rows.push({ leadId: file.id, branch: file.data().branch || "", byId, byName: list[list.length - 1].byName || "", answered, noAnswer, unlogged, whatsapp, attempts: answered + noAnswer + unlogged });
+        });
+      }));
+    }
+    const closed = (l) => ["LOST", "UNQUALIFIED"].includes(l.sideStatus);
+    const waiting = never.docs.map((x) => x.data()).filter((l) => !closed(l) && !l.firstResponseAt && !l.lastContactAt && !l.callActivityAt).length;
+    return { rows, newToday: created.size, waiting };
   }
 
   // --- the report for one day -------------------------------------------------
@@ -155,9 +196,31 @@ module.exports = function callReportModule(d) {
       r.agents = (c.agents || []).length;
     });
 
+    // The new customers' calls count with the day's calls, and are also shown apart.
+    const fresh = await leadCalls(day).catch((err) => { console.error("new customers calls", err); return null; });
+    const blankLead = () => ({ attempts: 0, answered: 0, noAnswer: 0, unlogged: 0, whatsapp: 0, files: new Set() });
+    const leadTotal = blankLead();
+    const leadAgents = {};
+    const leadBranches = {};
+    (fresh?.rows || []).forEach((x) => {
+      const mine = (leadAgents[x.byId] ||= { id: x.byId, name: x.byName, ...blankLead() });
+      const there = (leadBranches[x.branch] ||= { id: x.branch, name: branchName[x.branch] || x.branch || "—", ...blankLead() });
+      [leadTotal, mine, there].forEach((r) => {
+        ["attempts", "answered", "noAnswer", "unlogged", "whatsapp"].forEach((k) => { r[k] += x[k]; });
+        if (x.attempts || x.whatsapp) r.files.add(x.leadId);
+      });
+      const rows = [agent(x.byId, x.byName), branch(x.branch), total];
+      ["attempts", "answered", "noAnswer", "whatsapp"].forEach((k) => bump(rows, k, x[k]));
+      rows.forEach((r) => { r.newCalls = (r.newCalls || 0) + x.attempts; r.unlogged = (r.unlogged || 0) + x.unlogged; });
+    });
+    const counted = ({ files, ...r }) => ({ ...r, customers: files.size });
+    const byWork = (m) => Object.values(m).map(counted).filter((r) => r.attempts || r.whatsapp).sort((a, b) => b.attempts - a.attempts || b.whatsapp - a.whatsapp);
+    const newCustomers = fresh && { ...counted(leadTotal), newToday: fresh.newToday, waiting: fresh.waiting, agents: byWork(leadAgents), branches: byWork(leadBranches) };
+
     const calls = await analyse(day).catch((err) => { console.error("call analysis", err); return { available: false }; });
-    const rate = (r) => pct(r.answered, r.attempts);
-    const agents = Object.values(per).filter((r) => r.attempts || r.pending || r.done).map((r) => ({ ...r, rate: rate(r), talkMin: Math.round(r.talkSec / 60) }))
+    // A press without a written result says nothing about the answer.
+    const rate = (r) => pct(r.answered, r.attempts - (r.unlogged || 0));
+    const agents = Object.values(per).filter((r) => r.attempts || r.pending || r.done || r.newCalls !== undefined).map((r) => ({ ...r, rate: rate(r), talkMin: Math.round(r.talkSec / 60) }))
       .sort((a, b) => b.attempts - a.attempts || b.answered - a.answered);
     const idle = agents.filter((r) => !r.attempts && r.pending).map((r) => ({ name: r.name, pending: r.pending, dueToday: r.dueToday }));
     const campaigns = Object.values(camp).filter((r) => r.active || r.attempts).map((r) => ({ ...r, rate: rate(r), donePct: r.total ? pct(r.total - r.left, r.total) : 0 }))
@@ -166,7 +229,7 @@ module.exports = function callReportModule(d) {
     return {
       day, school: SCHOOL_NAME,
       totals: { ...total, rate: rate(total), talkMin: Math.round(total.talkSec / 60), agentsCalled: agents.filter((r) => r.attempts).length, campaigns: campaigns.filter((r) => r.active).length },
-      agents, idle, campaigns, branches, calls,
+      agents, idle, campaigns, branches, calls, newCustomers,
     };
   }
 
@@ -180,7 +243,7 @@ module.exports = function callReportModule(d) {
     const t = r.totals;
     const camps = r.campaigns.filter((c) => c.active).slice(0, 4).map((c) => `${c.title} ${c.donePct}%`).join("، ");
     return [
-      `اتصالات اليوم ${t.attempts} (ردّ ${t.answered}، لم يردّ ${t.noAnswer}، معاودة ${t.callback}، رقم خاطئ ${t.wrong}) | مهام منجزة ${t.done} | موظفون اتصلوا ${t.agentsCalled} | رسائل واتساب ${t.whatsapp} | ${analysisLine(r.calls)}`,
+      `اتصالات اليوم ${t.attempts}${t.newCalls ? ` منها للعملاء الجدد ${t.newCalls}` : ""} (ردّ ${t.answered}، لم يردّ ${t.noAnswer}، معاودة ${t.callback}، رقم خاطئ ${t.wrong}) | مهام منجزة ${t.done} | موظفون اتصلوا ${t.agentsCalled} | رسائل واتساب ${t.whatsapp} | ${analysisLine(r.calls)}`,
       `المتبقي ${t.pending} (مستحق اليوم ${t.dueToday}، متأخر ${t.late}، بلا موظف ${t.unassigned}) | موظفون لم يتصلوا اليوم ${r.idle.length}`,
       camps ? `حملات نشطة ${t.campaigns}: ${camps}${t.campaigns > 4 ? " …" : ""}` : "لا توجد حملات نشطة",
     ];

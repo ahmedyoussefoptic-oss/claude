@@ -514,7 +514,9 @@ service cloud.firestore {
       allow create, update: if false;
     }
     match /leads/{id} {
-      allow read, write: if platformPage('leads');
+      allow read, create, update: if platformPage('leads');
+      // Deleting a file goes through deleteLead (owner / system admins only).
+      allow delete: if false;
       match /activity/{a} {
         allow read, create: if platformPage('leads');
         allow update, delete: if false;

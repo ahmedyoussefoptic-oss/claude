@@ -15,7 +15,7 @@ const phoneTel = (p) => {
 
 // A phone number with a call button beside it: tapping it opens the device's
 // dialer (tel:). Clicks don't reach a clickable row around it.
-export default function PhoneLink({ phone, className = '', numberClassName = '', iconOnly = false, fallback = null }) {
+export default function PhoneLink({ phone, className = '', numberClassName = '', iconOnly = false, fallback = null, onCall }) {
   const { t } = useTranslation();
   const tel = phoneTel(phone);
   if (!tel) return fallback;
@@ -25,7 +25,7 @@ export default function PhoneLink({ phone, className = '', numberClassName = '',
       {!iconOnly && <span className={numberClassName}>{shown}</span>}
       <a
         href={`tel:${tel}`}
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => { e.stopPropagation(); onCall?.(); }}
         title={t('common.callNumber', { phone: shown })}
         aria-label={t('common.callNumber', { phone: shown })}
         className="inline-flex items-center justify-center w-6 h-6 shrink-0 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 transition-colors"

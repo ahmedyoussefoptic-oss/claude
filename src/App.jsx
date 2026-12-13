@@ -49,6 +49,7 @@ import UserActivity from './pages/UserActivity';
 import Calls from './pages/Calls';
 import WaReports from './pages/WaReports';
 import PlatformHome from './pages/platform/PlatformHome';
+import EnrollmentDashboard from './pages/platform/EnrollmentDashboard';
 import Leaves from './pages/platform/Leaves';
 import Leads from './pages/platform/Leads';
 import CurrentStudents from './pages/platform/CurrentStudents';
@@ -192,6 +193,7 @@ function App() {
           <Route path="clinic" element={<ClinicOnly><Clinic /></ClinicOnly>} />
           <Route path="platform" element={<Navigate to="/platform/home" replace />} />
           <Route path="platform/home" element={<PlatformOnly><PlatformHome /></PlatformOnly>} />
+          <Route path="platform/enrollment" element={<PlatformOnly><EnrollmentDashboard /></PlatformOnly>} />
           <Route path="platform/leaves" element={<LeavesOnly><Leaves /></LeavesOnly>} />
           <Route path="platform/leads" element={<PlatformPageOnly page="leads"><Leads /></PlatformPageOnly>} />
           <Route path="platform/students" element={<PlatformPageOnly page="students"><CurrentStudents /></PlatformPageOnly>} />

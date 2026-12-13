@@ -4,12 +4,13 @@ import { Link } from 'react-router-dom';
 import { httpsCallable } from 'firebase/functions';
 import { format } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
-import { UserPlus, Armchair, Handshake, UserX, DoorOpen, Loader2, FolderOpen, MapPin, User, CalendarClock, GraduationCap, Briefcase, Link2, ClipboardList, Star, HeartHandshake, Copy, Send } from 'lucide-react';
+import { Trash2, UserPlus, Armchair, Handshake, UserX, DoorOpen, Loader2, FolderOpen, MapPin, User, CalendarClock, GraduationCap, Briefcase, Link2, ClipboardList, Star, HeartHandshake, Copy, Send } from 'lucide-react';
 import { functions } from '../../config/firebase';
 import { formatMinutes } from '../../utils/duration';
 import PhoneLink from '../common/PhoneLink';
 import { ENROLL_FOR_STYLES } from '../../config/platform';
 import VisitFlowDialog from './VisitFlowDialog';
+import TourGuideField from './TourGuideField';
 import { FLOW_TRACKS, trackState } from './visitFlow';
 
 // A new-registration visit (leadVisits) on «زيارات الفروع», as returned by
@@ -42,6 +43,20 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, s
     } catch (err) {
       setError(err.message);
     } finally {
+      setBusy('');
+    }
+  };
+
+  const remove = async (e) => {
+    e.stopPropagation();
+    if (!window.confirm(t('branchVisits.deleteVisit.confirm', { name: v.parentName }))) return;
+    setBusy('delete');
+    setError(null);
+    try {
+      await httpsCallable(functions, 'deleteLeadVisit')({ visitId: v.id });
+      onChanged();
+    } catch (err) {
+      setError(err.message);
       setBusy('');
     }
   };
@@ -98,6 +113,8 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, s
         {v.notes && <p className="text-xs text-slate-500">{v.notes}</p>}
         {v.status === 'ATTENDED' && v.metByName && <p className="text-sm font-medium text-teal-700 mt-1">{t('branchVisits.lead.receivedBy')}: {v.metByName}</p>}
         {v.academicMet && <p className="text-xs text-indigo-800 mt-0.5">{t('academicMeet.line', { name: v.academicMet.name })}: {v.academicMet.note}</p>}
+        {v.academicSkipped && <p className="text-xs text-amber-800 mt-0.5">{t('academicMeet.skippedBy', { name: v.academicSkipped.byName })}</p>}
+        {!['NO_SHOW'].includes(v.status) && <TourGuideField v={v} onChanged={onChanged} />}
         {(flow.reason || FLOW_TRACKS.some((tr) => flow.tracks?.[tr])) && (
           <p className="text-xs flex flex-wrap items-center gap-1.5 pt-1">
             {flow.reason && <span className="px-2 py-0.5 rounded-md bg-white border border-emerald-200 text-emerald-800 inline-flex items-center gap-1"><ClipboardList className="w-3 h-3" />{t(`branchVisits.flow.reasons.${flow.reason}`)}</span>}
@@ -158,6 +175,11 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, s
           {open && v.at && v.at < now && (
             <button disabled={!!busy} onClick={run('noShow', t('branchVisits.lead.noShowConfirm'))} className={`${btn} bg-white border border-slate-300 text-slate-600 hover:bg-slate-50`}>
               {busy === 'noShow' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserX className="w-3.5 h-3.5" />}{t('branchVisits.lead.noShow')}
+            </button>
+          )}
+          {v.can?.override && (
+            <button disabled={!!busy} onClick={remove} className={`${btn} bg-white border border-rose-300 text-rose-700 hover:bg-rose-50`}>
+              {busy === 'delete' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}{t('branchVisits.deleteVisit.button')}
             </button>
           )}
           {platform && v.leadId && (

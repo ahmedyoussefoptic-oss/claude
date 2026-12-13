@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CheckCircle2, MapPin, Armchair, CalendarCheck, CalendarPlus, UserRound, Loader2 } from 'lucide-react';
+import { CheckCircle2, MapPin, Armchair, CalendarCheck, CalendarPlus, UserRound, UserPlus, Loader2 } from 'lucide-react';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../config/firebase';
 import SystemCredit from '../components/common/SystemCredit';
@@ -102,6 +102,12 @@ export default function BranchVisit() {
             </div>
             {mode === null && (
               <div className="w-full max-w-xl grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {/* A family new to the school registers through the new-customer link, so reception and the follow-up team see them. */}
+                <Link to={`/join?branch=${encodeURIComponent(branchId)}`} className="sm:col-span-3 order-first bg-emerald-50 border-2 border-emerald-300 hover:border-emerald-500 rounded-2xl p-5 text-center shadow-sm">
+                  <UserPlus className="w-8 h-8 text-emerald-600 mx-auto mb-2" />
+                  <p className="font-bold text-slate-900">{t('branchVisit.newCustomer')}</p>
+                  <p className="text-xs text-slate-600 mt-1">{t('branchVisit.newCustomerHint')}</p>
+                </Link>
                 <button type="button" onClick={() => setMode('appointment')} className="bg-white border-2 border-primary/30 hover:border-primary rounded-2xl p-5 text-center shadow-sm">
                   <CalendarCheck className="w-8 h-8 text-primary mx-auto mb-2" />
                   <p className="font-bold text-slate-900">{t('branchVisit.haveAppointment')}</p>
