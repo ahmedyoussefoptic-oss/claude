@@ -514,7 +514,11 @@ service cloud.firestore {
       allow create, update: if false;
     }
     match /leads/{id} {
-      allow read, create, update: if platformPage('leads');
+      allow read, create: if platformPage('leads');
+      // Marking a file «مسجّل» is the owner's and the system admins' decision.
+      allow update: if platformPage('leads') && (
+        request.resource.data.get('stage', '') != 'ENROLLED' || resource.data.get('stage', '') == 'ENROLLED' || isOwner() || isAdmin()
+      );
       // Deleting a file goes through deleteLead (owner / system admins only).
       allow delete: if false;
       match /activity/{a} {

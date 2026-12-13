@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { format } from 'date-fns';
-import { PenLine, Loader2, Printer, Phone, CalendarClock, CheckCircle2, PauseCircle, Crown, UserCheck, FolderCheck, Handshake, XCircle, Paperclip, MessageCircle, FileText } from 'lucide-react';
+import { PenLine, Loader2, Printer, Phone, CalendarClock, CheckCircle2, PauseCircle, Crown, UserCheck, FolderCheck, Handshake, XCircle, Paperclip, MessageCircle, FileText, Trash2 } from 'lucide-react';
 import { Modal, Field, Pill, inputCls, btn } from '../platform/ui';
 import PhoneLink from '../common/PhoneLink';
 import SignaturePad from '../common/SignaturePad';
@@ -46,7 +46,7 @@ function SignoffFields({ sign, setSign, adminPad, acadPad, t }) {
 
 // One request: the parent's form, every contact and decision, and what the
 // viewer can do now (call / meet, decide, the CEO's decision, the file).
-export default function WithdrawalDetails({ request: r, all = [], onClose, onChanged }) {
+export default function WithdrawalDetails({ request: r, all = [], onClose, onChanged, onDeleted }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState('');
   const [error, setError] = useState(null);
@@ -261,6 +261,17 @@ export default function WithdrawalDetails({ request: r, all = [], onClose, onCha
         <div className="flex flex-wrap items-end gap-2">
           <input value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder={t('withdrawals.cancelPh')} className={`${inputCls} flex-1`} />
           <button type="button" disabled={!!busy || !cancelReason.trim()} onClick={() => { if (window.confirm(t('withdrawals.cancelConfirm'))) act('cancel', { action: 'cancel', reason: cancelReason })(); }} className={btn.danger}>{spin('cancel')}<XCircle className="w-4 h-4" />{t('withdrawals.cancel')}</button>
+        </div>
+      )}
+
+      {can.delete && (
+        <div className="flex justify-end">
+          <button type="button" disabled={!!busy} onClick={async () => {
+            if (!window.confirm(t(r.status === 'HANDED' ? 'withdrawals.deleteConfirmHanded' : 'withdrawals.deleteConfirm', { name: r.student.name }))) return;
+            setBusy('delete');
+            setError(null);
+            try { await callW('withdrawalDelete', { id: r.id }); onDeleted?.(r.id); onClose(); } catch (err) { setError(err.message); setBusy(''); }
+          }} className={btn.danger}>{spin('delete')}<Trash2 className="w-4 h-4" />{t('withdrawals.deleteRequest')}</button>
         </div>
       )}
 

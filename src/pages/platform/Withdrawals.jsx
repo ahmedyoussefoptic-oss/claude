@@ -66,6 +66,7 @@ export default function Withdrawals() {
   const retained = decided.filter((r) => r.status === 'RETAINED').length;
   const selected = requests.find((r) => r.id === openId);
   const setOpen = (id) => setSearchParams(id ? { openId: id } : {});
+  const onDeleted = () => load();
   const onChanged = (r) => setData((x) => ({ ...x, requests: x.requests.map((y) => (y.id === r.id ? r : y)) }));
 
   const copy = async () => { try { await navigator.clipboard.writeText(withdrawLink()); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } };
@@ -165,7 +166,7 @@ export default function Withdrawals() {
         )}
       </div>
 
-      {selected && <WithdrawalDetails request={selected} all={requests} onClose={() => setOpen(null)} onChanged={onChanged} />}
+      {selected && <WithdrawalDetails request={selected} all={requests} onClose={() => setOpen(null)} onChanged={onChanged} onDeleted={onDeleted} />}
     </div>
   );
 }

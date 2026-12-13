@@ -8,7 +8,7 @@ import { useWhatsAppApi, DEFAULT_WA_API } from '../../hooks/useWhatsAppApi';
 import { toWhatsAppNumber } from '../../utils/whatsapp';
 import WhatsAppDiagnostics from './WhatsAppDiagnostics';
 
-const TEMPLATE_KEYS = ['complaintReceipt', 'complaintResolution', 'techReceipt', 'techResolution', 'visitMet', 'appointmentConfirmed', 'appointmentRescheduled', 'appointmentReminder', 'lostFoundReceipt', 'lostFoundFound', 'lostFoundReturned', 'tripNotice', 'tripAnnouncementImage', 'meetingNotice', 'supportNotice', 'supportConsent', 'mntTechAssigned', 'procPurchaseOrder', 'withdrawalNotice', 'clinicNotice', 'visitorNotice', 'visitFeedback', 'branchDailyReport', 'callDailyReport'];
+const TEMPLATE_KEYS = ['complaintReceipt', 'complaintResolution', 'techReceipt', 'techResolution', 'visitMet', 'appointmentConfirmed', 'appointmentRescheduled', 'appointmentReminder', 'lostFoundReceipt', 'lostFoundFound', 'lostFoundReturned', 'tripNotice', 'tripAnnouncementImage', 'meetingNotice', 'supportNotice', 'supportConsent', 'mntTechAssigned', 'procPurchaseOrder', 'withdrawalNotice', 'clinicNotice', 'visitorNotice', 'visitFeedback', 'branchDailyReport', 'callDailyReport', 'leadNoAnswerInquiry', 'leadNoAnswerQualified'];
 
 // Suggested template bodies to submit for approval in the Taqnyat portal.
 // All four share the same variables (see sendWhatsAppApiMessage):
@@ -37,6 +37,8 @@ const SUGGESTED = {
   callDailyReport: `التقرير اليومي لمهام الاتصالات\nالتاريخ: {{1}}\n\nملخص اليوم: {{2}}\n\nالمتبقي: {{3}}\n\nالحملات: {{4}}\n\nلعرض التقرير كاملاً: {{5}}\n\nمدارس المكتشف العالمية`,
   withdrawalNotice: `ولي أمر الطالب/ة {{1}} المحترم،\nبخصوص {{2}} في {{3}}:\n{{4}}\nللاطلاع على الطلب ومتابعته: {{5}}\n\n${NOTICE}`,
   visitFeedback: `ولي أمر الطالب/ة {{1}} المحترم،\nبخصوص {{2}} في {{3}}:\n{{4}}\nلتقييم تجربتكم (أقل من دقيقة): {{5}}\n\n${NOTICE}`,
+  leadNoAnswerInquiry: `ولي أمر الطالب/ة {{1}} المحترم،\nتحية طيبة من مدارس المكتشف العالمية ({{3}}).\nنشكركم على اهتمامكم بتسجيل {{2}} لدينا. حاول فريق خدمة العملاء التواصل معكم للإجابة عن استفساركم ولم نتمكن من الوصول إليكم.\nيسعدنا خدمتكم في الوقت الذي يناسبكم.\n\n${NOTICE}`,
+  leadNoAnswerQualified: `ولي أمر الطالب/ة {{1}} المحترم،\nتحية طيبة من مدارس المكتشف العالمية ({{3}}).\nنشكر لكم اختياركم مدارسنا لتسجيل {{2}}، ويسرّنا إبلاغكم بأن طلبكم استوفى الشروط المبدئية للقبول. حاول فريق خدمة العملاء التواصل معكم لاستكمال خطوات التسجيل ولم نتمكن من الوصول إليكم.\nنأمل التواصل معنا في الوقت المناسب لكم لتحديد موعد استكمال الإجراءات.\n\n${NOTICE}`,
   visitorNotice: `الزميل/ة {{1}} المحترم/ة،\nبخصوص {{2}} في {{3}}:\n{{4}}\nلتأكيد الاستلام ومتابعة الزيارة: {{5}}\n\nمدارس المكتشف العالمية`,
   clinicNotice: `ولي أمر الطالب/ة {{1}} المحترم،\nبخصوص {{2}} في {{3}}:\n{{4}}\nللاطلاع على التفاصيل وتحديث الملف الصحي: {{5}}\n\n${NOTICE}`,
   procPurchaseOrder: `السادة {{1}}،\nصدر لكم أمر الشراء رقم {{2}} بإجمالي {{3}} شامل الضريبة.\n{{4}}\nلعرض أمر الشراء وطباعته: {{5}}`,
@@ -48,7 +50,7 @@ const VAR_HINT = {
   complaintReceipt: 'receiptVars', techReceipt: 'receiptVars',
   complaintResolution: 'resolutionVars', techResolution: 'resolutionVars',
   visitMet: 'visitVars', appointmentConfirmed: 'appointmentVars', appointmentRescheduled: 'appointmentVars', appointmentReminder: 'appointmentVars', lostFoundReceipt: 'lostReceiptVars', lostFoundFound: 'lostFoundVars', lostFoundReturned: 'lostReturnedVars', tripNotice: 'tripVars', tripAnnouncementImage: 'tripImageVars', meetingNotice: 'meetingVars', supportNotice: 'supportNoticeVars', supportConsent: 'supportConsentVars', mntTechAssigned: 'mntTechVars', procPurchaseOrder: 'procPoVars',
-  withdrawalNotice: 'withdrawalNoticeVars', clinicNotice: 'clinicNoticeVars', visitorNotice: 'visitorNoticeVars', visitFeedback: 'visitFeedbackVars', branchDailyReport: 'branchReportVars', callDailyReport: 'callReportVars',
+  withdrawalNotice: 'withdrawalNoticeVars', clinicNotice: 'clinicNoticeVars', visitorNotice: 'visitorNoticeVars', visitFeedback: 'visitFeedbackVars', branchDailyReport: 'branchReportVars', callDailyReport: 'callReportVars', leadNoAnswerInquiry: 'leadNoAnswerVars', leadNoAnswerQualified: 'leadNoAnswerVars',
 };
 
 function CopyBox({ text }) {

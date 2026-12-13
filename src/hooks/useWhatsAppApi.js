@@ -30,6 +30,8 @@ export const DEFAULT_WA_API = {
     clinicNotice: '', // empty: clinic messages go on the support / meeting notice template
     withdrawalNotice: '', // empty: withdrawal messages go on the support / meeting notice template
     callDailyReport: '', // empty: the call centre's daily report is not sent until its template is approved
+    leadNoAnswerInquiry: '', // empty until approved: the no-answer WhatsApp for a file still at «استفسار جديد»
+    leadNoAnswerQualified: '', // empty until approved: the no-answer WhatsApp for a qualified file
     branchDailyReport: '', // empty: no daily branch report is sent until its template is approved
   },
 };

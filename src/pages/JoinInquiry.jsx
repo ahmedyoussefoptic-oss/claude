@@ -1,3 +1,4 @@
+import { cleanNationalId } from '../utils/leadStudents';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
@@ -12,7 +13,7 @@ import HeardFromField from '../components/platform/HeardFromField';
 import EnrollForField from '../components/platform/EnrollForField';
 
 const inputCls = 'w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary';
-const emptyStudent = () => ({ name: '', gender: '', birthDate: '', grade: '', curriculum: '', currentSchool: '' });
+const emptyStudent = () => ({ name: '', nationalId: '', gender: '', birthDate: '', grade: '', curriculum: '', currentSchool: '' });
 
 // Public enrollment inquiry (/join?branch=<id>&src=CAMPAIGN&c=<campaign>&ref=<referrer>):
 // from the website, ad campaigns, a branch QR code or a parent's referral
@@ -93,7 +94,8 @@ export default function JoinInquiry() {
               <h2 className="text-sm font-bold text-slate-800">{t('join.students')}</h2>
               {students.map((s, i) => (
                 <div key={i} className="border border-slate-100 rounded-xl p-3 grid grid-cols-2 gap-2">
-                  <div className="col-span-2"><label className="block text-xs text-slate-600 mb-1">{t('platform.leads.form.studentName')} *</label><input required value={s.name} onChange={(e) => setStudent(i, 'name', e.target.value)} className={inputCls} /></div>
+                  <div className="col-span-2"><label className="block text-xs text-slate-600 mb-1">{t('platform.leads.form.studentName')} *</label><input required value={s.name} onChange={(e) => setStudent(i, 'name', e.target.value)} className={inputCls} /><p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-2 py-1.5 mt-1.5 leading-relaxed">{t('join.studentNameNote')}</p></div>
+                  <div className="col-span-2"><label className="block text-xs text-slate-600 mb-1">{t('platform.leads.form.nationalId')}</label><input inputMode="numeric" maxLength={15} value={s.nationalId} onChange={(e) => setStudent(i, 'nationalId', cleanNationalId(e.target.value))} className={inputCls} dir="ltr" /></div>
                   <div><label className="block text-xs text-slate-600 mb-1">{t('join.currentGrade')} *</label><select required value={s.grade} onChange={(e) => setStudent(i, 'grade', e.target.value)} className={inputCls}><option value="">—</option>{STAGES.map((g) => <option key={g} value={g}>{g}</option>)}</select></div>
                   <div><label className="block text-xs text-slate-600 mb-1">{t('platform.leads.form.curriculum')} *</label><select required value={s.curriculum} onChange={(e) => setStudent(i, 'curriculum', e.target.value)} className={inputCls}><option value="">—</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
                   <div><label className="block text-xs text-slate-600 mb-1">{t('platform.leads.form.gender')} *</label><select required value={s.gender} onChange={(e) => setStudent(i, 'gender', e.target.value)} className={inputCls}><option value="">—</option><option value="M">{t('platform.gender.M')}</option><option value="F">{t('platform.gender.F')}</option></select></div>

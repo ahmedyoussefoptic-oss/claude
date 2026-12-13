@@ -58,6 +58,8 @@ export default function PlatformSettings() {
       leadVisitTemplate: String(draft.leadVisitTemplate || '').trim(),
       leadVisitReminderTemplate: String(draft.leadVisitReminderTemplate || '').trim(),
       leadVisitAutoRemind: draft.leadVisitAutoRemind === true,
+      leadAutoReassign: draft.leadAutoReassign === true,
+      leadReassignHours: Math.max(1, Number(draft.leadReassignHours) || 24),
     }, { merge: true });
     await saveHeardFromOptions(heard.map((o) => ({ label: o.label, subs: o.subs.split(/[,،\n]/) })));
     setSaving(false);
@@ -152,6 +154,13 @@ export default function PlatformSettings() {
             <Field key={s} label={t(`platform.leads.stages.${s}`)}><input type="number" min="0" step="0.5" value={draft.stageSla?.[s] ?? ''} onChange={(e) => setDraft((d) => ({ ...d, stageSla: { ...d.stageSla, [s]: e.target.value } }))} className={inputCls} /></Field>
           ))}
         </div>
+      </section>
+
+      <section className={card}>
+        <h3 className="font-bold text-slate-900">{t('platform.settings.reassignTitle')}</h3>
+        <p className="text-xs text-slate-500">{t('platform.settings.reassignHint')}</p>
+        <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={draft.leadAutoReassign === true} onChange={(e) => setDraft((d) => ({ ...d, leadAutoReassign: e.target.checked }))} />{t('platform.settings.reassignOn')}</label>
+        <Field label={t('platform.settings.reassignHours')} hint={t('platform.settings.reassignHoursHint')}><input type="number" min="1" value={draft.leadReassignHours ?? 24} onChange={(e) => setDraft((d) => ({ ...d, leadReassignHours: e.target.value }))} className={`${inputCls} max-w-[10rem]`} /></Field>
       </section>
 
       <section className={card}>

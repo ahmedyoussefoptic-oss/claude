@@ -1749,7 +1749,9 @@
       "callDailyReport": "Call centre daily report",
       "clinicNotice": "School clinic notice",
       "visitorNotice": "Staff notice of a new customer at reception",
-      "visitFeedback": "Parent thank-you and rating after the visit"
+      "visitFeedback": "Parent thank-you and rating after the visit",
+      "leadNoAnswerInquiry": "No-answer message — new enquiry",
+      "leadNoAnswerQualified": "No-answer message — qualified"
     },
     "guideTitle": "Suggested template texts to submit for approval",
     "guideIntro": "Create these four templates in the Taqnyat portal (Message Templates) with the names above, and wait for WhatsApp approval before enabling.",
@@ -1792,7 +1794,8 @@
     "callReportVars": "{{1}} the day and date — {{2}} today's calls and results — {{3}} what is left, late and idle agents — {{4}} active campaigns and progress — {{5}} link to the full report. No buttons.",
     "clinicNoticeVars": "{{1}} student — {{2}} the subject (clinic visit / injury / health profile) — {{3}} branch — {{4}} the message (by the visit's decision: back to class / under observation / pick-up / hospital) — {{5}} the /health link. The message carries no medical detail. Plus the contact-the-branch button. Without it, the support or meeting notice template is used.",
     "visitorNoticeVars": "{{1}} the officer — {{2}} the subject (new-customer visit) — {{3}} branch — {{4}} the message (parent, students, reason for the visit and the meeting needed) — {{5}} the branch-visits page. Plus the contact-the-branch button. Sent to the academic or administrative officer when reception notifies them; never uses the parents' templates. If not set, the officer gets the in-system notice only.",
-    "visitFeedbackVars": "{{1}} the student(s) — {{2}} the subject (your visit and rating) — {{3}} branch — {{4}} the thank-you text — {{5}} the rating page. Plus the contact-the-branch button. Sent to the parent automatically when a new customer's visit is ended; if not set it goes on the support or meetings notice template."
+    "visitFeedbackVars": "{{1}} the student(s) — {{2}} the subject (your visit and rating) — {{3}} branch — {{4}} the thank-you text — {{5}} the rating page. Plus the contact-the-branch button. Sent to the parent automatically when a new customer's visit is ended; if not set it goes on the support or meetings notice template.",
+    "leadNoAnswerVars": "{{1}} the parent — {{2}} the student(s) — {{3}} the branch. Plus the contact-the-branch button. Sent with one click from a new customer's file when there is no answer: the enquiry template for files not yet qualified, the qualified one after that."
   },
   "contactBranch": {
     "loading": "Opening the branch chat...",
@@ -3032,7 +3035,7 @@
         "RESULT": "Record the admission result.",
         "DOCUMENTS": "Collect the required documents.",
         "PAYMENT": "Booking fee or first instalment.",
-        "ENROLLED": "Enter the academic number to close the file as enrolled."
+        "ENROLLED": "Only the owner and system admins confirm enrolment; it closes the follow-up file."
       },
       "side": {
         "POSTPONED": "Postponed",
@@ -3100,7 +3103,9 @@
         "INQUIRY_AGAIN": "New inquiry",
         "FEEDBACK": "Parent's rating",
         "DIAL": "Call button",
-        "WA_OPEN": "WhatsApp button"
+        "WA_OPEN": "WhatsApp button",
+        "ASSIGN": "Assigned",
+        "REASSIGN": "Auto re-assigned"
       },
       "activity": {
         "created": "File opened",
@@ -3159,7 +3164,8 @@
         "required": "Enter the parent's name and a valid Saudi mobile.",
         "studentRequired": "Add at least one student (name or grade).",
         "duplicate": "A file with this number exists: {{code}} ({{name}}).",
-        "openExisting": "Open existing file"
+        "openExisting": "Open existing file",
+        "nationalId": "Student's national ID (optional)"
       },
       "report": {
         "total": "Total files",
@@ -3203,7 +3209,46 @@
       "deleteLead": {
         "button": "Delete customer",
         "confirm": "Delete {{name}}'s file with its timeline and visits? A copy is kept, but it cannot be restored from the screen."
-      }
+      },
+      "lateHours": "{{n}} h late",
+      "lateDays": "{{n}} d late",
+      "bulk": {
+        "all": "Select all",
+        "selected": "{{count}} selected",
+        "pick": "Choose a customer-service employee…",
+        "assign": "Assign",
+        "clear": "Clear selection",
+        "confirm": "Assign {{count}} customer(s) to {{name}}?",
+        "done": "{{assigned}} assigned",
+        "skipped": "{{skipped}} skipped (closed or already his/hers)",
+        "stageTitle": "Change path",
+        "stagePick": "New stage…",
+        "stageApply": "Apply",
+        "stageConfirm": "Move {{count}} customer(s) to «{{stage}}»? Each file's timeline records the move.",
+        "stageDone": "{{moved}} moved",
+        "stageSkipped": "{{skipped}} skipped (already at that stage)"
+      },
+      "noAnswerWa": {
+        "button": "No-answer message",
+        "hint": "Send the official no-answer WhatsApp ({{kind}})",
+        "sentAt": "No-answer message sent {{time}}",
+        "confirm": "Send the no-answer WhatsApp (API) to {{name}}'s parent?\nWording: {{kind}}.",
+        "kind": {
+          "INQUIRY": "new enquiry",
+          "QUALIFIED": "qualified"
+        }
+      },
+      "enrolledConfirm": "This customer will be marked as enrolled and the follow-up file closed.",
+      "enrolledOwnerOnly": "Only the owner and system admins can confirm enrolment.",
+      "schoolStage": {
+        "KG": "Kindergarten",
+        "PRIMARY": "Primary",
+        "MIDDLE": "Middle",
+        "SECONDARY": "Secondary",
+        "SEN": "Special education",
+        "OTHER": "Not set"
+      },
+      "nationalId": "National ID"
     },
     "students": {
       "title": "Current students",
@@ -3284,7 +3329,12 @@
       "heardFromOption": "Option",
       "heardFromSubs": "Sub-list (optional, comma-separated)",
       "heardFromAdd": "Add option",
-      "heardFromSave": "Save options"
+      "heardFromSave": "Save options",
+      "reassignTitle": "Automatic re-assignment of new customers",
+      "reassignHint": "If the customer-service employee who owns a file has not contacted the family after the next follow-up date passed, the file moves to another customer-service employee chosen at random and both are notified. The delay counts from the end of the follow-up date (or from the hand-over, if later). Checked every 30 minutes.",
+      "reassignOn": "Turn automatic re-assignment on",
+      "reassignHours": "Delay before moving (hours)",
+      "reassignHoursHint": "Counted in working hours if «business hours only» is on in the system settings."
     },
     "visits": {
       "title": "Visits & school tours",
@@ -3543,7 +3593,8 @@
     "emailShort": "Email",
     "currentGrade": "Current grade",
     "specialEd": "Special education",
-    "doneWalkIn": "Your details are registered. Please go to the reception desk at the branch."
+    "doneWalkIn": "Your details are registered. Please go to the reception desk at the branch.",
+    "studentNameNote": "Please write one student's name only in this field. To add a sibling, press the «Add student» button."
   },
   "ticketConvert": {
     "title": "Convert ticket to feedback",
@@ -7523,7 +7574,10 @@
     },
     "noteBranch": "Note: withdrawal requests are the branch manager's responsibility; the signed request form must be handed to the files department with the financial clearance so the student's file can be prepared.",
     "formReceived": "I received the signed request form from the branch",
-    "clearanceReceived": "I received the financial clearance from the branch"
+    "clearanceReceived": "I received the financial clearance from the branch",
+    "deleteRequest": "Delete request",
+    "deleteConfirm": "Delete the withdrawal request for {{name}} for good? A copy is kept.",
+    "deleteConfirmHanded": "Delete the withdrawal request for {{name}}, whose file was already handed over? The student returns to the current students and a copy of the request is kept."
   },
   "signature": {
     "hint": "Sign here with your finger or mouse",
@@ -8038,6 +8092,38 @@
       "enrolled": "Enrolled",
       "lost": "Lost",
       "conversion": "Conversion {{pct}}"
+    },
+    "enrolled": {
+      "title": "Enrolled: branches, stages and curricula",
+      "hint": "The students in the new-customer files confirmed as enrolled (by enrolment date within the chosen period).",
+      "students": "enrolled students",
+      "families": "families",
+      "byBranch": "By branch",
+      "byStage": "By stage",
+      "byCurriculum": "By curriculum",
+      "matrixBranch": "Branches × stages",
+      "matrixCurriculum": "Curricula × stages",
+      "total": "Total"
+    },
+    "cs": {
+      "title": "Customer-service performance on new customers",
+      "hint": "Calls and WhatsApp messages written on the new-customer files in the chosen period, and where each employee's files stand now. A press on the call or WhatsApp button counts once when no result is written.",
+      "empty": "No customer-service employees.",
+      "employee": "Employee",
+      "owned": "Open files",
+      "overdue": "Follow-up late",
+      "never": "Never contacted",
+      "attempts": "Call attempts",
+      "answered": "Answered",
+      "noAnswer": "No answer",
+      "rate": "Answer rate",
+      "whatsapp": "WhatsApp",
+      "api": "of which no-answer (API)",
+      "touched": "Files worked",
+      "enrolled": "Enrolled",
+      "response": "Avg first response",
+      "hours": "{{n}} h",
+      "total": "Total"
     }
   }
 }

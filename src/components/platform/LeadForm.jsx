@@ -8,12 +8,13 @@ import useAuthStore from '../../stores/useAuthStore';
 import { useBranches, useDepartments } from '../../hooks/useOrgData';
 import { useUsers } from '../../hooks/useUsers';
 import { STAGES } from '../../config/complaintTypes';
+import { cleanNationalId } from '../../utils/leadStudents';
 import { LEAD_SOURCES, INTEREST_LEVELS, normalizePhone, randomCode, branchLabel } from '../../config/platform';
 import { Modal, Field, inputCls, btn } from './ui';
 import HeardFromField from './HeardFromField';
 import EnrollForField from './EnrollForField';
 
-const emptyStudent = () => ({ name: '', gender: '', birthDate: '', grade: '', curriculum: '', currentSchool: '' });
+const emptyStudent = () => ({ name: '', nationalId: '', gender: '', birthDate: '', grade: '', curriculum: '', currentSchool: '' });
 
 // Create or edit a prospective family's file. The parent's mobile is the
 // file's key: a number that already has a file opens that file instead.
@@ -57,7 +58,7 @@ export default function LeadForm({ lead, onClose, onSaved }) {
         branch: form.branch, source: form.source, campaign: form.campaign.trim(), referrer: form.referrer.trim(), heardFrom: form.heardFrom, heardFromSub: form.heardFrom ? form.heardFromSub : '', interest: form.interest, enrollFor: form.enrollFor,
         assignedTo: assignee?.id || null, assignedToName: assignee?.name || '',
         nextFollowUp: Timestamp.fromDate(new Date(form.nextFollowUp)),
-        students: students.filter((s) => s.name.trim() || s.grade).map((s) => ({ ...s, name: s.name.trim(), currentSchool: s.currentSchool.trim() })),
+        students: students.filter((s) => s.name.trim() || s.grade).map((s) => ({ ...s, name: s.name.trim(), nationalId: cleanNationalId(s.nationalId), currentSchool: s.currentSchool.trim() })),
         updatedAt: now,
       };
       let id = lead?.id;
@@ -113,7 +114,8 @@ export default function LeadForm({ lead, onClose, onSaved }) {
           <Field label={t('platform.leads.form.birthDate')}><input type="date" value={s.birthDate} onChange={(e) => setStudent(i, 'birthDate', e.target.value)} className={inputCls} /></Field>
           <Field label={t('platform.grade')}><select value={s.grade} onChange={(e) => setStudent(i, 'grade', e.target.value)} className={inputCls}><option value="">—</option>{STAGES.map((g) => <option key={g} value={g}>{g}</option>)}</select></Field>
           <Field label={t('platform.leads.form.curriculum')}><select value={s.curriculum} onChange={(e) => setStudent(i, 'curriculum', e.target.value)} className={inputCls}><option value="">—</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>
-          <Field label={t('platform.leads.form.currentSchool')} className="col-span-2 md:col-span-5"><input value={s.currentSchool} onChange={(e) => setStudent(i, 'currentSchool', e.target.value)} className={inputCls} /></Field>
+          <Field label={t('platform.leads.form.currentSchool')} className="col-span-2 md:col-span-3"><input value={s.currentSchool} onChange={(e) => setStudent(i, 'currentSchool', e.target.value)} className={inputCls} /></Field>
+          <Field label={t('platform.leads.form.nationalId')} className="col-span-2"><input inputMode="numeric" maxLength={15} value={s.nationalId || ''} onChange={(e) => setStudent(i, 'nationalId', cleanNationalId(e.target.value))} className={inputCls} dir="ltr" /></Field>
           {students.length > 1 && <button type="button" onClick={() => setStudents((l) => l.filter((_, j) => j !== i))} className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg justify-self-end"><Trash2 className="w-4 h-4" /></button>}
         </div>
       ))}

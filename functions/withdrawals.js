@@ -302,6 +302,7 @@ module.exports = function withdrawalsModule(d) {
       prepare: x.status === "APPROVED" && filesTeam(u),
       handover: x.status === "READY" && filesTeam(u),
       cancel: ACTIVE.includes(x.status) && full(u),
+      delete: isAdmin(u),
     } : {},
   });
   const withdrawnOut = (x) => ({ ...x, withdrawnAt: ms(x.withdrawnAt) });
@@ -337,6 +338,33 @@ module.exports = function withdrawalsModule(d) {
     batch.set(sRef, { withdrawn: { at: now, requestId: ref.id, code: x.code } }, { merge: true });
     await batch.commit();
   }
+
+  // Deleting a request (the owner and system admins only). A copy goes to
+  // deletedWithdrawals; if the student was already marked as withdrawn by this
+  // request, that mark is lifted too so the student is a current student again.
+  out.withdrawalDelete = onCall(async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
+    const u = (await db.collection("users").doc(request.auth.uid).get()).data();
+    if (!u || u.active === false || !isAdmin(u)) throw new HttpsError("permission-denied", "حذف طلبات السحب للمالك ومدير النظام فقط.");
+    const id = request.data?.id;
+    if (typeof id !== "string" || !/^[A-Za-z0-9]{10,40}$/.test(id)) throw new HttpsError("invalid-argument", "طلب غير صالح.");
+    const ref = col().doc(id);
+    const snap = await ref.get();
+    if (!snap.exists) throw new HttpsError("not-found", "الطلب غير موجود.");
+    const x = snap.data();
+    const now = Timestamp.now();
+    await db.collection("deletedWithdrawals").doc(id).set({ ...x, deletedAt: now, deletedBy: request.auth.uid, deletedByName: u.name || "" });
+    let restored = false;
+    if (x.status === "HANDED" && x.student?.id) {
+      const wRef = db.collection("withdrawnStudents").doc(x.student.id);
+      const sRef = db.collection("students").doc(x.student.id);
+      const [w, s] = await Promise.all([wRef.get(), sRef.get()]);
+      if (w.exists && w.data().requestId === id) await wRef.delete();
+      if (s.exists && s.data().withdrawn?.requestId === id) { await sRef.update({ withdrawn: FieldValue.delete() }); restored = true; }
+    }
+    await ref.delete();
+    return { ok: true, restored };
+  });
 
   out.withdrawalAction = onCall({ secrets: WA_SECRETS, timeoutSeconds: 120 }, async (request) => {
     const u = await caller(request);

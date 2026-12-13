@@ -82,6 +82,8 @@ export const DEFAULT_PLATFORM_SETTINGS = {
   leadVisitTemplate: '', // WhatsApp API template for visit confirmations / reminders
   leadVisitReminderTemplate: '', // the bilingual reminder template; empty = reminders use leadVisitTemplate
   leadVisitAutoRemind: false, // remind tomorrow's visits every day at 17:00
+  leadAutoReassign: false, // move a file to another customer-service employee when its owner misses the follow-up
+  leadReassignHours: 24, // hours after the next follow-up date before it moves
 };
 
 export function usePlatformSettings() {

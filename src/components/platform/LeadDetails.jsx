@@ -19,6 +19,8 @@ import LeadForm from './LeadForm';
 import { LeadVisitsSection, VisitForm } from './LeadVisits';
 import { leadOpen, stageOverdue, followUpOverdue, tsMs } from './leadUtils';
 import PhoneLink from '../common/PhoneLink';
+import NoAnswerWaButton from './NoAnswerWaButton';
+import { schoolStageOf } from '../../utils/leadStudents';
 import { logLeadTouch } from '../../utils/leadContact';
 import { canOverrideVisit } from '../../config/adminPermissions';
 import AcademicMeeting, { academicReady, useAcademicStaff } from '../visits/AcademicMeeting';
@@ -101,8 +103,9 @@ export default function LeadDetails({ lead, onClose }) {
 
   const advance = async () => {
     const need = {
-      VISIT_BOOKED: adv.visitAt, VISITED: adv.interest, TEST: adv.testAt, RESULT: adv.testResult, ENROLLED: adv.academicNumber.trim(),
+      VISIT_BOOKED: adv.visitAt, VISITED: adv.interest, TEST: adv.testAt, RESULT: adv.testResult,
     }[target];
+    if (target === 'ENROLLED' && !canOverrideVisit(userData)) { setError(t('platform.leads.enrolledOwnerOnly')); return; }
     if (need === '' || (target !== 'ENROLLED' && !adv.followUp)) { setError(t('platform.leads.advanceMissing')); return; }
     if (needsAcademic && !skipAcademic && !academicReady(academic)) { setError(t('academicMeet.required')); return; }
     const manual = target !== nextStage;
@@ -112,7 +115,7 @@ export default function LeadDetails({ lead, onClose }) {
     if (adv.receipt) receipt = await uploadStaffFile('leads', lead.code, adv.receipt);
     const patch = {
       stage: target, stageEnteredAt: now, [`stageHistory.${target}`]: now, sideStatus: null, sideReason: '',
-      ...(target !== 'ENROLLED' ? { nextFollowUp: Timestamp.fromDate(new Date(adv.followUp)), ...(lead.stage === 'ENROLLED' ? { enrolledAt: null } : {}) } : { nextFollowUp: null, enrolledAt: now, academicNumber: adv.academicNumber.trim() }),
+      ...(target !== 'ENROLLED' ? { nextFollowUp: Timestamp.fromDate(new Date(adv.followUp)), ...(lead.stage === 'ENROLLED' ? { enrolledAt: null } : {}) } : { nextFollowUp: null, enrolledAt: now }),
       ...(target === 'VISIT_BOOKED' ? { visitAt: Timestamp.fromDate(new Date(adv.visitAt)) } : {}),
       ...(target === 'VISITED' ? { interest: adv.interest, visitedAt: now } : {}),
       ...(target === 'TEST' ? { testAt: Timestamp.fromDate(new Date(adv.testAt)) } : {}),
@@ -188,6 +191,7 @@ export default function LeadDetails({ lead, onClose }) {
 
       <div className="flex flex-wrap gap-2">
         <button onClick={() => setEditing(true)} className={btn.ghost}><Pencil className="w-4 h-4" />{t('common.edit')}</button>
+        <NoAnswerWaButton lead={lead} />
         {open && !lead.sideStatus && nextStage === 'DOCUMENTS' && !(lead.stageHistory || {}).PAYMENT && <button onClick={() => openAdvance('PAYMENT')} className={btn.ghost}><CheckCircle2 className="w-4 h-4" />{t('platform.leads.payFirst')}</button>}
         {open && !lead.sideStatus && <button onClick={() => (panel === 'advance' && target !== nextStage ? setPanel(null) : openAdvance(nextStage || LEAD_STAGES[0]))} className={btn.ghost}><ListOrdered className="w-4 h-4" />{t('platform.leads.setStage')}</button>}
         {open && !lead.sideStatus && nextStage && <button onClick={() => (nextStage === 'VISIT_BOOKED' ? setBooking(true) : panel === 'advance' ? setPanel(null) : openAdvance(nextStage))} className={btn.primary}><CheckCircle2 className="w-4 h-4" />{t('platform.leads.moveTo', { stage: t(`platform.leads.stages.${nextStage}`) })}</button>}
@@ -213,11 +217,7 @@ export default function LeadDetails({ lead, onClose }) {
             {target === 'VISITED' && <Field label={t('platform.leads.form.interest')} required><select value={adv.interest} onChange={(e) => setAdv((a) => ({ ...a, interest: e.target.value }))} className={inputCls}><option value="">—</option>{INTEREST_LEVELS.map((x) => <option key={x} value={x}>{t(`platform.leads.interest.${x}`)}</option>)}</select></Field>}
             {target === 'TEST' && <Field label={t('platform.leads.testAt')} required><input type="datetime-local" value={adv.testAt} onChange={(e) => setAdv((a) => ({ ...a, testAt: e.target.value }))} className={inputCls} dir="ltr" /></Field>}
             {target === 'RESULT' && <Field label={t('platform.leads.testResult')} required><select value={adv.testResult} onChange={(e) => setAdv((a) => ({ ...a, testResult: e.target.value }))} className={inputCls}><option value="">—</option>{TEST_RESULTS.map((x) => <option key={x} value={x}>{t(`platform.leads.results.${x}`)}</option>)}</select></Field>}
-            {target === 'ENROLLED' && <>
-              <Field label={t('platform.leads.academicNumber')} required><input value={adv.academicNumber} onChange={(e) => setAdv((a) => ({ ...a, academicNumber: e.target.value }))} className={inputCls} dir="ltr" /></Field>
-              <Field label={t('platform.leads.paidAmount')}><input type="number" value={adv.amount} onChange={(e) => setAdv((a) => ({ ...a, amount: e.target.value }))} className={inputCls} /></Field>
-            </>}
-            {['PAYMENT', 'ENROLLED'].includes(target) && (
+            {target === 'PAYMENT' && (
               <Field label={t('platform.leads.receipt')}>
                 <label className="flex items-center gap-2 px-3 py-2 border-2 border-dashed border-slate-200 rounded-xl text-sm text-slate-600 cursor-pointer bg-white">
                   <Upload className="w-4 h-4" />{adv.receipt ? adv.receipt.name : t('platform.chooseFile')}
@@ -236,9 +236,10 @@ export default function LeadDetails({ lead, onClose }) {
                 )}
               </div>
             )}
-            <Field label={t('platform.notes')} className="md:col-span-3"><input value={adv.note} onChange={(e) => setAdv((a) => ({ ...a, note: e.target.value }))} className={inputCls} /></Field>
+            {target !== 'ENROLLED' && <Field label={t('platform.notes')} className="md:col-span-3"><input value={adv.note} onChange={(e) => setAdv((a) => ({ ...a, note: e.target.value }))} className={inputCls} /></Field>}
           </div>
-          <div className="flex justify-end gap-2"><button onClick={() => setPanel(null)} className={btn.ghost}>{t('common.cancel')}</button><button disabled={busy} onClick={advance} className={btn.primary}>{busy && <Loader2 className="w-4 h-4 animate-spin" />}{t('common.confirm')}</button></div>
+          {target === 'ENROLLED' && <p className={`text-sm rounded-xl px-3 py-2 ${canOverrideVisit(userData) ? 'bg-emerald-50 text-emerald-800 border border-emerald-100' : 'bg-amber-50 text-amber-800 border border-amber-200'}`}>{canOverrideVisit(userData) ? t('platform.leads.enrolledConfirm') : t('platform.leads.enrolledOwnerOnly')}</p>}
+          <div className="flex justify-end gap-2"><button onClick={() => setPanel(null)} className={btn.ghost}>{t('common.cancel')}</button><button disabled={busy || (target === 'ENROLLED' && !canOverrideVisit(userData))} onClick={advance} className={btn.primary}>{busy && <Loader2 className="w-4 h-4 animate-spin" />}{t('common.confirm')}</button></div>
         </div>
       )}
 
@@ -266,7 +267,9 @@ export default function LeadDetails({ lead, onClose }) {
                 <li key={i} className="flex flex-wrap gap-x-3 gap-y-0.5">
                   <span className="font-medium text-slate-900">{s.name || '—'}</span>
                   {s.grade && <span dir="ltr" className="text-slate-600">{s.grade}</span>}
+                  {s.grade && <span className="text-slate-500">{t(`platform.leads.schoolStage.${schoolStageOf(s.grade)}`)}</span>}
                   {s.curriculum && <span className="text-slate-500">{deptName(s.curriculum)}</span>}
+                  {s.nationalId && <span className="text-slate-500">{t('platform.leads.nationalId')}: <b dir="ltr" className="font-mono">{s.nationalId}</b></span>}
                   {s.gender && <span className="text-slate-500">{t(`platform.gender.${s.gender}`)}</span>}
                   {s.birthDate && <span className="text-slate-400" dir="ltr">{s.birthDate}</span>}
                   {s.currentSchool && <span className="text-slate-400">{t('platform.leads.from')} {s.currentSchool}</span>}

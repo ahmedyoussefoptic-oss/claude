@@ -5,7 +5,8 @@ import { collection, onSnapshot, query, orderBy, where } from 'firebase/firestor
 import { UserPlus, Plus, Loader2, Search, LayoutGrid, List, FileBarChart, AlertTriangle, CalendarClock, GraduationCap, TrendingUp, CalendarCheck } from 'lucide-react';
 import { format, isThisWeek, isThisMonth } from 'date-fns';
 import { db } from '../../config/firebase';
-import { useBranches } from '../../hooks/useOrgData';
+import { useBranches, useDepartments } from '../../hooks/useOrgData';
+import { schoolStageOf, studentSearchText } from '../../utils/leadStudents';
 import { useSlaSettings } from '../../utils/businessTime';
 import { LEAD_STAGES, LEAD_SOURCES, STAGE_COLORS, SIDE_STYLES, SPECIAL_ED_STYLE, usePlatformSettings, branchLabel, isSpecialLead, ENROLL_FOR, ENROLL_FOR_STYLES } from '../../config/platform';
 import { Tile, Pill, btn } from '../../components/platform/ui';
@@ -17,6 +18,8 @@ import { LeadVisitsDay, dayKeyOf } from '../../components/platform/LeadVisits';
 import { leadOpen, stageOverdue, followUpOverdue, tsMs } from '../../components/platform/leadUtils';
 import PageHero from '../../components/common/PageHero';
 import PhoneLink from '../../components/common/PhoneLink';
+import NoAnswerWaButton from '../../components/platform/NoAnswerWaButton';
+import BulkAssignBar from '../../components/platform/BulkAssignBar';
 import { logLeadTouch } from '../../utils/leadContact';
 import useAuthStore from '../../stores/useAuthStore';
 
@@ -27,6 +30,11 @@ export default function Leads() {
   const { t } = useTranslation();
   const { user, userData } = useAuthStore();
   const branches = useBranches();
+  const departments = useDepartments();
+  const deptName = (id) => departments.find((d) => d.id === id)?.name || id || '';
+  const stageLabel = (k) => t(`platform.leads.schoolStage.${k}`);
+  // stage · curriculum · national ID of one student, for the cards and the list
+  const studentMeta = (s) => [s.grade ? stageLabel(schoolStageOf(s.grade)) : '', deptName(s.curriculum), s.nationalId].filter(Boolean);
   const branchName = (id) => branchLabel(id, branches.find((b) => b.id === id)?.name);
   const settings = usePlatformSettings();
   const slaCfg = useSlaSettings();
@@ -42,6 +50,7 @@ export default function Leads() {
   const [term, setTerm] = useState('');
   const [quick, setQuick] = useState('OPEN'); // OPEN | OVERDUE | FOLLOWUP_TODAY | CLOSED | ALL
   const [showForm, setShowForm] = useState(false);
+  const [picked, setPicked] = useState([]); // ids selected in the list for a bulk hand-over
   const openId = searchParams.get('openId');
   const setOpenId = (id) => setSearchParams(id ? { openId: id } : {});
 
@@ -53,6 +62,10 @@ export default function Leads() {
   }, () => {}), []);
 
   const now = Date.now();
+  const lateText = (l) => {
+    const h = Math.floor((now - tsMs(l.nextFollowUp)) / 3600e3);
+    return h < 1 ? '' : h < 48 ? t('platform.leads.lateHours', { n: h }) : t('platform.leads.lateDays', { n: Math.floor(h / 24) });
+  };
   const isLate = (l) => stageOverdue(l, settings, slaCfg, now) || followUpOverdue(l, now);
   const dueToday = (l) => leadOpen(l) && tsMs(l.nextFollowUp) && new Date(tsMs(l.nextFollowUp)).toDateString() === new Date().toDateString();
   const assignees = useMemo(() => [...new Set((leads || []).map((l) => l.assignedToName).filter(Boolean))].sort(), [leads]);
@@ -64,9 +77,9 @@ export default function Leads() {
     if (assignee && l.assignedToName !== assignee) return false;
     if (enrollFor && (l.enrollFor || 'NONE') !== enrollFor) return false;
     const q = term.trim();
-    if (q && !`${l.parentName} ${l.phone} 0${String(l.phone).slice(3)} ${l.code} ${(l.students || []).map((s) => s.name).join(' ')}`.includes(q)) return false;
+    if (q && !`${l.parentName} ${l.phone} 0${String(l.phone).slice(3)} ${l.code} ${(l.students || []).map((s) => studentSearchText(s, { stageLabel, curriculumName: deptName })).join(' ')}`.includes(q)) return false;
     return true;
-  }), [leads, track, branch, source, assignee, enrollFor, term]);
+  }), [leads, track, branch, source, assignee, enrollFor, term, departments]);
   const trackCount = useMemo(() => { const sp = (leads || []).filter((l) => isSpecialLead(l) && leadOpen(l)).length; return { SPECIAL: sp, GENERAL: (leads || []).filter(leadOpen).length - sp }; }, [leads]);
 
   const shown = filtered.filter((l) => ({
@@ -91,18 +104,21 @@ export default function Leads() {
   const card = (l) => {
     const late = isLate(l);
     return (
-      <button key={l.id} onClick={() => setOpenId(l.id)} className={`w-full text-start bg-white border rounded-xl p-3 shadow-sm hover:shadow-md transition ${late ? 'border-rose-200' : 'border-slate-100'}`}>
+      <div key={l.id} role="button" tabIndex={0} onClick={() => setOpenId(l.id)} onKeyDown={(e) => { if (e.key === 'Enter') setOpenId(l.id); }} className={`relative w-full cursor-pointer text-start bg-white border rounded-xl p-3 shadow-sm hover:shadow-md transition ${late ? 'border-rose-200' : 'border-slate-100'}`}>
         <p className="font-medium text-slate-900 text-sm flex items-center gap-1.5">{(l.students || []).map((s) => s.name).filter(Boolean).join('، ') || l.parentName}{late && <AlertTriangle className="w-3.5 h-3.5 text-rose-500 shrink-0" />}</p>
         <p className="text-xs text-slate-600 mt-0.5">{t('platform.leads.cardParent')}: {l.parentName}</p>
         <p className="text-xs text-slate-500 mt-0.5" dir="ltr">{(l.students || []).map((s) => s.grade).filter(Boolean).join(' · ') || '—'}</p>
+        {(l.students || []).map((s, i) => { const m = studentMeta(s); return m.length ? <p key={i} className="text-[11px] text-slate-500 mt-0.5">{m.map((x, j) => (/^\d{6,}$/.test(x) ? <span key={j} dir="ltr" className="font-mono">{j ? ' · ' : ''}{x}</span> : `${j ? ' · ' : ''}${x}`))}</p> : null; })}
         <p className="text-[11px] text-slate-400 mt-1">{branchName(l.branch)} · {t(`platform.leads.sources.${l.source}`, l.source)}</p>
         {l.interest && <Pill className={`${INTEREST_STYLE[l.interest] || ''} mt-1 me-1`}>{t('platform.leads.form.interest')}: {t(`platform.leads.interest.${l.interest}`)}</Pill>}
         {l.enrollFor && <Pill className={`${ENROLL_FOR_STYLES[l.enrollFor]} mt-1 me-1`}>{t(`platform.enrollFor.${l.enrollFor}`)}</Pill>}
         {isSpecialLead(l) && <Pill className={`${SPECIAL_ED_STYLE} mt-1`}>{t('platform.leads.trackSpecial')}</Pill>}
         {l.sideStatus && <Pill className={`${SIDE_STYLES[l.sideStatus]} border-transparent mt-1`}>{t(`platform.leads.side.${l.sideStatus}`)}</Pill>}
         {l.visitAt?.toDate && l.visitAt.toMillis() >= new Date().setHours(0, 0, 0, 0) && <p className="text-[11px] mt-1 flex items-center gap-1 text-cyan-700"><CalendarCheck className="w-3 h-3" />{t('platform.visits.upcoming')} <span dir="ltr">{format(l.visitAt.toDate(), 'dd/MM HH:mm')}</span></p>}
-        {l.nextFollowUp?.toDate && leadOpen(l) && <p className={`text-[11px] mt-1 flex items-center gap-1 ${followUpOverdue(l, now) ? 'text-rose-600' : 'text-slate-500'}`}><CalendarClock className="w-3 h-3" /><span dir="ltr">{format(l.nextFollowUp.toDate(), 'dd/MM HH:mm')}</span></p>}
-      </button>
+        {l.nextFollowUp?.toDate && leadOpen(l) && <p className={`text-[11px] mt-1 flex items-center gap-1 ${followUpOverdue(l, now) ? 'text-rose-600' : 'text-slate-500'}`}><CalendarClock className="w-3 h-3" /><span dir="ltr">{format(l.nextFollowUp.toDate(), 'dd/MM HH:mm')}</span>{followUpOverdue(l, now) && lateText(l) && <b>{lateText(l)}</b>}</p>}
+        {l.assignedToName && <p className="text-[11px] text-slate-500 mt-1">{l.assignedToName}</p>}
+        <span className="absolute top-2 left-2"><NoAnswerWaButton lead={l} compact /></span>
+      </div>
     );
   };
 
@@ -175,22 +191,27 @@ export default function Leads() {
               </div>
             ) : shown.length === 0 ? <p className="py-16 text-center text-slate-400 text-sm">{t('platform.leads.empty')}</p> : (
               <div className="overflow-x-auto">
+                <BulkAssignBar ids={picked} onClear={() => setPicked([])} />
                 <table className="w-full text-sm">
                   <thead className="bg-slate-50 text-slate-500 text-xs"><tr>
+                    <th className="px-3 py-2 w-8"><input type="checkbox" aria-label={t('platform.leads.bulk.all')} checked={shown.length > 0 && shown.every((l) => picked.includes(l.id))} onChange={(e) => setPicked(e.target.checked ? shown.map((l) => l.id) : [])} /></th>
                     {[t('platform.code'), t('platform.leads.form.parentName'), t('platform.leads.form.students'), t('common.branch'), t('platform.enrollFor.title'), t('platform.leads.stage'), t('platform.leads.form.source'), t('platform.leads.form.assignedTo'), t('platform.leads.nextFollowUp')].map((h) => <th key={h} className="px-3 py-2 text-start font-medium">{h}</th>)}
+                    <th className="px-3 py-2" />
                   </tr></thead>
                   <tbody className="divide-y divide-slate-100">
                     {shown.map((l) => (
                       <tr key={l.id} onClick={() => setOpenId(l.id)} className={`cursor-pointer hover:bg-slate-50 ${isLate(l) ? 'bg-rose-50/40' : ''}`}>
+                        <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={picked.includes(l.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, l.id] : p.filter((x) => x !== l.id)))} /></td>
                         <td className="px-3 py-2 font-mono text-xs text-slate-500" dir="ltr">{l.code}</td>
                         <td className="px-3 py-2"><p className="font-medium text-slate-900">{l.parentName}</p><p className="text-xs text-slate-400"><PhoneLink phone={l.phone} onCall={() => logLeadTouch(l.id, 'DIAL', { byId: user?.uid, byName: userData?.name, text: t('platform.leads.touchText.DIAL') })} /></p></td>
-                        <td className="px-3 py-2 text-slate-600">{(l.students || []).map((s) => `${s.name || ''} ${s.grade || ''}`.trim()).join('، ')}</td>
+                        <td className="px-3 py-2 text-slate-600">{(l.students || []).map((s, i) => { const m = studentMeta(s); return <div key={i}>{`${s.name || ''} ${s.grade || ''}`.trim()}{m.length > 0 && <p className="text-[11px] text-slate-400">{m.map((x, j) => (/^\d{6,}$/.test(x) ? <span key={j} dir="ltr" className="font-mono">{j ? ' · ' : ''}{x}</span> : `${j ? ' · ' : ''}${x}`))}</p>}</div>; })}</td>
                         <td className="px-3 py-2 text-slate-600">{branchName(l.branch)}</td>
                         <td className="px-3 py-2">{l.enrollFor ? <Pill className={ENROLL_FOR_STYLES[l.enrollFor]}>{t(`platform.enrollFor.${l.enrollFor}`)}</Pill> : <span className="text-slate-400">—</span>}</td>
                         <td className="px-3 py-2"><span className="inline-flex items-center gap-1.5 text-xs"><span className={`w-2 h-2 rounded-full ${STAGE_COLORS[l.stage]}`} />{t(`platform.leads.stages.${l.stage}`)}</span>{l.sideStatus && <Pill className={`${SIDE_STYLES[l.sideStatus]} border-transparent mr-1`}>{t(`platform.leads.side.${l.sideStatus}`)}</Pill>}</td>
                         <td className="px-3 py-2 text-slate-600">{t(`platform.leads.sources.${l.source}`, l.source)}</td>
                         <td className="px-3 py-2 text-slate-600">{l.assignedToName || '—'}</td>
-                        <td className={`px-3 py-2 text-xs ${followUpOverdue(l, now) ? 'text-rose-600 font-medium' : 'text-slate-500'}`} dir="ltr">{l.nextFollowUp?.toDate ? format(l.nextFollowUp.toDate(), 'yyyy-MM-dd HH:mm') : '—'}</td>
+                        <td className={`px-3 py-2 text-xs ${followUpOverdue(l, now) ? 'text-rose-600 font-medium' : 'text-slate-500'}`} dir="ltr">{l.nextFollowUp?.toDate ? format(l.nextFollowUp.toDate(), 'yyyy-MM-dd HH:mm') : '—'}{followUpOverdue(l, now) && lateText(l) && <span className="block text-[11px]" dir="rtl">{lateText(l)}</span>}</td>
+                        <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}><NoAnswerWaButton lead={l} compact /></td>
                       </tr>
                     ))}
                   </tbody>

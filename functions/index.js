@@ -5289,7 +5289,7 @@ async function upsertLeadFromPublic(d, label) {
   const phone = normalizePhone(d.phone);
   if (!parentName || !/^9665\d{8}$/.test(phone)) throw new HttpsError("invalid-argument", "أدخل الاسم ورقم جوال سعودي صحيحاً.");
   const students = (Array.isArray(d.students) ? d.students : []).slice(0, 6).map((s) => ({
-    name: str(s.name, 80), gender: s.gender === "F" ? "F" : s.gender === "M" ? "M" : "", birthDate: /^\d{4}-\d{2}-\d{2}$/.test(s.birthDate || "") ? s.birthDate : "",
+    name: str(s.name, 80), nationalId: normalizeDigits(str(s.nationalId, 20)).replace(/\D/g, "").slice(0, 15), gender: s.gender === "F" ? "F" : s.gender === "M" ? "M" : "", birthDate: /^\d{4}-\d{2}-\d{2}$/.test(s.birthDate || "") ? s.birthDate : "",
     grade: str(s.grade, 10), curriculum: str(s.curriculum, 30), currentSchool: str(s.currentSchool, 80),
   })).filter((s) => s.name || s.grade);
   if (!students.length) throw new HttpsError("invalid-argument", "أضف بيانات طالب واحد على الأقل.");
@@ -8898,6 +8898,12 @@ Object.assign(exports, require("./callReport")({
 Object.assign(exports, require("./visitChange")({
   db, Timestamp, FieldValue, HttpsError, onCall, WA_SECRETS, APPT_TZ_MS, reserveAppointment, formatRiyadh,
   loadActiveUsers, notifyUsers, coversBranch, leadVisitWa, sendLeadVisitMessage,
+}));
+// Customer-service ownership of new customers: bulk hand-over, automatic
+// re-assignment on missed follow-ups, the "no answer" WhatsApp.
+Object.assign(exports, require("./leadAssign")({
+  db, Timestamp, FieldValue, HttpsError, onCall, onSchedule, ownerCaller, loadActiveUsers, loadPlatformSettings, notifyUsers,
+  taqnyatSend, waParam, toIntlNumber, WA_API_ENABLED, WA_SECRETS, businessMs, normalizeSla, canOverrideVisit,
 }));
 // New-customer files from the instant forms of the school's Meta ads.
 Object.assign(exports, require("./metaLeads")({

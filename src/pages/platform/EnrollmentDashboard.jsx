@@ -3,10 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { collection, getDocs, onSnapshot } from 'firebase/firestore';
 import {
-  GaugeCircle, GraduationCap, UserPlus, Target, UserCheck, UserX, FileMinus2, Share2, Filter, TrendingUp, Building2, ArrowLeft, Loader2, AlertTriangle, CalendarRange,
+  Headset, GaugeCircle, GraduationCap, UserPlus, Target, UserCheck, UserX, FileMinus2, Share2, Filter, TrendingUp, Building2, ArrowLeft, Loader2, AlertTriangle, CalendarRange,
 } from 'lucide-react';
-import { db } from '../../config/firebase';
-import { useBranches } from '../../hooks/useOrgData';
+import { httpsCallable } from 'firebase/functions';
+import { db, functions } from '../../config/firebase';
+import { useBranches, useDepartments } from '../../hooks/useOrgData';
+import { schoolStageOf, SCHOOL_STAGES } from '../../utils/leadStudents';
 import { useSlaSettings } from '../../utils/businessTime';
 import { usePlatformSettings, isSpecialLead, ENROLL_FOR, ENROLL_FOR_STYLES, LEAD_STAGES, LOSS_REASONS, LEAD_SOURCES, INTEREST_LEVELS, STAGE_COLORS } from '../../config/platform';
 import { callW, W_STATUSES, W_ACTIVE } from '../../config/withdrawals';
@@ -75,9 +77,72 @@ function Kpi({ icon: Icon, label, value, sub, gradient, to }) {
   return to ? <Link to={to} className="block hover:-translate-y-0.5 transition">{body}</Link> : body;
 }
 
+// Counts by school stage for each row (branch / curriculum), with totals.
+function Matrix({ title, stages, rows, t }) {
+  return (
+    <div className="overflow-x-auto">
+      <p className="text-xs font-bold text-slate-500 mb-2">{title}</p>
+      <table className="w-full text-sm">
+        <thead className="text-xs text-slate-500"><tr><th className="text-start font-medium pb-1.5" />{stages.map((k) => <th key={k} className="font-medium pb-1.5 px-2">{t(`platform.leads.schoolStage.${k}`)}</th>)}<th className="font-medium pb-1.5 px-2">{t('enrollDash.enrolled.total')}</th></tr></thead>
+        <tbody className="divide-y divide-slate-100">
+          {rows.map((r) => (
+            <tr key={r.key}><td className="py-1.5 text-slate-700">{r.label}</td>
+              {stages.map((k) => <td key={k} className="py-1.5 px-2 text-center tabular-nums text-slate-600">{r.cells[k] || '·'}</td>)}
+              <td className="py-1.5 px-2 text-center font-bold tabular-nums text-slate-900">{Object.values(r.cells).reduce((a, b) => a + b, 0)}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// The customer-service table: their calls and WhatsApp on the new customers, and where their files stand.
+function CsTable({ staff, t }) {
+  const sum = (k) => staff.reduce((a, r) => a + (r[k] || 0), 0);
+  const rate = (r) => (r.attempts ? `${Math.round((100 * r.answered) / r.attempts)}%` : '—');
+  const heads = ['employee', 'owned', 'overdue', 'never', 'attempts', 'answered', 'noAnswer', 'rate', 'whatsapp', 'api', 'touched', 'enrolled', 'response'];
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead className="text-xs text-slate-500 bg-slate-50"><tr>{heads.map((h) => <th key={h} className={`px-2 py-2 font-medium ${h === 'employee' ? 'text-start' : 'text-center'}`}>{t(`enrollDash.cs.${h}`)}</th>)}</tr></thead>
+        <tbody className="divide-y divide-slate-100">
+          {staff.map((r) => (
+            <tr key={r.id}>
+              <td className="px-2 py-2 font-medium text-slate-800 whitespace-nowrap">{r.name}</td>
+              <td className="px-2 py-2 text-center tabular-nums">{num(r.owned)}</td>
+              <td className={`px-2 py-2 text-center tabular-nums ${r.overdue ? 'text-rose-600 font-bold' : ''}`}>{num(r.overdue)}</td>
+              <td className={`px-2 py-2 text-center tabular-nums ${r.neverContacted ? 'text-amber-600 font-bold' : ''}`}>{num(r.neverContacted)}</td>
+              <td className="px-2 py-2 text-center tabular-nums font-bold text-slate-900">{num(r.attempts)}</td>
+              <td className="px-2 py-2 text-center tabular-nums text-emerald-700">{num(r.answered)}</td>
+              <td className="px-2 py-2 text-center tabular-nums text-rose-600">{num(r.noAnswer)}</td>
+              <td className="px-2 py-2 text-center tabular-nums">{rate(r)}</td>
+              <td className="px-2 py-2 text-center tabular-nums font-bold text-slate-900">{num(r.whatsapp)}</td>
+              <td className="px-2 py-2 text-center tabular-nums text-emerald-700">{num(r.apiMessages)}</td>
+              <td className="px-2 py-2 text-center tabular-nums">{num(r.filesTouched)}</td>
+              <td className="px-2 py-2 text-center tabular-nums text-teal-700 font-medium">{num(r.enrolled)}</td>
+              <td className="px-2 py-2 text-center tabular-nums">{r.avgFirstResponseH == null ? '—' : t('enrollDash.cs.hours', { n: r.avgFirstResponseH })}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot className="border-t-2 border-slate-200 bg-slate-50 text-slate-900 font-bold">
+          <tr>
+            <td className="px-2 py-2">{t('enrollDash.cs.total')}</td>
+            {['owned', 'overdue', 'neverContacted', 'attempts', 'answered', 'noAnswer'].map((k) => <td key={k} className="px-2 py-2 text-center tabular-nums">{num(sum(k))}</td>)}
+            <td className="px-2 py-2 text-center tabular-nums">{sum('attempts') ? `${Math.round((100 * sum('answered')) / sum('attempts'))}%` : '—'}</td>
+            {['whatsapp', 'apiMessages', 'filesTouched', 'enrolled'].map((k) => <td key={k} className="px-2 py-2 text-center tabular-nums">{num(sum(k))}</td>)}
+            <td />
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
 export default function EnrollmentDashboard() {
   const { t } = useTranslation();
   const branches = useBranches();
+  const departments = useDepartments();
+  const deptName = (id) => departments.find((d) => d.id === id)?.name || id || t('platform.leads.schoolStage.OTHER');
   const settings = usePlatformSettings();
   const slaCfg = useSlaSettings();
   const [leads, setLeads] = useState(null);
@@ -87,6 +152,8 @@ export default function EnrollmentDashboard() {
   const [branch, setBranch] = useState('');
   const [track, setTrack] = useState('ALL'); // ALL | GENERAL | SPECIAL
   const [period, setPeriod] = useState('ALL');
+  const [perf, setPerf] = useState(null);
+  const [perfError, setPerfError] = useState(null);
   const [enroll, setEnroll] = useState(''); // '' | TERM2 | NEXT_YEAR | NONE
 
   useEffect(() => onSnapshot(collection(db, 'leads'), (s) => setLeads(s.docs.map((d) => ({ id: d.id, ...d.data() }))), () => setLeads([])), []);
@@ -102,6 +169,15 @@ export default function EnrollmentDashboard() {
     const d = new Date(n);
     return { ALL: 0, MONTH: new Date(d.getFullYear(), d.getMonth(), 1).getTime(), D90: n - 90 * DAY, YEAR: new Date(d.getFullYear(), 0, 1).getTime() }[period];
   }, [period]);
+
+  // Customer-service performance: computed on the server from the files' timelines.
+  useEffect(() => {
+    let live = true;
+    setPerf(null);
+    setPerfError(null);
+    httpsCallable(functions, 'enrollCsPerformance')({ since, branch }).then(({ data }) => { if (live) setPerf(data); }).catch((err) => { if (live) setPerfError(err.message); });
+    return () => { live = false; };
+  }, [since, branch]);
 
   // --- students -------------------------------------------------------------
   const stu = useMemo(() => {
@@ -179,6 +255,26 @@ export default function EnrollmentDashboard() {
     };
   }, [wData, branch, since]);
 
+  // The customers who were registered (the students of every enrolled file) by branch, school stage and curriculum.
+  const R = useMemo(() => {
+    const files = (leads || []).filter((l) => l.stage === 'ENROLLED' && (!branch || l.branch === branch)
+      && (track === 'ALL' || isSpecialLead(l) === (track === 'SPECIAL')) && (!enroll || (l.enrollFor || 'NONE') === enroll)
+      && (!since || tsMs(l.enrolledAt) >= since));
+    const rows = files.flatMap((l) => ((l.students || []).length ? l.students : [{}]).map((s) => ({ branch: l.branch || '', stage: s.grade ? schoolStageOf(s.grade) : 'OTHER', curriculum: s.curriculum || '' })));
+    const stages = SCHOOL_STAGES.filter((k) => rows.some((r) => r.stage === k));
+    const cell = (list) => Object.fromEntries(stages.map((k) => [k, list.filter((r) => r.stage === k).length]));
+    const branchIds = [...new Set(rows.map((r) => r.branch))].sort((a, b) => rows.filter((r) => r.branch === b).length - rows.filter((r) => r.branch === a).length);
+    const currIds = [...new Set(rows.map((r) => r.curriculum))].sort((a, b) => rows.filter((r) => r.curriculum === b).length - rows.filter((r) => r.curriculum === a).length);
+    return {
+      families: files.length, students: rows.length, stages,
+      byBranch: branchIds.map((b) => [b, rows.filter((r) => r.branch === b).length]),
+      byStage: stages.map((k) => [k, rows.filter((r) => r.stage === k).length]),
+      byCurriculum: currIds.map((c) => [c, rows.filter((r) => r.curriculum === c).length]),
+      branchMatrix: branchIds.map((b) => ({ key: b, cells: cell(rows.filter((r) => r.branch === b)) })),
+      currMatrix: currIds.map((c) => ({ key: c, cells: cell(rows.filter((r) => r.curriculum === c)) })),
+    };
+  }, [leads, branch, track, enroll, since]);
+
   const loading = leads === null || students === null;
   const periodLabel = (p) => t(`enrollDash.periods.${p}`);
   const chip = (active, onClick, label) => (
@@ -239,6 +335,30 @@ export default function EnrollmentDashboard() {
                 </button>
               ))}
             </div>
+          </Card>
+
+          <Card title={t('enrollDash.enrolled.title')} icon={UserCheck} tone="text-emerald-700" hint={t('enrollDash.enrolled.hint')}>
+            <div className="flex flex-wrap gap-6 mb-5">
+              <p className="text-3xl font-bold text-slate-900 tabular-nums">{num(R.students)}<span className="text-sm font-normal text-slate-400 ms-2">{t('enrollDash.enrolled.students')}</span></p>
+              <p className="text-3xl font-bold text-slate-900 tabular-nums">{num(R.families)}<span className="text-sm font-normal text-slate-400 ms-2">{t('enrollDash.enrolled.families')}</span></p>
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div><p className="text-xs font-bold text-slate-500 mb-2">{t('enrollDash.enrolled.byBranch')}</p><Bars rows={R.byBranch.map(([b, n]) => ({ key: b, label: branchName(b), value: n, color: 'bg-emerald-500' }))} total={R.students} empty={t('enrollDash.empty')} /></div>
+              <div><p className="text-xs font-bold text-slate-500 mb-2">{t('enrollDash.enrolled.byStage')}</p><Bars rows={R.byStage.map(([k, n]) => ({ key: k, label: t(`platform.leads.schoolStage.${k}`), value: n, color: 'bg-teal-500' }))} total={R.students} empty={t('enrollDash.empty')} /></div>
+              <div><p className="text-xs font-bold text-slate-500 mb-2">{t('enrollDash.enrolled.byCurriculum')}</p><Bars rows={R.byCurriculum.map(([c, n]) => ({ key: c || '—', label: deptName(c), value: n, color: 'bg-indigo-500' }))} total={R.students} empty={t('enrollDash.empty')} /></div>
+            </div>
+            {R.students > 0 && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+                <Matrix title={t('enrollDash.enrolled.matrixBranch')} stages={R.stages} rows={R.branchMatrix.map((r) => ({ ...r, label: branchName(r.key) }))} t={t} />
+                <Matrix title={t('enrollDash.enrolled.matrixCurriculum')} stages={R.stages} rows={R.currMatrix.map((r) => ({ ...r, label: deptName(r.key) }))} t={t} />
+              </div>
+            )}
+          </Card>
+
+          <Card title={t('enrollDash.cs.title')} icon={Headset} tone="text-sky-700" hint={t('enrollDash.cs.hint')}>
+            {perfError ? <p className="text-sm text-rose-600 py-4 text-center">{perfError}</p>
+              : !perf ? <div className="py-8 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+                : !perf.staff.length ? <p className="text-sm text-slate-400 py-4 text-center">{t('enrollDash.cs.empty')}</p> : <CsTable staff={perf.staff} t={t} />}
           </Card>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
