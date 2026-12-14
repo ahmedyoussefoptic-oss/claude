@@ -1751,7 +1751,8 @@
       "visitorNotice": "Staff notice of a new customer at reception",
       "visitFeedback": "Parent thank-you and rating after the visit",
       "leadNoAnswerInquiry": "No-answer message — new enquiry",
-      "leadNoAnswerQualified": "No-answer message — qualified"
+      "leadNoAnswerQualified": "No-answer message — qualified",
+      "enrollReport": "Registration follow-up report"
     },
     "guideTitle": "Suggested template texts to submit for approval",
     "guideIntro": "Create these four templates in the Taqnyat portal (Message Templates) with the names above, and wait for WhatsApp approval before enabling.",
@@ -1795,7 +1796,8 @@
     "clinicNoticeVars": "{{1}} student — {{2}} the subject (clinic visit / injury / health profile) — {{3}} branch — {{4}} the message (by the visit's decision: back to class / under observation / pick-up / hospital) — {{5}} the /health link. The message carries no medical detail. Plus the contact-the-branch button. Without it, the support or meeting notice template is used.",
     "visitorNoticeVars": "{{1}} the officer — {{2}} the subject (new-customer visit) — {{3}} branch — {{4}} the message (parent, students, reason for the visit and the meeting needed) — {{5}} the branch-visits page. Plus the contact-the-branch button. Sent to the academic or administrative officer when reception notifies them; never uses the parents' templates. If not set, the officer gets the in-system notice only.",
     "visitFeedbackVars": "{{1}} the student(s) — {{2}} the subject (your visit and rating) — {{3}} branch — {{4}} the thank-you text — {{5}} the rating page. Plus the contact-the-branch button. Sent to the parent automatically when a new customer's visit is ended; if not set it goes on the support or meetings notice template.",
-    "leadNoAnswerVars": "{{1}} the parent — {{2}} the student(s) — {{3}} the branch. Plus the contact-the-branch button. Sent with one click from a new customer's file when there is no answer: the enquiry template for files not yet qualified, the qualified one after that."
+    "leadNoAnswerVars": "{{1}} the parent — {{2}} the student(s) — {{3}} the branch. Plus the contact-the-branch button. Sent with one click from a new customer's file when there is no answer: the enquiry template for files not yet qualified, the qualified one after that.",
+    "enrollReportVars": "{{1}} the period — {{2}} new customers and conversion — {{3}} the enrolled by branch — {{4}} customer-service activity — {{5}} link to the full report. No buttons."
   },
   "contactBranch": {
     "loading": "Opening the branch chat...",
@@ -3299,7 +3301,11 @@
         "OTHER_SCHOOL": "Another school",
         "PERSONAL": "Personal",
         "OTHER": "Other"
-      }
+      },
+      "dateFrom": "From",
+      "dateTo": "To",
+      "clearDates": "Clear dates",
+      "dateHint": "Shown by the day the parent's decision was recorded; students with no decision yet are hidden while a date is set."
     },
     "settings": {
       "title": "Platform settings",
@@ -8014,7 +8020,8 @@
       "ALL": "All time",
       "MONTH": "This month",
       "D90": "Last 90 days",
-      "YEAR": "This year"
+      "YEAR": "This year",
+      "CUSTOM": "Custom range"
     },
     "kpi": {
       "students": "Current students",
@@ -8124,6 +8131,44 @@
       "response": "Avg first response",
       "hours": "{{n}} h",
       "total": "Total"
+    },
+    "from": "From",
+    "to": "To"
+  },
+  "enrollReport": {
+    "button": "Issue report",
+    "title": "Registration follow-up report",
+    "summary": "Summary",
+    "registrationType": "Registration type",
+    "conversionRate": "Conversion",
+    "line1": "New customers {{leads}} (open {{open}}, enrolled {{enrolled}}, lost {{lost}}) · conversion {{rate}}",
+    "line2": "Enrolled {{students}} students from {{families}} families: {{branches}}",
+    "line3": "Call attempts {{attempts}}, WhatsApp {{whatsapp}}, follow-ups late {{overdue}}, never contacted {{never}}",
+    "line3None": "No customer-service data",
+    "modal": {
+      "title": "Issue the registration follow-up report",
+      "period": "Period",
+      "recipients": "Send the report on WhatsApp to (optional)",
+      "search": "Find a user",
+      "noPhone": "no mobile",
+      "noUsers": "No users.",
+      "hint": "The link goes to the mobile on the account's profile, the way the daily reports do but only when you press send. «Get the link only» sends nothing.",
+      "linkOnly": "Get the link only",
+      "send": "Issue and send ({{n}})",
+      "confirm": "Send the report on WhatsApp to {{n}} users?",
+      "issued": "The report is issued (its link works for 30 days):",
+      "copy": "Copy",
+      "copied": "Copied",
+      "open": "Open",
+      "sent": "Sent to {{sent}}; failed for {{failed}}.",
+      "noTemplate": "Not sent: the «registration report» template is not set in the WhatsApp settings yet. The link is ready to copy.",
+      "skipped": "No mobile on the account of: {{names}}"
+    },
+    "page": {
+      "period": "Period",
+      "issued": "Issued {{at}}",
+      "print": "Print",
+      "note": "Counts only; no names, phones or IDs. The link expires after 30 days."
     }
   }
 }

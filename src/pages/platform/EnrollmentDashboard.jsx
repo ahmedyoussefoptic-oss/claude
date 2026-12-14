@@ -3,10 +3,14 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { collection, getDocs, onSnapshot } from 'firebase/firestore';
 import {
-  Headset, GaugeCircle, GraduationCap, UserPlus, Target, UserCheck, UserX, FileMinus2, Share2, Filter, TrendingUp, Building2, ArrowLeft, Loader2, AlertTriangle, CalendarRange,
+  Headset, FileText, GaugeCircle, GraduationCap, UserPlus, Target, UserCheck, UserX, FileMinus2, Share2, Filter, TrendingUp, Building2, ArrowLeft, Loader2, AlertTriangle, CalendarRange,
 } from 'lucide-react';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../../config/firebase';
+import useAuthStore from '../../stores/useAuthStore';
+import { canOverrideVisit } from '../../config/adminPermissions';
+import { makeEnrollReport } from '../../utils/enrollReport';
+import EnrollReportModal from '../../components/platform/EnrollReportModal';
 import { useBranches, useDepartments } from '../../hooks/useOrgData';
 import { schoolStageOf, SCHOOL_STAGES } from '../../utils/leadStudents';
 import { useSlaSettings } from '../../utils/businessTime';
@@ -15,6 +19,7 @@ import { callW, W_STATUSES, W_ACTIVE } from '../../config/withdrawals';
 import { W_REASON_AR } from '../../utils/withdrawalForm';
 import { leadOpen, reached, stageOverdue, followUpOverdue, tsMs } from '../../components/platform/leadUtils';
 import PageHero from '../../components/common/PageHero';
+import { btn } from '../../components/platform/ui';
 
 // «متابعة التسجيلات» — the owner's registration dashboard: the school's
 // current students, new customers and where they come from, prospects and
@@ -27,7 +32,7 @@ const SOURCE_COLORS = {
 };
 const W_PATH = ['NEW', 'THINKING', 'EXEC', 'APPROVED', 'READY', 'HANDED'];
 const W_BAR = { NEW: 'bg-sky-500', THINKING: 'bg-amber-500', EXEC: 'bg-violet-500', APPROVED: 'bg-indigo-500', READY: 'bg-teal-500', HANDED: 'bg-slate-600', RETAINED: 'bg-emerald-500', CANCELLED: 'bg-slate-300' };
-const PERIODS = ['ALL', 'MONTH', 'D90', 'YEAR'];
+const PERIODS = ['ALL', 'MONTH', 'D90', 'YEAR', 'CUSTOM'];
 const DAY = 86400e3;
 
 const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '—');
@@ -140,6 +145,7 @@ function CsTable({ staff, t }) {
 
 export default function EnrollmentDashboard() {
   const { t } = useTranslation();
+  const { userData } = useAuthStore();
   const branches = useBranches();
   const departments = useDepartments();
   const deptName = (id) => departments.find((d) => d.id === id)?.name || id || t('platform.leads.schoolStage.OTHER');
@@ -152,6 +158,9 @@ export default function EnrollmentDashboard() {
   const [branch, setBranch] = useState('');
   const [track, setTrack] = useState('ALL'); // ALL | GENERAL | SPECIAL
   const [period, setPeriod] = useState('ALL');
+  const [from, setFrom] = useState(''); // CUSTOM period: start and end day (YYYY-MM-DD)
+  const [to, setTo] = useState('');
+  const [reportOpen, setReportOpen] = useState(false);
   const [perf, setPerf] = useState(null);
   const [perfError, setPerfError] = useState(null);
   const [enroll, setEnroll] = useState(''); // '' | TERM2 | NEXT_YEAR | NONE
@@ -167,17 +176,21 @@ export default function EnrollmentDashboard() {
   const since = useMemo(() => {
     const n = Date.now();
     const d = new Date(n);
+    if (period === 'CUSTOM') return from ? new Date(`${from}T00:00:00`).getTime() : 0;
     return { ALL: 0, MONTH: new Date(d.getFullYear(), d.getMonth(), 1).getTime(), D90: n - 90 * DAY, YEAR: new Date(d.getFullYear(), 0, 1).getTime() }[period];
-  }, [period]);
+  }, [period, from]);
+  // The end of the chosen range (0 = until now).
+  const until = useMemo(() => (period === 'CUSTOM' && to ? new Date(`${to}T23:59:59.999`).getTime() : 0), [period, to]);
+  const inRange = (ms) => (!since || ms >= since) && (!until || ms <= until);
 
   // Customer-service performance: computed on the server from the files' timelines.
   useEffect(() => {
     let live = true;
     setPerf(null);
     setPerfError(null);
-    httpsCallable(functions, 'enrollCsPerformance')({ since, branch }).then(({ data }) => { if (live) setPerf(data); }).catch((err) => { if (live) setPerfError(err.message); });
+    httpsCallable(functions, 'enrollCsPerformance')({ since, until, branch }).then(({ data }) => { if (live) setPerf(data); }).catch((err) => { if (live) setPerfError(err.message); });
     return () => { live = false; };
-  }, [since, branch]);
+  }, [since, until, branch]);
 
   // --- students -------------------------------------------------------------
   const stu = useMemo(() => {
@@ -192,7 +205,7 @@ export default function EnrollmentDashboard() {
     const all = (leads || []).filter((l) => (!branch || l.branch === branch)
       && (track === 'ALL' || isSpecialLead(l) === (track === 'SPECIAL'))
       && (!enroll || (l.enrollFor || 'NONE') === enroll)
-      && (!since || tsMs(l.createdAt) >= since));
+      && inRange(tsMs(l.createdAt)));
     const open = all.filter(leadOpen);
     const enrolled = all.filter((l) => l.stage === 'ENROLLED');
     const lost = all.filter((l) => l.sideStatus === 'LOST');
@@ -223,23 +236,23 @@ export default function EnrollmentDashboard() {
       lostAt: LEAD_STAGES.map((s) => [s, lost.filter((l) => l.stage === s).length]).filter(([, n]) => n),
       lostBySource: Object.entries(countBy(lost, (l) => l.source || 'OTHER')).sort((a, b) => b[1] - a[1]),
     };
-  }, [leads, branch, track, enroll, since, settings, slaCfg]);
+  }, [leads, branch, track, enroll, since, until, settings, slaCfg]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // New customers by what they register for (the filter above is not applied, so the three can be compared).
   const E = useMemo(() => {
-    const base = (leads || []).filter((l) => (!branch || l.branch === branch) && (track === 'ALL' || isSpecialLead(l) === (track === 'SPECIAL')) && (!since || tsMs(l.createdAt) >= since));
+    const base = (leads || []).filter((l) => (!branch || l.branch === branch) && (track === 'ALL' || isSpecialLead(l) === (track === 'SPECIAL')) && inRange(tsMs(l.createdAt)));
     return [...ENROLL_FOR, 'NONE'].map((k) => {
       const list = base.filter((l) => (l.enrollFor || 'NONE') === k);
       const sources = Object.entries(countBy(list, (l) => l.source || 'OTHER')).sort((a, b) => b[1] - a[1]).slice(0, 3);
       return { k, total: list.length, share: pct(list.length, base.length), open: list.filter(leadOpen).length, enrolled: list.filter((l) => l.stage === 'ENROLLED').length, lost: list.filter((l) => l.sideStatus === 'LOST').length, visited: list.filter((l) => reached(l, 'VISITED')).length, sources };
     });
-  }, [leads, branch, track, since]);
+  }, [leads, branch, track, since, until]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- withdrawals ----------------------------------------------------------
   const W = useMemo(() => {
     if (!wData) return null;
-    const reqs = (wData.requests || []).filter((r) => (!branch || r.student?.branch === branch) && (!since || r.createdAt >= since));
-    const withdrawn = (wData.withdrawn || []).filter((x) => (!branch || x.branch === branch) && (!since || x.withdrawnAt >= since));
+    const reqs = (wData.requests || []).filter((r) => (!branch || r.student?.branch === branch) && inRange(r.createdAt));
+    const withdrawn = (wData.withdrawn || []).filter((x) => (!branch || x.branch === branch) && inRange(x.withdrawnAt));
     const status = countBy(reqs, (r) => r.status);
     const counted = reqs.filter((r) => r.status !== 'CANCELLED');
     const reasons = Object.entries(counted.reduce((m, r) => { (r.reasons || []).forEach((k) => { m[k] = (m[k] || 0) + 1; }); return m; }, {})).sort((a, b) => b[1] - a[1]);
@@ -253,13 +266,13 @@ export default function EnrollmentDashboard() {
       late: reqs.filter((r) => (r.status === 'NEW' && !r.contacts?.length && Date.now() - r.createdAt > DAY) || (r.status === 'THINKING' && r.decision?.followUpAt && r.decision.followUpAt < Date.now())).length,
       byBranch: Object.entries(countBy(counted, (r) => r.student?.branch || '—')).sort((a, b) => b[1] - a[1]),
     };
-  }, [wData, branch, since]);
+  }, [wData, branch, since, until]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The customers who were registered (the students of every enrolled file) by branch, school stage and curriculum.
   const R = useMemo(() => {
     const files = (leads || []).filter((l) => l.stage === 'ENROLLED' && (!branch || l.branch === branch)
       && (track === 'ALL' || isSpecialLead(l) === (track === 'SPECIAL')) && (!enroll || (l.enrollFor || 'NONE') === enroll)
-      && (!since || tsMs(l.enrolledAt) >= since));
+      && inRange(tsMs(l.enrolledAt)));
     const rows = files.flatMap((l) => ((l.students || []).length ? l.students : [{}]).map((s) => ({ branch: l.branch || '', stage: s.grade ? schoolStageOf(s.grade) : 'OTHER', curriculum: s.curriculum || '' })));
     const stages = SCHOOL_STAGES.filter((k) => rows.some((r) => r.stage === k));
     const cell = (list) => Object.fromEntries(stages.map((k) => [k, list.filter((r) => r.stage === k).length]));
@@ -273,10 +286,22 @@ export default function EnrollmentDashboard() {
       branchMatrix: branchIds.map((b) => ({ key: b, cells: cell(rows.filter((r) => r.branch === b)) })),
       currMatrix: currIds.map((c) => ({ key: c, cells: cell(rows.filter((r) => r.curriculum === c)) })),
     };
-  }, [leads, branch, track, enroll, since]);
+  }, [leads, branch, track, enroll, since, until]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loading = leads === null || students === null;
   const periodLabel = (p) => t(`enrollDash.periods.${p}`);
+
+  // The report of what is on screen, built when the owner / a system admin opens «إصدار تقرير».
+  const report = useMemo(() => {
+    if (!reportOpen) return null;
+    const periodText = period === 'CUSTOM' ? `\u2066${from || '…'} – ${to || '…'}\u2069` : periodLabel(period); // isolated so the dates keep their order inside Arabic text
+    const filters = [
+      branch ? `${t('common.branch')}: ${branchName(branch)}` : '',
+      track !== 'ALL' ? t(`enrollDash.track.${track}`) : '',
+      enroll ? t(`platform.enrollFor.${enroll}`) : '',
+    ].filter(Boolean);
+    return makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf, branchName, deptName, reasonLabel: (k) => W_REASON_AR[k] || k });
+  }, [reportOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const chip = (active, onClick, label) => (
     <button key={label} onClick={onClick} className={`px-3 py-1.5 rounded-lg text-sm whitespace-nowrap transition-colors ${active ? 'bg-primary text-white font-medium' : 'text-slate-600 hover:bg-slate-100'}`}>{label}</button>
   );
@@ -285,7 +310,15 @@ export default function EnrollmentDashboard() {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
-      <PageHero icon={GaugeCircle} title={t('enrollDash.title')} subtitle={t('enrollDash.subtitle')} />
+      <PageHero
+        icon={GaugeCircle}
+        title={t('enrollDash.title')}
+        subtitle={t('enrollDash.subtitle')}
+        actions={canOverrideVisit(userData) ? (
+          <button type="button" onClick={() => setReportOpen(true)} disabled={loading || (!perf && !perfError)} className={btn.primary}><FileText className="w-4 h-4" />{t('enrollReport.button')}</button>
+        ) : null}
+      />
+      {reportOpen && report && <EnrollReportModal report={report} onClose={() => setReportOpen(false)} />}
 
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-3 flex flex-wrap items-center gap-2">
         <span className="text-sm text-slate-500 flex items-center gap-1.5 px-1"><Filter className="w-4 h-4" />{t('enrollDash.filters')}</span>
@@ -301,6 +334,12 @@ export default function EnrollmentDashboard() {
         <span className="w-px h-6 bg-slate-200 mx-1" />
         <CalendarRange className="w-4 h-4 text-slate-400" />
         {PERIODS.map((p) => chip(period === p, () => setPeriod(p), periodLabel(p)))}
+        {period === 'CUSTOM' && (
+          <span className="flex items-center gap-1.5 text-sm text-slate-600">
+            <label className="flex items-center gap-1">{t('enrollDash.from')}<input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className="px-2 py-1 border border-slate-200 rounded-lg text-sm bg-white" /></label>
+            <label className="flex items-center gap-1">{t('enrollDash.to')}<input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className="px-2 py-1 border border-slate-200 rounded-lg text-sm bg-white" /></label>
+          </span>
+        )}
         <span className="w-px h-6 bg-slate-200 mx-1" />
         {['', ...ENROLL_FOR, 'NONE'].map((k) => chip(enroll === k, () => setEnroll(k), k ? t(`platform.enrollFor.${k}`) : t('platform.enrollFor.all')))}
       </div>

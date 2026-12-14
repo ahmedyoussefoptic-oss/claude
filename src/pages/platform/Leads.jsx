@@ -104,7 +104,7 @@ export default function Leads() {
   const card = (l) => {
     const late = isLate(l);
     return (
-      <div key={l.id} role="button" tabIndex={0} onClick={() => setOpenId(l.id)} onKeyDown={(e) => { if (e.key === 'Enter') setOpenId(l.id); }} className={`relative w-full cursor-pointer text-start bg-white border rounded-xl p-3 shadow-sm hover:shadow-md transition ${late ? 'border-rose-200' : 'border-slate-100'}`}>
+      <div key={l.id} role="button" tabIndex={0} onClick={() => setOpenId(l.id)} onKeyDown={(e) => { if (e.key === 'Enter') setOpenId(l.id); }} className={`relative w-full cursor-pointer text-start border rounded-xl p-3 shadow-sm hover:shadow-md transition ${l.stage === 'ENROLLED' ? 'bg-emerald-50 border-emerald-300' : `bg-white ${late ? 'border-rose-200' : 'border-slate-100'}`}`}>
         <p className="font-medium text-slate-900 text-sm flex items-center gap-1.5">{(l.students || []).map((s) => s.name).filter(Boolean).join('، ') || l.parentName}{late && <AlertTriangle className="w-3.5 h-3.5 text-rose-500 shrink-0" />}</p>
         <p className="text-xs text-slate-600 mt-0.5">{t('platform.leads.cardParent')}: {l.parentName}</p>
         <p className="text-xs text-slate-500 mt-0.5" dir="ltr">{(l.students || []).map((s) => s.grade).filter(Boolean).join(' · ') || '—'}</p>
@@ -200,14 +200,14 @@ export default function Leads() {
                   </tr></thead>
                   <tbody className="divide-y divide-slate-100">
                     {shown.map((l) => (
-                      <tr key={l.id} onClick={() => setOpenId(l.id)} className={`cursor-pointer hover:bg-slate-50 ${isLate(l) ? 'bg-rose-50/40' : ''}`}>
+                      <tr key={l.id} onClick={() => setOpenId(l.id)} className={`cursor-pointer ${l.stage === 'ENROLLED' ? 'bg-emerald-50 hover:bg-emerald-100/70' : `hover:bg-slate-50 ${isLate(l) ? 'bg-rose-50/40' : ''}`}`}>
                         <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={picked.includes(l.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, l.id] : p.filter((x) => x !== l.id)))} /></td>
                         <td className="px-3 py-2 font-mono text-xs text-slate-500" dir="ltr">{l.code}</td>
                         <td className="px-3 py-2"><p className="font-medium text-slate-900">{l.parentName}</p><p className="text-xs text-slate-400"><PhoneLink phone={l.phone} onCall={() => logLeadTouch(l.id, 'DIAL', { byId: user?.uid, byName: userData?.name, text: t('platform.leads.touchText.DIAL') })} /></p></td>
                         <td className="px-3 py-2 text-slate-600">{(l.students || []).map((s, i) => { const m = studentMeta(s); return <div key={i}>{`${s.name || ''} ${s.grade || ''}`.trim()}{m.length > 0 && <p className="text-[11px] text-slate-400">{m.map((x, j) => (/^\d{6,}$/.test(x) ? <span key={j} dir="ltr" className="font-mono">{j ? ' · ' : ''}{x}</span> : `${j ? ' · ' : ''}${x}`))}</p>}</div>; })}</td>
                         <td className="px-3 py-2 text-slate-600">{branchName(l.branch)}</td>
                         <td className="px-3 py-2">{l.enrollFor ? <Pill className={ENROLL_FOR_STYLES[l.enrollFor]}>{t(`platform.enrollFor.${l.enrollFor}`)}</Pill> : <span className="text-slate-400">—</span>}</td>
-                        <td className="px-3 py-2"><span className="inline-flex items-center gap-1.5 text-xs"><span className={`w-2 h-2 rounded-full ${STAGE_COLORS[l.stage]}`} />{t(`platform.leads.stages.${l.stage}`)}</span>{l.sideStatus && <Pill className={`${SIDE_STYLES[l.sideStatus]} border-transparent mr-1`}>{t(`platform.leads.side.${l.sideStatus}`)}</Pill>}</td>
+                        <td className="px-3 py-2"><span className={`inline-flex items-center gap-1.5 text-xs ${l.stage === 'ENROLLED' ? 'text-emerald-700 font-semibold' : ''}`}><span className={`w-2 h-2 rounded-full ${STAGE_COLORS[l.stage]}`} />{t(`platform.leads.stages.${l.stage}`)}</span>{l.sideStatus && <Pill className={`${SIDE_STYLES[l.sideStatus]} border-transparent mr-1`}>{t(`platform.leads.side.${l.sideStatus}`)}</Pill>}</td>
                         <td className="px-3 py-2 text-slate-600">{t(`platform.leads.sources.${l.source}`, l.source)}</td>
                         <td className="px-3 py-2 text-slate-600">{l.assignedToName || '—'}</td>
                         <td className={`px-3 py-2 text-xs ${followUpOverdue(l, now) ? 'text-rose-600 font-medium' : 'text-slate-500'}`} dir="ltr">{l.nextFollowUp?.toDate ? format(l.nextFollowUp.toDate(), 'yyyy-MM-dd HH:mm') : '—'}{followUpOverdue(l, now) && lateText(l) && <span className="block text-[11px]" dir="rtl">{lateText(l)}</span>}</td>

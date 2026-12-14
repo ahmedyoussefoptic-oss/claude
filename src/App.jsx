@@ -64,6 +64,7 @@ import VisitFeedback from './pages/VisitFeedback';
 import VisitChange from './pages/VisitChange';
 import BranchReport from './pages/BranchReport';
 import CallsReport from './pages/CallsReport';
+import EnrollReportPage from './pages/EnrollReportPage';
 import Withdrawals from './pages/platform/Withdrawals';
 import { canSeeWithdrawals } from './config/withdrawals';
 import { canSeeClinic } from './config/clinic';
@@ -156,6 +157,7 @@ function App() {
         <Route path="/health" element={<ClinicParent />} />
         <Route path="/branch-report/:token" element={<BranchReport />} />
         <Route path="/calls-report/:token" element={<CallsReport />} />
+        <Route path="/enrollment-report/:token" element={<EnrollReportPage />} />
         <Route path="/sped/:formId" element={<SpecialEducationForm />} />
         <Route path="/join" element={<JoinInquiry />} />
         <Route path="/school-visit" element={<SchoolVisitRequest />} />

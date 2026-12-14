@@ -8893,6 +8893,11 @@ Object.assign(exports, require("./callReport")({
   db, Timestamp, HttpsError, onCall, onSchedule, crypto, taqnyatSend, waParam, toIntlNumber,
   WA_API_ENABLED, WA_SECRETS, PUBLIC_APP_URL, SCHOOL_NAME, riyadhDay: () => riyadhDay(),
 }));
+// «تقرير متابعة التسجيلات» — issued and sent by hand, see functions/enrollReport.js.
+Object.assign(exports, require("./enrollReport")({
+  db, Timestamp, HttpsError, onCall, crypto, taqnyatSend, waParam, toIntlNumber,
+  WA_API_ENABLED, WA_SECRETS, PUBLIC_APP_URL, canOverrideVisit,
+}));
 // «المشتريات» — see functions/procurement.js.
 // The reminder's link: the parent moves their new-customer visit.
 Object.assign(exports, require("./visitChange")({

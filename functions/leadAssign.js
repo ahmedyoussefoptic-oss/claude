@@ -113,6 +113,7 @@ module.exports = function leadAssignModule(d) {
     const nowMs = Date.now();
     const since = Math.max(Number(request.data?.since) || 0, nowMs - 400 * 86400e3);
     const branch = typeof request.data?.branch === "string" ? request.data.branch : "";
+    const until = Number(request.data?.until) > 0 ? Number(request.data.until) : 0; // end of a custom range (0 = until now)
     const sinceTs = Timestamp.fromMillis(since);
     const [users, snap] = await Promise.all([loadActiveUsers(), db.collection("leads").get()]);
     const leads = snap.docs.map((x) => ({ id: x.id, ...x.data() })).filter((l) => !branch || l.branch === branch);
@@ -129,15 +130,15 @@ module.exports = function leadAssignModule(d) {
         if (ms(l.nextFollowUp) && ms(l.nextFollowUp) < nowMs) r.overdue++;
         if (!l.lastContactAt && !l.callActivityAt) r.neverContacted++;
       }
-      if (l.stage === "ENROLLED" && ms(l.enrolledAt) >= since) r.enrolled++;
-      if (ms(l.firstResponseAt) >= since && ms(l.createdAt)) { r.responseSum += Math.max(0, ms(l.firstResponseAt) - ms(l.createdAt)); r.responseN++; }
+      if (l.stage === "ENROLLED" && ms(l.enrolledAt) >= since && (!until || ms(l.enrolledAt) <= until)) r.enrolled++;
+      if (ms(l.firstResponseAt) >= since && (!until || ms(l.firstResponseAt) <= until) && ms(l.createdAt)) { r.responseSum += Math.max(0, ms(l.firstResponseAt) - ms(l.createdAt)); r.responseN++; }
     }
     // activity in the period
     const touched = leads.filter((l) => ms(l.callActivityAt) >= since || ms(l.lastContactAt) >= since);
     for (let i = 0; i < touched.length; i += 20) {
       await Promise.all(touched.slice(i, i + 20).map(async (l) => {
         const acts = (await db.collection("leads").doc(l.id).collection("activity").where("at", ">=", sinceTs).get()).docs
-          .map((x) => x.data()).filter((x) => x.byId && TOUCHES.includes(x.type)).sort((x, y) => ms(x.at) - ms(y.at));
+          .map((x) => x.data()).filter((x) => x.byId && TOUCHES.includes(x.type) && (!until || ms(x.at) <= until)).sort((x, y) => ms(x.at) - ms(y.at));
         const people = acts.reduce((m, x) => { (m[x.byId] ||= []).push(x); return m; }, {});
         for (const [uid, list] of Object.entries(people)) {
           const r = rows[uid];

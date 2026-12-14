@@ -29,6 +29,7 @@ export const DEFAULT_WA_API = {
     visitorNotice: '', // empty until approved: a new customer's officers get the in-system notice only
     clinicNotice: '', // empty: clinic messages go on the support / meeting notice template
     withdrawalNotice: '', // empty: withdrawal messages go on the support / meeting notice template
+    enrollReport: '', // empty: the registration report's link is still issued, but not sent, until its template is approved
     callDailyReport: '', // empty: the call centre's daily report is not sent until its template is approved
     leadNoAnswerInquiry: '', // empty until approved: the no-answer WhatsApp for a file still at «استفسار جديد»
     leadNoAnswerQualified: '', // empty until approved: the no-answer WhatsApp for a qualified file

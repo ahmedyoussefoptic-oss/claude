@@ -31,6 +31,8 @@ export default function CurrentStudents() {
   const [section, setSection] = useState('');
   const [intent, setIntent] = useState('');
   const [term, setTerm] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [limitN, setLimitN] = useState(PAGE);
   const [openId, setOpenId] = useState(null);
   const [saving, setSaving] = useState(null);
@@ -54,10 +56,15 @@ export default function CurrentStudents() {
     if (grade && rosterGrade(s) !== grade) return false;
     if (section && s.stageName !== section) return false;
     if (intent && (reenroll[s.nationalId]?.intent || 'NO_RESPONSE') !== intent) return false;
+    if (tab === 'reenroll' && (dateFrom || dateTo)) {
+      // The day the parent's decision was recorded; students with no decision yet have no date.
+      const at = reenroll[s.nationalId]?.updatedAt?.toMillis?.() || 0;
+      if (!at || (dateFrom && at < new Date(`${dateFrom}T00:00:00`).getTime()) || (dateTo && at > new Date(`${dateTo}T23:59:59.999`).getTime())) return false;
+    }
     const q = term.trim();
     if (q && !`${s.name} ${s.nameAr || ''} ${s.nationalId} ${s.className} ${s.mobile} ${s.parentNationalId || ''}`.toLowerCase().includes(q.toLowerCase())) return false;
     return true;
-  }).sort((a, b) => GRADE_ORDER.indexOf(rosterGrade(a)) - GRADE_ORDER.indexOf(rosterGrade(b)) || String(a.className).localeCompare(String(b.className)) || String(a.name).localeCompare(String(b.name), 'ar')), [students, branch, grade, section, intent, term, reenroll]); // eslint-disable-line react-hooks/exhaustive-deps
+  }).sort((a, b) => GRADE_ORDER.indexOf(rosterGrade(a)) - GRADE_ORDER.indexOf(rosterGrade(b)) || String(a.className).localeCompare(String(b.className)) || String(a.name).localeCompare(String(b.name), 'ar')), [students, branch, grade, section, intent, term, reenroll, tab, dateFrom, dateTo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const intentOf = (s) => reenroll[s.nationalId]?.intent || 'NO_RESPONSE';
   const counts = Object.fromEntries(REENROLL_INTENTS.map((i) => [i, filtered.filter((s) => intentOf(s) === i).length]));
@@ -139,6 +146,13 @@ export default function CurrentStudents() {
           {sel(branch, setBranch, branches.map((b) => [b.id, b.name]), t('common.allBranches'))}
           {sel(grade, setGrade, GRADE_ORDER.map((g) => [g, g]), t('platform.students.allGrades'))}
           {sel(section, setSection, sections.map((s) => [s, s]), t('platform.students.allSections'))}
+          {tab === 'reenroll' && (
+            <span className="flex items-center gap-1.5 text-sm text-slate-600" title={t('platform.reenroll.dateHint')}>
+              <label className="flex items-center gap-1">{t('platform.reenroll.dateFrom')}<input type="date" value={dateFrom} max={dateTo || undefined} onChange={(e) => { setDateFrom(e.target.value); setLimitN(PAGE); }} className="px-2 py-1 border border-slate-200 rounded-lg text-sm bg-white" /></label>
+              <label className="flex items-center gap-1">{t('platform.reenroll.dateTo')}<input type="date" value={dateTo} min={dateFrom || undefined} onChange={(e) => { setDateTo(e.target.value); setLimitN(PAGE); }} className="px-2 py-1 border border-slate-200 rounded-lg text-sm bg-white" /></label>
+              {(dateFrom || dateTo) && <button type="button" onClick={() => { setDateFrom(''); setDateTo(''); }} className="text-xs text-primary hover:underline">{t('platform.reenroll.clearDates')}</button>}
+            </span>
+          )}
           <span className="text-sm text-slate-500 mr-auto">{t('platform.students.count', { n: filtered.length })}</span>
         </div>
 

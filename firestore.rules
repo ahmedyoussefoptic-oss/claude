@@ -636,6 +636,8 @@ service cloud.firestore {
         'branchReports',
         // Call centre daily reports: read and written only by functions/callReport.js.
         'callReports',
+        // Registration-follow-up reports issued by hand: read and written only by functions/enrollReport.js.
+        'enrollReports',
         // Meta ad forms already taken in: written only by functions/metaLeads.js.
         'metaLeadIds'
       ]);
