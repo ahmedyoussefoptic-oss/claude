@@ -19,3 +19,31 @@ export function studentSearchText(s, { stageLabel, curriculumName }) {
 
 // Digits only (Arabic-Indic digits too), at most 15.
 export const cleanNationalId = (v) => String(v || '').replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0)).replace(/\D/g, '').slice(0, 15);
+
+// Same school typed in different ways (spelling of أ/ا, ى/ي, ة/ه, diacritics, spaces, the word «مدرسة»)
+// counts as one.
+const schoolKey = (v) => String(v || '').toLowerCase()
+  .replace(/[ً-ٰٟـ]/g, '')
+  .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+  .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+  .replace(/(^|\s)(مدرسه|مدارس|school)(?=\s|$)/g, ' ')
+  .replace(/\s+/g, ' ').trim();
+
+// The previous schools the new customers' students come from, most frequent first:
+// [[name, students], …]. The name shown is the spelling typed most often.
+export function topPreviousSchools(leads, limit = 10) {
+  const groups = new Map();
+  (leads || []).forEach((l) => (l.students || []).forEach((s) => {
+    const raw = String(s.currentSchool || '').replace(/\s+/g, ' ').trim();
+    const key = schoolKey(raw);
+    if (!key) return;
+    const g = groups.get(key) || { n: 0, spell: new Map() };
+    g.n += 1;
+    g.spell.set(raw, (g.spell.get(raw) || 0) + 1);
+    groups.set(key, g);
+  }));
+  return [...groups.values()]
+    .map((g) => [[...g.spell.entries()].sort((a, b) => b[1] - a[1])[0][0], g.n])
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ar'))
+    .slice(0, limit);
+}

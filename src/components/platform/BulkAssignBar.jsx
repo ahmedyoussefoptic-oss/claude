@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { httpsCallable } from 'firebase/functions';
-import { UserCheck, Loader2, X, ListOrdered } from 'lucide-react';
+import { UserCheck, Loader2, X, ListOrdered, Trash2 } from 'lucide-react';
 import { functions } from '../../config/firebase';
 import { useUsers } from '../../hooks/useUsers';
 import useAuthStore from '../../stores/useAuthStore';
@@ -54,6 +54,21 @@ export default function BulkAssignBar({ ids, onClear }) {
     }
   };
 
+  const remove = async () => {
+    if (!window.confirm(t('platform.leads.bulk.deleteConfirm', { count: ids.length }))) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const { data } = await httpsCallable(functions, 'bulkDeleteLeads')({ leadIds: ids });
+      setMsg({ ok: !data.failed, text: `${t('platform.leads.bulk.deleteDone', { deleted: data.deleted })}${data.failed ? ` — ${t('platform.leads.bulk.deleteFailed', { failed: data.failed })}` : ''}` });
+      onClear();
+    } catch (err) {
+      setMsg({ ok: false, text: err.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (!ids.length && !msg) return null;
   return (
     <div className="mx-4 mt-3 flex flex-wrap items-center gap-2 bg-primary/5 border border-primary/20 rounded-xl px-3 py-2 text-sm">
@@ -72,6 +87,7 @@ export default function BulkAssignBar({ ids, onClear }) {
           </select>
           <button type="button" disabled={!stage || busy} onClick={moveStage} className={btn.ghost}><ListOrdered className="w-4 h-4" />{t('platform.leads.bulk.stageApply')}</button>
         </>}
+        {canStage && <button type="button" disabled={busy} onClick={remove} className={btn.danger}><Trash2 className="w-4 h-4" />{t('platform.leads.bulk.delete')}</button>}
         <button type="button" onClick={onClear} className={btn.ghost}><X className="w-4 h-4" />{t('platform.leads.bulk.clear')}</button>
       </>}
       {msg && <span className={msg.ok ? 'text-emerald-700' : 'text-rose-600'}>{msg.text}</span>}

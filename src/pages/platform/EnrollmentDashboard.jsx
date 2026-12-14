@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { collection, getDocs, onSnapshot } from 'firebase/firestore';
 import {
-  Headset, FileText, GaugeCircle, GraduationCap, UserPlus, Target, UserCheck, UserX, FileMinus2, Share2, Filter, TrendingUp, Building2, ArrowLeft, Loader2, AlertTriangle, CalendarRange,
+  Headset, FileText, GaugeCircle, GraduationCap, UserPlus, Target, UserCheck, UserX, FileMinus2, Share2, Filter, TrendingUp, Building2, School, ArrowLeft, Loader2, AlertTriangle, CalendarRange,
 } from 'lucide-react';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../../config/firebase';
@@ -12,7 +12,7 @@ import { canOverrideVisit } from '../../config/adminPermissions';
 import { makeEnrollReport } from '../../utils/enrollReport';
 import EnrollReportModal from '../../components/platform/EnrollReportModal';
 import { useBranches, useDepartments } from '../../hooks/useOrgData';
-import { schoolStageOf, SCHOOL_STAGES } from '../../utils/leadStudents';
+import { schoolStageOf, SCHOOL_STAGES, topPreviousSchools } from '../../utils/leadStudents';
 import { useSlaSettings } from '../../utils/businessTime';
 import { usePlatformSettings, isSpecialLead, ENROLL_FOR, ENROLL_FOR_STYLES, LEAD_STAGES, LOSS_REASONS, LEAD_SOURCES, INTEREST_LEVELS, STAGE_COLORS } from '../../config/platform';
 import { callW, W_STATUSES, W_ACTIVE } from '../../config/withdrawals';
@@ -226,6 +226,7 @@ export default function EnrollmentDashboard() {
     });
     return {
       all, open, enrolled, lost, sources: [...sources, ...(other ? [['OTHER', other]] : [])].sort((a, b) => b[1] - a[1]), funnel, months,
+      schools: topPreviousSchools(all, 10), schoolsEnrolled: topPreviousSchools(enrolled, 10),
       unqualified: all.filter((l) => l.sideStatus === 'UNQUALIFIED').length,
       postponed: open.filter((l) => l.sideStatus === 'POSTPONED').length,
       waitlist: open.filter((l) => l.sideStatus === 'WAITLIST').length,
@@ -440,6 +441,19 @@ export default function EnrollmentDashboard() {
               </div>
             </Card>
           </div>
+
+          <Card title={t('enrollDash.schools.title')} icon={School} tone="text-violet-700" hint={t('enrollDash.schools.hint')}>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div>
+                <p className="text-xs font-bold text-slate-500 mb-2">{t('enrollDash.schools.all')}</p>
+                <Bars rows={L.schools.map(([n, c]) => ({ key: n, label: n, value: c, color: 'bg-violet-500' }))} total={L.schools[0]?.[1] || 0} empty={t('enrollDash.schools.none')} />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-slate-500 mb-2">{t('enrollDash.schools.enrolled')}</p>
+                <Bars rows={L.schoolsEnrolled.map(([n, c]) => ({ key: n, label: n, value: c, color: 'bg-emerald-500' }))} total={L.schoolsEnrolled[0]?.[1] || 0} empty={t('enrollDash.schools.none')} />
+              </div>
+            </div>
+          </Card>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <Card title={t('enrollDash.prospects.title')} icon={Target} tone="text-indigo-700" hint={t('enrollDash.prospects.hint')}>

@@ -121,6 +121,13 @@ module.exports = function metaLeadsModule(d) {
 
   // --- Meta ---------------------------------------------------------------
   // The address carries the token: it is never written to a log or an error.
+  // A pasted key often carries a space, a line break, quotes, an invisible mark or a
+  // label in front: keep the token itself (Meta's start with EAA).
+  const cleanToken = (v) => {
+    const text = String(v || "").replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\s]+/g, "");
+    const found = text.match(/EAA[A-Za-z0-9_|.-]+/g);
+    return (found ? found.sort((a, b) => b.length - a.length)[0] : text.replace(/[^A-Za-z0-9_|.-]/g, "")).slice(0, 600);
+  };
   async function graph(pathOrUrl, token, params = {}) {
     const url = new URL(pathOrUrl.startsWith("https://") ? pathOrUrl : `${GRAPH}/${pathOrUrl}`);
     if (url.hostname !== "graph.facebook.com") throw new Error("unexpected address");
@@ -134,7 +141,9 @@ module.exports = function metaLeadsModule(d) {
     }
     const body = await res.json().catch(() => ({}));
     if (!res.ok || body.error) {
-      const e = new Error(String(body.error?.message || `HTTP ${res.status}`).slice(0, 300));
+      // Meta may echo the token it was given in its error text: it is never passed on.
+      const msg = String(body.error?.message || `HTTP ${res.status}`).split(token).join("***").replace(/EAA[A-Za-z0-9]{20,}/g, "***");
+      const e = new Error(msg.slice(0, 300));
       e.code = body.error?.code;
       throw e;
     }
@@ -291,7 +300,7 @@ module.exports = function metaLeadsModule(d) {
     const x = request.data || {};
     const cfg = await readCfg();
     if (x.action === "connect") {
-      const token = str(x.token, 600) || cfg.token || "";
+      const token = cleanToken(x.token) || cfg.token || "";
       const pageId = str(x.pageId, 40).replace(/\D/g, "");
       if (!token || !pageId) throw new HttpsError("invalid-argument", "أدخل رقم صفحة فيسبوك ومفتاح الوصول.");
       let page;
@@ -300,7 +309,7 @@ module.exports = function metaLeadsModule(d) {
         page = await pageAccess(token, pageId);
         forms = (await formsOf(page.token, pageId)).map((f) => ({ id: f.id, name: f.name || f.id, status: f.status || "" }));
       } catch (err) {
-        throw new HttpsError("failed-precondition", `رفضت ميتا الاتصال: ${err.message}`);
+        throw new HttpsError("failed-precondition", `رفضت ميتا الاتصال: ${err.message}${err.code === 190 ? " — انسخ المفتاح كاملاً من صفحة أداة تصحيح الرموز (Access Token Debugger) أو من مستخدم النظام، دون مسافات أو أسطر زائدة." : ""}`);
       }
       await cfgRef().set({ token, pageId, pageName: page.name, forms, lastError: "" }, { merge: true });
     } else if (x.action === "save") {

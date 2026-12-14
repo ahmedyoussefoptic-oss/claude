@@ -5293,6 +5293,9 @@ async function upsertLeadFromPublic(d, label) {
     grade: str(s.grade, 10), curriculum: str(s.curriculum, 30), currentSchool: str(s.currentSchool, 80),
   })).filter((s) => s.name || s.grade);
   if (!students.length) throw new HttpsError("invalid-argument", "أضف بيانات طالب واحد على الأقل.");
+  // رقم هوية الطالب والمدرسة السابقة إلزاميان في روابط التسجيل.
+  if (students.some((s) => s.nationalId.length < 10)) throw new HttpsError("invalid-argument", "أدخل رقم هوية كل طالب (10 أرقام على الأقل).");
+  if (students.some((s) => !s.currentSchool)) throw new HttpsError("invalid-argument", "أدخل المدرسة السابقة لكل طالب.");
   const source = LEAD_SOURCES.includes(d.source) ? d.source : "WEBSITE";
   const enrollFor = Object.hasOwn(ENROLL_FOR_LABELS, d.enrollFor) ? d.enrollFor : "";
   const enrollText = enrollFor ? ` — ${ENROLL_FOR_LABELS[enrollFor]}` : "";
@@ -5692,15 +5695,9 @@ exports.deleteLeadVisit = onCall(async (request) => {
 // Deleting a new customer's whole file (the owner and system admins): the file,
 // its timeline and its visits are copied to deletedLeads / deletedLeadVisits
 // first, and the visits' reserved slots are freed.
-exports.deleteLead = onCall(async (request) => {
-  if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
-  const u = (await db.collection("users").doc(request.auth.uid).get()).data();
-  if (!u || u.active === false || !canOverrideVisit(u)) throw new HttpsError("permission-denied", "حذف العملاء الجدد للمالك ومدير النظام فقط.");
-  const leadRef = db.collection("leads").doc(String(request.data?.leadId || "_"));
-  const snap = await leadRef.get();
-  if (!snap.exists) throw new HttpsError("not-found", "لم يتم العثور على ملف العميل.");
-  const now = Timestamp.now();
-  const by = { deletedAt: now, deletedBy: request.auth.uid, deletedByName: u.name || "" };
+// The deletion itself: copies, then removes, one file with its timeline and visits.
+async function archiveLead(snap, by, now) {
+  const leadRef = snap.ref;
   const copy = db.collection("deletedLeads").doc(snap.id);
   await copy.set({ ...snap.data(), ...by });
   const acts = await leadRef.collection("activity").get();
@@ -5716,7 +5713,38 @@ exports.deleteLead = onCall(async (request) => {
     await v.ref.delete();
   }
   await leadRef.delete();
-  return { ok: true, visits: visits.size };
+  return visits.size;
+}
+async function leadDeleter(request) {
+  if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
+  const u = (await db.collection("users").doc(request.auth.uid).get()).data();
+  if (!u || u.active === false || !canOverrideVisit(u)) throw new HttpsError("permission-denied", "حذف العملاء الجدد للمالك ومدير النظام فقط.");
+  return u;
+}
+exports.deleteLead = onCall(async (request) => {
+  const u = await leadDeleter(request);
+  const snap = await db.collection("leads").doc(String(request.data?.leadId || "_")).get();
+  if (!snap.exists) throw new HttpsError("not-found", "لم يتم العثور على ملف العميل.");
+  const now = Timestamp.now();
+  const visits = await archiveLead(snap, { deletedAt: now, deletedBy: request.auth.uid, deletedByName: u.name || "" }, now);
+  return { ok: true, visits };
+});
+
+// Several files at once from the list (same rule and same safety copy).
+exports.bulkDeleteLeads = onCall({ timeoutSeconds: 540, memory: "512MiB" }, async (request) => {
+  const u = await leadDeleter(request);
+  const ids = [...new Set((Array.isArray(request.data?.leadIds) ? request.data.leadIds : []).filter((x) => typeof x === "string" && x && !x.includes("/")))].slice(0, 300);
+  if (!ids.length) throw new HttpsError("invalid-argument", "اختر عميلاً واحداً على الأقل.");
+  const snaps = await db.getAll(...ids.map((id) => db.collection("leads").doc(id)));
+  const now = Timestamp.now();
+  const by = { deletedAt: now, deletedBy: request.auth.uid, deletedByName: u.name || "" };
+  const found = snaps.filter((x) => x.exists);
+  let deleted = 0;
+  const failed = [];
+  for (let i = 0; i < found.length; i += 5) {
+    await Promise.all(found.slice(i, i + 5).map((x) => archiveLead(x, by, now).then(() => { deleted++; }).catch((err) => { console.error("bulk delete lead", x.id, err.message); failed.push(x.id); })));
+  }
+  return { deleted, missing: ids.length - found.length, failed: failed.length };
 });
 
 const TRACK_IDS = ["academic", "admin"];

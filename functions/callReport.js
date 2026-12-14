@@ -28,6 +28,7 @@ module.exports = function callReportModule(d) {
   } = d;
   const out = {};
   const ms = (t) => (t?.toMillis ? t.toMillis() : 0);
+  const dayOf = (t) => new Date(t + TZ).toISOString().slice(0, 10);
   const token = () => Array.from(crypto.randomBytes(24), (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
   const DAY_AR = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
   const dayLabel = (day) => `${DAY_AR[new Date(`${day}T12:00:00Z`).getUTCDay()]} ⁦${day}⁩`;
@@ -88,16 +89,14 @@ module.exports = function callReportModule(d) {
   // button (DIAL / WA_OPEN). A press with its result written counts once.
   const TOUCHES = ["CALL", "NO_ANSWER", "WHATSAPP", "DIAL", "WA_OPEN"];
   const presses = (list) => list.reduce((acc, at) => (at - acc.last >= 120000 ? { n: acc.n + 1, last: at } : acc), { n: 0, last: 0 }).n;
-  async function leadCalls(day) {
-    const start = Date.parse(`${day}T00:00:00+03:00`);
-    const end = start + 86400e3;
+  // The staff entries on the new customers' files between two moments: one row
+  // per file and person.
+  async function leadRows(start, end) {
     const since = Timestamp.fromMillis(start);
     const leads = db.collection("leads");
-    const [a, b, created, never] = await Promise.all([
+    const [a, b] = await Promise.all([
       leads.where("callActivityAt", ">=", since).get(),
       leads.where("lastContactAt", ">=", since).get(),
-      leads.where("createdAt", ">=", since).get(),
-      leads.where("stage", "==", "INQUIRY").get(),
     ]);
     const files = [...new Map([...a.docs, ...b.docs].map((x) => [x.id, x])).values()];
     const rows = [];
@@ -105,17 +104,31 @@ module.exports = function callReportModule(d) {
       await Promise.all(files.slice(i, i + 20).map(async (file) => {
         const acts = (await leads.doc(file.id).collection("activity").where("at", ">=", since).get()).docs
           .map((x) => x.data()).filter((x) => x.byId && TOUCHES.includes(x.type) && ms(x.at) < end).sort((x, y) => ms(x.at) - ms(y.at));
-        const people = acts.reduce((m, x) => { (m[x.byId] ||= []).push(x); return m; }, {});
-        Object.entries(people).forEach(([byId, list]) => {
+        // One entry per person per day, so a range counts exactly as its days would one by one.
+        const people = acts.reduce((m, x) => { (m[`${x.byId}|${dayOf(ms(x.at))}`] ||= []).push(x); return m; }, {});
+        Object.entries(people).forEach(([key, list]) => {
+          const [byId, day] = key.split("|");
           const of = (type) => list.filter((x) => x.type === type);
           const answered = of("CALL").length;
           const noAnswer = of("NO_ANSWER").length;
           const unlogged = Math.max(0, presses(of("DIAL").map((x) => ms(x.at))) - answered - noAnswer);
           const whatsapp = Math.max(of("WHATSAPP").length, presses(of("WA_OPEN").map((x) => ms(x.at))));
-          rows.push({ leadId: file.id, branch: file.data().branch || "", byId, byName: list[list.length - 1].byName || "", answered, noAnswer, unlogged, whatsapp, attempts: answered + noAnswer + unlogged });
+          rows.push({ leadId: file.id, branch: file.data().branch || "", byId, byName: list[list.length - 1].byName || "", answered, noAnswer, unlogged, whatsapp, attempts: answered + noAnswer + unlogged, day });
         });
       }));
     }
+    return rows;
+  }
+  async function leadCalls(day) {
+    const start = Date.parse(`${day}T00:00:00+03:00`);
+    const end = start + 86400e3;
+    const since = Timestamp.fromMillis(start);
+    const leads = db.collection("leads");
+    const [rows, created, never] = await Promise.all([
+      leadRows(start, end),
+      leads.where("createdAt", ">=", since).get(),
+      leads.where("stage", "==", "INQUIRY").get(),
+    ]);
     const closed = (l) => ["LOST", "UNQUALIFIED"].includes(l.sideStatus);
     const waiting = never.docs.map((x) => x.data()).filter((l) => !closed(l) && !l.firstResponseAt && !l.lastContactAt && !l.callActivityAt).length;
     return { rows, newToday: created.size, waiting };
@@ -333,6 +346,105 @@ module.exports = function callReportModule(d) {
     }
     if (dd.action === "send") return runNow(day);
     throw new HttpsError("invalid-argument", "طلب غير صالح.");
+  });
+
+  // «تقرير موظفي خدمة العملاء الشامل»: for each employee, everything between two
+  // days (Riyadh): the call tasks (attempts and results), the call analysis
+  // (Bevatel's calls under their name) and the new customers (calls and
+  // WhatsApp from the files). Counts only. The three are shown apart: the phone
+  // system's calls and the written ones can be the same call.
+  // Admins and the owner only.
+  const nameKey = (v) => String(v || "").toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  async function staffRange(fromDay, toDay) {
+    const start = Date.parse(`${fromDay}T00:00:00+03:00`);
+    const end = Date.parse(`${toDay}T23:59:59.999+03:00`);
+    const [touched, callsSnap, usersSnap, rows] = await Promise.all([
+      db.collection("callTasks").where("lastAttemptAt", ">=", Timestamp.fromMillis(start)).get(),
+      db.collection("calls").where("day", ">=", fromDay).where("day", "<=", toDay).get(),
+      db.collection("users").get(),
+      leadRows(start, end + 1).catch((err) => { console.error("staff report leads", err); return null; }),
+    ]);
+    const users = usersSnap.docs.map((x) => ({ id: x.id, ...x.data() }));
+    const byName = new Map();
+    users.forEach((u) => { const k = nameKey(u.name); if (k && !byName.has(k)) byName.set(k, u.id); });
+    const per = {};
+    const daily = {};
+    const dayRow = (day) => (daily[day] ||= { day, tasks: 0, leads: 0, bevIn: 0, bevOut: 0 });
+    const staff = (id, name, extra = {}) => (per[id] ||= {
+      id, name: name || "", active: true, matched: true, ...extra, days: new Set(),
+      tasks: { attempts: 0, answered: 0, noAnswer: 0, callback: 0, wrong: 0, done: 0, failed: 0, whatsapp: 0, complaints: 0, talkSec: 0, talked: 0 },
+      bev: { answered: 0, outbound: 0, talkSec: 0, talked: 0 },
+      leads: { attempts: 0, answered: 0, noAnswer: 0, unlogged: 0, whatsapp: 0, files: new Set() },
+    });
+    users.filter((u) => u.active !== false && u.callRoles?.agent === true).forEach((u) => staff(u.id, u.name));
+
+    touched.docs.forEach((x) => {
+      const k = x.data();
+      (k.history || []).filter((h) => h.byId && ms(h.at) >= start && ms(h.at) <= end).forEach((h) => {
+        const r = staff(h.byId, h.byName);
+        const day = dayOf(ms(h.at));
+        r.days.add(day); dayRow(day).tasks++;
+        r.tasks.attempts++;
+        if (h.result === "ANSWERED") r.tasks.answered++;
+        else if (h.result === "NO_ANSWER") r.tasks.noAnswer++;
+        else if (h.result === "CALLBACK") r.tasks.callback++;
+        else if (h.result === "WRONG_NUMBER") r.tasks.wrong++;
+        if (h.verified === true && h.talkSec) { r.tasks.talkSec += h.talkSec; r.tasks.talked++; }
+      });
+      if (k.status !== "PENDING" && k.assignedTo && ms(k.completedAt) >= start && ms(k.completedAt) <= end) staff(k.assignedTo, k.assignedName).tasks[k.status === "DONE" ? "done" : "failed"]++;
+      (k.actions || []).filter((a) => a.byId && ms(a.at) >= start && ms(a.at) <= end).forEach((a) => {
+        if (a.kind === "WHATSAPP") staff(a.byId, a.byName).tasks.whatsapp++;
+        if (a.kind === "COMPLAINT") staff(a.byId, a.byName).tasks.complaints++;
+      });
+    });
+
+    // The phone system names the agent in text: matched to the account by name.
+    let bevTotal = 0;
+    callsSnap.docs.map((x) => x.data()).filter((c) => c.agent && (c.dir === "out" || c.answered)).forEach((c) => {
+      const key = nameKey(c.agent);
+      const uid = byName.get(key);
+      const r = uid ? staff(uid, users.find((u) => u.id === uid)?.name) : staff(`bev:${key}`, c.agent, { matched: false });
+      bevTotal++;
+      r.days.add(c.day);
+      if (c.dir === "in") { r.bev.answered++; dayRow(c.day).bevIn++; } else { r.bev.outbound++; dayRow(c.day).bevOut++; }
+      if (c.talkSec > 0) { r.bev.talkSec += c.talkSec; r.bev.talked++; }
+    });
+
+    (rows || []).forEach((x) => {
+      const r = staff(x.byId, x.byName);
+      const l = r.leads;
+      ["attempts", "answered", "noAnswer", "unlogged", "whatsapp"].forEach((k) => { l[k] += x[k]; });
+      if (x.attempts || x.whatsapp) l.files.add(x.leadId);
+      if (x.attempts) { r.days.add(x.day); dayRow(x.day).leads += x.attempts; }
+    });
+    // Names for accounts that only appear through their entries.
+    users.forEach((u) => { if (per[u.id]) { per[u.id].name = u.name || per[u.id].name; per[u.id].active = u.active !== false; } });
+
+    const agents = Object.values(per).map(({ days, leads, ...r }) => ({ ...r, leads: { ...leads, files: leads.files.size }, activeDays: days.size }))
+      .filter((r) => r.tasks.attempts || r.tasks.done || r.tasks.failed || r.tasks.whatsapp || r.bev.answered || r.bev.outbound || r.leads.attempts || r.leads.whatsapp || r.active)
+      .map((r) => ({ ...r, logged: r.tasks.attempts + r.leads.attempts }))
+      .sort((a, b) => b.logged - a.logged || (b.bev.answered + b.bev.outbound) - (a.bev.answered + a.bev.outbound));
+    const sum = (f) => agents.reduce((n, r) => n + f(r), 0);
+    const totals = {
+      tasks: Object.fromEntries(["attempts", "answered", "noAnswer", "callback", "wrong", "done", "failed", "whatsapp", "complaints", "talkSec", "talked"].map((k) => [k, sum((r) => r.tasks[k])])),
+      bev: Object.fromEntries(["answered", "outbound", "talkSec", "talked"].map((k) => [k, sum((r) => r.bev[k])])),
+      leads: Object.fromEntries(["attempts", "answered", "noAnswer", "unlogged", "whatsapp", "files"].map((k) => [k, sum((r) => r.leads[k])])),
+      logged: sum((r) => r.logged),
+    };
+    return { from: fromDay, to: toDay, agents, totals, days: Object.values(daily).sort((a, b) => (a.day < b.day ? -1 : 1)), leadsAvailable: rows !== null, bevAvailable: bevTotal > 0 || callsSnap.size > 0 };
+  }
+
+  out.staffCallsReport = onCall({ timeoutSeconds: 540, memory: "1GiB" }, async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
+    const u = (await db.collection("users").doc(request.auth.uid).get()).data();
+    if (!u || u.active === false || !(u.role === "ADMIN" || u.isOwner === true)) throw new HttpsError("permission-denied", "للإدارة فقط.");
+    const dd = request.data || {};
+    const re = /^\d{4}-\d{2}-\d{2}$/;
+    const today = riyadhDay();
+    const from = re.test(dd.from || "") ? dd.from : `${today.slice(0, 7)}-01`;
+    const to = re.test(dd.to || "") && dd.to >= from ? dd.to : today;
+    if (daysBetween(from, to) > 120) throw new HttpsError("invalid-argument", "المدة أطول من 120 يوماً.");
+    return staffRange(from, to);
   });
 
   return out;

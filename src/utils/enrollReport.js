@@ -39,6 +39,17 @@ export function makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf
     ],
   });
 
+  // 3b. The schools the students come from
+  if (L.schools.length) {
+    sections.push({
+      title: t('enrollDash.schools.title'),
+      bars: [
+        { title: t('enrollDash.schools.all'), total: L.schools[0][1], rows: L.schools.map(([n, c]) => ({ label: n, value: c })) },
+        ...(L.schoolsEnrolled.length ? [{ title: t('enrollDash.schools.enrolled'), total: L.schoolsEnrolled[0][1], rows: L.schoolsEnrolled.map(([n, c]) => ({ label: n, value: c })) }] : []),
+      ],
+    });
+  }
+
   // 4. The registered: branches, stages, curricula
   sections.push({
     title: t('enrollDash.enrolled.title'),

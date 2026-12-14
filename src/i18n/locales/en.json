@@ -3228,7 +3228,11 @@
         "stageApply": "Apply",
         "stageConfirm": "Move {{count}} customer(s) to «{{stage}}»? Each file's timeline records the move.",
         "stageDone": "{{moved}} moved",
-        "stageSkipped": "{{skipped}} skipped (already at that stage)"
+        "stageSkipped": "{{skipped}} skipped (already at that stage)",
+        "delete": "Delete selected",
+        "deleteConfirm": "Delete {{count}} customers with their timelines and visits? A copy of each file is kept, but it cannot be restored from the screen.",
+        "deleteDone": "{{deleted}} customers deleted",
+        "deleteFailed": "{{failed}} could not be deleted"
       },
       "noAnswerWa": {
         "button": "No-answer message",
@@ -3600,7 +3604,8 @@
     "currentGrade": "Current grade",
     "specialEd": "Special education",
     "doneWalkIn": "Your details are registered. Please go to the reception desk at the branch.",
-    "studentNameNote": "Please write one student's name only in this field. To add a sibling, press the «Add student» button."
+    "studentNameNote": "Please write one student's name only in this field. To add a sibling, press the «Add student» button.",
+    "studentIdRequired": "Student's national ID"
   },
   "ticketConvert": {
     "title": "Convert ticket to feedback",
@@ -4075,7 +4080,8 @@
     "tabs": {
       "mine": "My calls today",
       "campaigns": "Campaigns",
-      "performance": "Agent performance"
+      "performance": "Agent performance",
+      "staff": "Full report"
     },
     "urgent": "Urgent",
     "attempt": "Attempt {{n}}",
@@ -4432,6 +4438,57 @@
       "button": "Delete waiting consent-request calls",
       "confirm": "Deletes the waiting «no reply to the consent request» calls not yet tried. Calls already tried stay. Continue?",
       "done": "{{n}} calls deleted"
+    },
+    "staff": {
+      "title": "Customer service staff — full calls report",
+      "employee": "Employee",
+      "total": "Total",
+      "logged": "Total logged calls",
+      "activeDays": "Days worked",
+      "day": "Day",
+      "byDay": "By day",
+      "loggedSub": "Tasks {{t}} + new customers {{l}}",
+      "answerRate": "Answer rate {{n}}%",
+      "leadsSub": "{{f}} files · WhatsApp {{w}}",
+      "bevSub": "Inbound {{i}} · Outbound {{o}}",
+      "unmatchedShort": "phone-system name",
+      "inactive": "Inactive",
+      "empty": "No calls in this period.",
+      "sheetEmployees": "Employees",
+      "sheetDays": "By day",
+      "leadsMissing": "The new customers' calls could not be read; the figures below leave them out.",
+      "bevMissing": "No call-analysis calls in this period (they may not be imported).",
+      "note": "“Total logged calls” = call-task attempts + the new-customer calls logged in the system. The call analysis (phone system) calls are shown apart because they may be the same calls, and are not added to it. A phone-system call is credited to the employee by matching the agent's name with their account; an unmatched one shows under its phone-system name. “Pressed, no result” = the call button was pressed without a result written.",
+      "group": {
+        "tasks": "Call tasks",
+        "bev": "Call analysis",
+        "leads": "New customers"
+      },
+      "col": {
+        "tasks": {
+          "attempts": "Attempts",
+          "answered": "Answered",
+          "noAnswer": "No answer",
+          "callback": "Callback",
+          "wrong": "Wrong number",
+          "done": "Tasks done",
+          "whatsapp": "WhatsApp",
+          "talk": "Avg talk"
+        },
+        "bev": {
+          "answered": "Inbound answered",
+          "outbound": "Outbound",
+          "talk": "Avg talk"
+        },
+        "leads": {
+          "attempts": "Calls",
+          "answered": "Answered",
+          "noAnswer": "No answer",
+          "unlogged": "Pressed, no result",
+          "whatsapp": "WhatsApp",
+          "files": "Files"
+        }
+      }
     }
   },
   "spedForm": {
@@ -8133,7 +8190,14 @@
       "total": "Total"
     },
     "from": "From",
-    "to": "To"
+    "to": "To",
+    "schools": {
+      "title": "Most common previous schools",
+      "hint": "The schools the students come from (number of students). Close spellings of the same school are merged.",
+      "all": "All new customers",
+      "enrolled": "Registered",
+      "none": "No previous-school data."
+    }
   },
   "enrollReport": {
     "button": "Issue report",

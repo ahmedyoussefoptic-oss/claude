@@ -6,7 +6,7 @@
 //   - today's visits: new customers (registration visits) and current students' parents
 //   - visits not closed (past days still open, parents waiting at the branch)
 //   - the branch's trips today, school programmes today, facilities maintenance
-//   - «وسام التميّز»: the five who solved the most feedback (last 30 days)
+//   - «وسام التميّز»: the five who solved the most feedback (last 30 days) — Thursday's report only
 //   settings/branchDailyReport { enabled, users: { branch: [uid] }, lastRun }
 //   branchReports/{token}   one branch's report for one day (the data as sent; no phones or IDs)
 // Read and written only here (firestore.rules deny the collection). Two
@@ -124,9 +124,9 @@ module.exports = function branchReportModule(d) {
     };
     Object.keys(names).forEach(of);
 
-    // The honour list never holds back the report itself.
+    // The honour list is in Thursday's report only (and never holds back the report itself).
     try {
-      (await topSolvers(day)).forEach((list, b) => { const r = of(b); if (r) Object.assign(r, { stars: list, starsDays: STAR_DAYS }); });
+      if (new Date(`${day}T12:00:00Z`).getUTCDay() === 4) (await topSolvers(day)).forEach((list, b) => { const r = of(b); if (r) Object.assign(r, { stars: list, starsDays: STAR_DAYS }); });
     } catch (err) {
       console.error("branch report top solvers", err.message);
     }
