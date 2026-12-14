@@ -1,17 +1,20 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { httpsCallable } from 'firebase/functions';
-import { FileText, X, Send, Link2, Copy, Check, ExternalLink, Loader2, Search, AlertTriangle } from 'lucide-react';
+import { FileText, X, Send, Link2, Copy, Check, ExternalLink, Loader2, Search, AlertTriangle, Printer } from 'lucide-react';
 import { functions } from '../../config/firebase';
 import { useUsers } from '../../hooks/useUsers';
+import { printEnrollReport } from '../../utils/enrollReportPrint';
 
 // «إصدار تقرير» on the registration dashboard (owner and system admins): keeps
 // the report of what is on screen and gives its link, and — only when asked —
 // sends it now on WhatsApp to the system accounts ticked here (the mobile on
 // their profile), the way the daily reports go out but by hand
 // (functions/enrollReport.js, template «enrollReport»).
-export default function EnrollReportModal({ report, onClose }) {
-  const { t } = useTranslation();
+export default function EnrollReportModal({ report: full, onClose }) {
+  const { t, i18n } = useTranslation();
+  const [chosen, setChosen] = useState(() => (full.sections || []).map((x) => x.id));
+  const report = useMemo(() => ({ ...full, sections: full.sections.filter((x) => chosen.includes(x.id)) }), [full, chosen]);
   const users = useUsers();
   const [term, setTerm] = useState('');
   const [picked, setPicked] = useState([]);
@@ -25,6 +28,7 @@ export default function EnrollReportModal({ report, onClose }) {
     .sort((a, b) => (!!b.phone - !!a.phone) || String(a.name || '').localeCompare(String(b.name || ''), 'ar')), [users, term]);
 
   const run = async (userIds) => {
+    if (!report.sections.length) { setError(t('enrollReport.modal.needOne')); return; }
     if (userIds.length && !window.confirm(t('enrollReport.modal.confirm', { n: userIds.length }))) return;
     setBusy(true);
     setError(null);
@@ -52,6 +56,21 @@ export default function EnrollReportModal({ report, onClose }) {
             <p><span className="text-slate-500">{t('enrollReport.modal.period')}: </span><b className="text-slate-900">{report.period}</b></p>
             {report.filters.length > 0 && <p className="text-slate-600">{report.filters.join(' · ')}</p>}
             <ul className="text-xs text-slate-500 list-disc ms-4 pt-1">{report.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <p className="text-sm font-medium text-slate-700">{t('enrollReport.modal.sections')} <span className="text-xs text-slate-400">({chosen.length}/{full.sections.length})</span></p>
+              <span className="text-xs flex gap-3"><button type="button" onClick={() => setChosen(full.sections.map((x) => x.id))} className="text-primary hover:underline">{t('enrollReport.modal.selectAll')}</button><button type="button" onClick={() => setChosen([])} className="text-slate-500 hover:underline">{t('enrollReport.modal.selectNone')}</button></span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              {full.sections.map((x) => (
+                <label key={x.id} className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-sm cursor-pointer transition ${chosen.includes(x.id) ? 'border-primary/40 bg-primary/5 text-slate-900' : 'border-slate-200 text-slate-500 hover:bg-slate-50'}`}>
+                  <input type="checkbox" checked={chosen.includes(x.id)} onChange={() => setChosen((c) => (c.includes(x.id) ? c.filter((y) => y !== x.id) : [...c, x.id]))} />
+                  <span className="truncate">{x.title}</span>
+                </label>
+              ))}
+            </div>
           </div>
 
           <div>
@@ -95,10 +114,11 @@ export default function EnrollReportModal({ report, onClose }) {
         </div>
 
         <div className="p-4 border-t border-slate-100 flex flex-wrap gap-2 justify-end">
-          <button type="button" disabled={busy} onClick={() => run([])} className="px-4 py-2 rounded-lg border border-slate-200 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2 disabled:opacity-50">
+          <button type="button" disabled={!report.sections.length} onClick={() => printEnrollReport(report, { t, i18n })} className="px-4 py-2 rounded-lg border border-slate-200 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2 disabled:opacity-50"><Printer className="w-4 h-4" />{t('enrollReport.modal.pdf')}</button>
+          <button type="button" disabled={busy || !report.sections.length} onClick={() => run([])} className="px-4 py-2 rounded-lg border border-slate-200 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2 disabled:opacity-50">
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Link2 className="w-4 h-4" />}{t('enrollReport.modal.linkOnly')}
           </button>
-          <button type="button" disabled={busy || !picked.length} onClick={() => run(picked)} className="px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium flex items-center gap-2 disabled:opacity-50">
+          <button type="button" disabled={busy || !picked.length || !report.sections.length} onClick={() => run(picked)} className="px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium flex items-center gap-2 disabled:opacity-50">
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}{t('enrollReport.modal.send', { n: picked.length })}
           </button>
         </div>

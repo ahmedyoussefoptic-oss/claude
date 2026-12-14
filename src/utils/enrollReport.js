@@ -5,23 +5,24 @@
 const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '—');
 const sum = (list, k) => list.reduce((a, r) => a + (r[k] || 0), 0);
 
-// { t, periodText, filters, L, R, E, stu, W, perf, branchName, deptName, reasonLabel } → report
-export function makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf, branchName, deptName, reasonLabel }) {
+// { t, periodText, filters, L, R, E, stu, W, perf, RS, branchName, deptName, reasonLabel } → report
+export function makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf, RS, branchName, deptName, reasonLabel }) {
   const sections = [];
+  const add = (id, section) => sections.push({ id, ...section });
 
   // 1. The figures
   const kpis = [
     { label: t('enrollDash.kpi.students'), value: stu.total, tone: 'emerald' },
-    { label: t('enrollDash.kpi.leads'), value: L.all.length, tone: 'sky' },
+    { label: t('enrollDash.kpi.leads'), value: L.all.length, sub: t('enrollDash.headcount', L.head), tone: 'sky' },
     { label: t('enrollDash.prospects.open'), value: L.open.length, sub: t('enrollDash.kpi.prospectsSub', { n: L.overdue }), tone: 'amber' },
-    { label: t('enrollDash.kpi.enrolled'), value: L.enrolled.length, sub: t('enrollDash.kpi.conversion', { pct: pct(L.enrolled.length, L.all.length) }), tone: 'teal' },
+    { label: t('enrollDash.kpi.enrolled'), value: L.enrolled.length, sub: `${t('enrollDash.headcount', L.headEnrolled)} · ${t('enrollDash.kpi.conversion', { pct: pct(L.enrolled.length, L.all.length) })}`, tone: 'teal' },
     { label: t('enrollDash.kpi.lost'), value: L.lost.length, sub: t('enrollDash.kpi.lostSub', { pct: pct(L.lost.length, L.all.length) }), tone: 'rose' },
   ];
   if (W) kpis.push({ label: t('enrollDash.kpi.withdrawals'), value: W.reqs.length, sub: t('enrollDash.kpi.withdrawalsSub', { n: W.active }), tone: 'violet' });
-  sections.push({ title: t('enrollReport.summary'), kpis });
+  add('summary', { title: t('enrollReport.summary'), kpis });
 
   // 2. By what they register for
-  sections.push({
+  add('regType', {
     title: t('enrollDash.enroll.title'),
     tables: [{
       head: [t('enrollReport.registrationType'), t('enrollDash.kpi.leads'), t('enrollDash.enroll.open'), t('enrollDash.enroll.visited'), t('enrollDash.enroll.enrolled'), t('enrollDash.enroll.lost'), t('enrollReport.conversionRate')],
@@ -31,7 +32,18 @@ export function makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf
   });
 
   // 3. Where they come from and how far they got
-  sections.push({
+  // 2b. Where each source's files got to along the path
+  const colHead = (k) => (k === 'ALL' ? t('enrollDash.kpi.leads') : k === 'LOST' ? t('enrollDash.kpi.lost') : k === 'ENROLLED' ? t('enrollDash.kpi.enrolled') : k === 'VISITED' ? t('enrollDash.sourcePath.visited') : t(`platform.leads.stages.${k}`));
+  add('sourcePath', {
+    title: t('enrollDash.sourcePath.title'),
+    tables: [{
+      head: [t('enrollDash.sourcePath.source'), ...L.sourcePath.cols.map(colHead), t('enrollDash.sourcePath.conv')],
+      rows: L.sourcePath.rows.map((r) => [t(`platform.leads.sources.${r.src}`, r.src), ...r.cells.map((c) => c.length), pct(r.cells[L.sourcePath.cols.indexOf('ENROLLED')].length, r.mine.length)]),
+      foot: [t('enrollDash.cs.total'), ...L.sourcePath.total.map((c) => c.length), pct(L.enrolled.length, L.all.length)],
+    }],
+  });
+
+  add('sources', {
     title: t('enrollDash.sources.title'),
     bars: [
       { title: t('enrollDash.sources.title'), total: L.all.length, rows: L.sources.map(([s, n]) => ({ label: t(`platform.leads.sources.${s}`, s), value: n })) },
@@ -41,7 +53,7 @@ export function makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf
 
   // 3b. The schools the students come from
   if (L.schools.length) {
-    sections.push({
+    add('schools', {
       title: t('enrollDash.schools.title'),
       bars: [
         { title: t('enrollDash.schools.all'), total: L.schools[0][1], rows: L.schools.map(([n, c]) => ({ label: n, value: c })) },
@@ -50,8 +62,37 @@ export function makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf
     });
   }
 
+  // 3c. The parents' ratings after the visit
+  if (RS && RS.attended) {
+    const f1 = (v) => (v == null ? '—' : v);
+    add('visits', {
+      title: t('enrollDash.ratings.title'),
+      hint: t('enrollDash.ratings.hint'),
+      kpis: [
+        { label: t('enrollDash.visits.attended'), value: RS.attended, sub: t('enrollDash.ratings.finished') + `: ${RS.finished}`, tone: 'slate' },
+        { label: t('enrollDash.ratings.sent'), value: RS.sent, sub: pct(RS.sent, RS.finished), tone: 'sky' },
+        { label: t('enrollDash.ratings.answered'), value: RS.answered, sub: `${t('enrollDash.ratings.responseRate')} ${pct(RS.answered, RS.sent)}`, tone: 'teal' },
+        { label: t('enrollDash.visits.notRated'), value: RS.notRated.length, sub: t('enrollDash.def.notRated', { a: RS.noReply.length, b: RS.notSent.length, c: RS.noFlow }), tone: 'rose' },
+        { label: t('enrollDash.ratings.avgTitle'), value: `\u2066${f1(RS.avg)} / 5\u2069`, tone: 'amber' },
+        { label: t('enrollDash.ratings.yes'), value: RS.yesRate == null ? '—' : `${RS.yesRate}%`, sub: t('enrollDash.ratings.yesSub'), tone: 'emerald' },
+      ],
+      bars: [
+        { title: t('enrollDash.ratings.distribution'), total: RS.answered, rows: [5, 4, 3, 2, 1].map((n) => ({ label: `\u2066${n} ★\u2069`, value: RS.dist[n] })) },
+        { title: t('enrollDash.ratings.intent'), total: RS.answered, rows: ['YES', 'THINKING', 'NO', 'NONE'].map((k) => ({ label: t(`enrollDash.ratings.intents.${k}`), value: RS.intents[k] })) },
+      ],
+      tables: [
+        ...(RS.byCriterion.length ? [{ title: t('enrollDash.ratings.criteria'), head: [t('enrollDash.ratings.criteria'), t('enrollDash.ratings.col.avg'), t('enrollDash.ratings.answered')], rows: RS.byCriterion.map((c) => [t(`enrollDash.ratings.criterion.${c.key}`), `\u2066${c.avg} / 5\u2069`, c.n]) }] : []),
+        ...(RS.byBranch.length > 1 ? [{
+          title: t('enrollDash.ratings.byBranch'),
+          head: ['branch', 'attended', 'answered', 'avg', 'yes', 'no'].map((h) => t(`enrollDash.ratings.col.${h}`)),
+          rows: RS.byBranch.map((b) => [branchName(b.branch), b.attended, b.answered, f1(b.avg), b.yes, b.no]),
+        }] : []),
+      ],
+    });
+  }
+
   // 4. The registered: branches, stages, curricula
-  sections.push({
+  add('enrolled', {
     title: t('enrollDash.enrolled.title'),
     hint: t('enrollDash.enrolled.hint'),
     kpis: [
@@ -77,7 +118,7 @@ export function makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf
   if (perf?.staff?.length) {
     const s = perf.staff;
     const rate = (r) => (r.attempts ? `${Math.round((100 * r.answered) / r.attempts)}%` : '—');
-    sections.push({
+    add('cs', {
       title: t('enrollDash.cs.title'),
       hint: t('enrollDash.cs.hint'),
       tables: [{
@@ -90,7 +131,7 @@ export function makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf
 
   // 6. Lost customers
   if (L.lost.length) {
-    sections.push({
+    add('lost', {
       title: t('enrollDash.lost.title'),
       bars: [
         { title: t('enrollDash.lost.reasons'), total: L.lost.length, rows: L.reasons.map(([r, n]) => ({ label: r ? t(`platform.leads.loss.${r}`, r) : t('enrollDash.lost.noReason'), value: n })) },
@@ -101,7 +142,7 @@ export function makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf
 
   // 7. Withdrawals
   if (W && W.reqs.length) {
-    sections.push({
+    add('withdrawals', {
       title: t('enrollDash.withdrawals.title'),
       kpis: [
         { label: t('enrollDash.withdrawals.total'), value: W.reqs.length, tone: 'slate' },

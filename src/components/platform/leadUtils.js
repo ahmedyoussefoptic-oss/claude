@@ -17,5 +17,12 @@ export function stageOverdue(l, settings, slaCfg, now = Date.now()) {
 export const followUpOverdue = (l, now = Date.now()) => leadOpen(l) && tsMs(l.nextFollowUp) > 0 && tsMs(l.nextFollowUp) < now;
 
 export const stageIndex = (s) => LEAD_STAGES.indexOf(s);
-// Has the file reached `stage` (now or earlier)?
-export const reached = (l, stage) => stageIndex(l.stage) >= stageIndex(stage) || !!(l.stageHistory || {})[stage];
+// Has the file actually been in `stage`? Only what the file's own history
+// records counts (stageHistory, the current stage, and INQUIRY for every file):
+// a file moved straight to «تم التسجيل» has NOT been through the admission test,
+// the documents or the fees stages, so it is not counted there.
+export const reached = (l, stage) => stage === 'INQUIRY' || l.stage === stage || !!(l.stageHistory || {})[stage];
+
+// Has the family really visited the school? A met visit stamps `visitedAt`; the
+// «تمت الزيارة» stage (with the academic meeting) counts too.
+export const visitedLead = (l) => !!l.visitedAt || reached(l, 'VISITED');

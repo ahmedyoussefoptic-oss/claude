@@ -98,13 +98,14 @@ export default function LeadsReport({ leads, settings, slaCfg, branchName }) {
       </div>
 
       <section className="border border-slate-100 rounded-2xl p-4">
-        <h3 className="font-bold text-slate-800 mb-3">{t('platform.leads.report.funnel')}</h3>
+        <h3 className="font-bold text-slate-800">{t('platform.leads.report.funnel')}</h3>
+        <p className="text-xs text-slate-400 mb-3">{t('enrollDash.funnel.hint')}</p>
         <div className="space-y-1.5">
           {funnel.map(({ s, n }, i) => (
             <div key={s} className="flex items-center gap-2 text-xs">
               <span className="w-28 text-slate-600">{t(`platform.leads.stages.${s}`)}</span>
               <div className="flex-1 h-5 bg-slate-100 rounded-full overflow-hidden"><div className={`h-full ${STAGE_COLORS[s]}`} style={{ width: `${(100 * n) / maxN}%` }} /></div>
-              <span className="w-24 text-slate-700 tabular-nums">{n}{i > 0 && <span className="text-slate-400"> ({pct(n, funnel[i - 1].n)})</span>}</span>
+              <span className="w-24 text-slate-700 tabular-nums">{n}{i > 0 && <span className="text-slate-400"> ({pct(n, maxN)})</span>}</span>
             </div>
           ))}
         </div>

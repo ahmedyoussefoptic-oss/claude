@@ -47,3 +47,21 @@ export function topPreviousSchools(leads, limit = 10) {
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ar'))
     .slice(0, limit);
 }
+
+// Families and students behind a list of files. A file is one student after the
+// visit (and a whole family before it), so the three are different numbers:
+// { files, families (distinct parent mobiles), students }.
+export function leadHeadcount(leads) {
+  const list = leads || [];
+  return {
+    files: list.length,
+    families: new Set(list.map((l) => String(l.phone || l.parentName || l.id))).size,
+    students: list.reduce((a, l) => a + Math.max(1, (l.students || []).length), 0),
+  };
+}
+
+// The files with a student from the previous school `name` (same grouping as topPreviousSchools).
+export function leadsOfSchool(leads, name) {
+  const key = schoolKey(name);
+  return (leads || []).filter((l) => (l.students || []).some((s) => schoolKey(s.currentSchool) === key));
+}

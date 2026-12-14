@@ -159,7 +159,7 @@ export default function LeadDetails({ lead, onClose }) {
 
   return (
     <Modal
-      title={<span className="flex flex-wrap items-center gap-2">{lead.parentName}<span className="text-xs font-mono font-normal text-slate-400" dir="ltr">{lead.code}</span>{lead.sideStatus && <Pill className={`${SIDE_STYLES[lead.sideStatus]} border-transparent`}>{t(`platform.leads.side.${lead.sideStatus}`)}</Pill>}</span>}
+      title={<span className="flex flex-wrap items-center gap-2">{lead.parentName}<span className="text-xs font-mono font-normal text-slate-400" dir="ltr">{lead.code}</span>{(lead.hasSibling || (lead.students || []).length > 1) && <Pill className="bg-violet-50 text-violet-700 border-violet-200">{t('platform.leads.sibling.badge')}</Pill>}{lead.sideStatus && <Pill className={`${SIDE_STYLES[lead.sideStatus]} border-transparent`}>{t(`platform.leads.side.${lead.sideStatus}`)}</Pill>}</span>}
       subtitle={<span className="flex flex-wrap items-center gap-3">
         <PhoneLink phone={lead.phone} onCall={() => touch('DIAL')} />{lead.altPhone && <PhoneLink phone={lead.altPhone} onCall={() => touch('DIAL')} />}
         <a href={waLink(lead.phone, msg)} target="_blank" rel="noreferrer" onClick={() => touch('WA_OPEN')} className="flex items-center gap-1 text-emerald-700"><MessageCircle className="w-4 h-4" />WhatsApp</a>
@@ -187,6 +187,11 @@ export default function LeadDetails({ lead, onClose }) {
         {lead.noAnswerCount > 0 && <span className="text-slate-500">{t('platform.leads.noAnswerCount', { n: lead.noAnswerCount })}</span>}
         {lead.stageEnteredAt && <span className="text-slate-400">{t('platform.leads.inStageSince', { ago: formatDistanceToNow(lead.stageEnteredAt.toDate(), { locale: dateLocale }) })}</span>}
       </div>
+      {(lead.siblings || []).length > 0 && (
+        <p className="text-sm text-violet-800 bg-violet-50 border border-violet-100 rounded-xl px-3 py-2" title={t('platform.leads.sibling.hint')}>
+          {t('platform.leads.sibling.files')}: {lead.siblings.map((x, i) => <span key={x.id}>{i > 0 && '، '}<a href={`/platform/leads?openId=${x.id}`} className="font-medium underline">{x.name || x.code}</a> <span className="font-mono text-xs text-violet-500" dir="ltr">{x.code}</span></span>)}
+        </p>
+      )}
       {lead.academicMet && <p className="text-sm text-indigo-800 bg-indigo-50 border border-indigo-100 rounded-xl px-3 py-2">{t('academicMeet.line', { name: lead.academicMet.name })}: {lead.academicMet.note}</p>}
 
       <div className="flex flex-wrap gap-2">

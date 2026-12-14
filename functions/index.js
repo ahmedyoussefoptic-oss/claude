@@ -5565,6 +5565,39 @@ async function applyLeadVisitOutcome(visitRef, visit, status, actor, { reason = 
   const when = visit.at?.toMillis ? formatRiyadh(visit.at.toMillis()) : "";
   const extra = status === "ATTENDED" ? `${upd.metByName ? ` — استقبلها: ${upd.metByName}` : ""}${academic ? ` — الشؤون الأكاديمية: ${academic.name}: ${academic.note}` : ""}${academicSkipped ? ` — تم تخطّي المقابلة الأكاديمية بقرار ${academicSkipped.byName}` : ""}` : status === "CANCELLED" && reason ? `: ${reason}` : "";
   if (log) await leadRef.collection("activity").add({ type: "VISIT", text: `${LEAD_VISIT_LOG[status] || status} (${LEAD_VISIT_TYPES[visit.type] || ""} — ${when})${extra}${note ? ` — ${note}` : ""}`, byName: actor.name, byId: actor.uid || null, at: now });
+  if (status === "ATTENDED") await splitLeadSiblings(leadRef).catch((err) => console.error("split siblings", err.message));
+}
+
+// A family that registered more than one child has one file until the visit
+// (one visit for the whole family). Once the visit is done each child gets a
+// file of his own — the first stays in this file, the others are copies of it
+// from the same stage — and the files are linked and marked «له إخوة»
+// (hasSibling / siblings: [{id, code, name}]).
+async function splitLeadSiblings(leadRef) {
+  const snap = await leadRef.get();
+  const lead = snap.data();
+  if (!lead || lead.siblingsSplit === true || (lead.students || []).length < 2) return null;
+  const now = Timestamp.now();
+  const [first, ...others] = lead.students;
+  await leadRef.update({ siblingsSplit: true, students: [first], updatedAt: now });
+  const made = [];
+  for (const st of others) {
+    const code = await newCode("leads", "code", "LD");
+    const copy = { ...lead, code, students: [st], siblingsSplit: true, splitFromId: leadRef.id, splitFromCode: lead.code, nextVisitId: null, visitAt: lead.visitAt || null, createdAt: lead.createdAt || now, updatedAt: now };
+    delete copy.siblings;
+    const ref = await db.collection("leads").add(copy);
+    made.push({ id: ref.id, code, name: st.name || st.grade || "", ref });
+  }
+  const group = [{ id: leadRef.id, code: lead.code, name: first.name || first.grade || "" }, ...made.map(({ ref, ...x }) => x)];
+  for (const m of [{ ref: leadRef, id: leadRef.id }, ...made]) {
+    const siblings = group.filter((g) => g.id !== m.id);
+    await m.ref.update({ hasSibling: true, siblings });
+    await m.ref.collection("activity").add({
+      type: "SIBLINGS", at: now, byName: "النظام",
+      text: m.id === leadRef.id ? `فُصل ملف الأسرة بعد الزيارة إلى ${group.length} ملفات (ملف لكل طالب) — الإخوة: ${siblings.map((x) => `${x.name} (${x.code})`).join("، ")}` : `فُتح هذا الملف بعد زيارة الأسرة (من ملف ${lead.code}) — الإخوة: ${siblings.map((x) => `${x.name} (${x.code})`).join("، ")}`,
+    });
+  }
+  return group;
 }
 
 // The branch's new-registration visits from 30 days ago to 30 days ahead.

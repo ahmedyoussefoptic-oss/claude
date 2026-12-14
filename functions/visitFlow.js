@@ -393,6 +393,34 @@ module.exports = function visitFlowModule(d) {
     return { ok: true };
   });
 
+  // --- the parents' ratings, for «متابعة التسجيلات» --------------------------
+  // One lean row per visit that took place (status ATTENDED; the window is the
+  // time the family was met): whether the visit went through the new flow, whether
+  // the rating link went out, and the parent's answer when there is one. Staff of
+  // the platform only: the page lists who rated, what they intend and who did not
+  // answer (the parent's name, students and mobile are there to follow up).
+  // The page does the counting (filters, branches, the file's stage).
+  out.enrollVisitFeedback = onCall({ timeoutSeconds: 120, memory: "512MiB" }, async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
+    const u = (await db.collection("users").doc(request.auth.uid).get()).data();
+    if (!u || u.active === false || !hasPage(u, "leads")) throw new HttpsError("permission-denied", "غير مصرح.");
+    const since = Math.max(Number(request.data?.since) || 0, Date.now() - 800 * 86400e3);
+    const until = Number(request.data?.until) > 0 ? Number(request.data.until) : 0;
+    const snap = await db.collection("leadVisits").where("status", "==", "ATTENDED").get();
+    const when = (v) => ms(v.metAt) || ms(v.flow?.doneAt) || ms(v.at) || 0;
+    const kept = snap.docs.map((x) => ({ id: x.id, ...x.data() })).filter((v) => when(v) >= since && (!until || when(v) <= until)).sort((a, b) => when(b) - when(a));
+    const rows = kept.slice(0, 3000).map((v) => {
+      const f = v.flow?.feedback || {};
+      return {
+        id: v.id, leadId: v.leadId || "", branch: v.branch || "", at: when(v), doneAt: ms(v.flow?.doneAt), flowDone: !!v.flow?.doneAt,
+        sent: !!f.token, submittedAt: ms(f.submittedAt),
+        parent: String(v.parentName || "").slice(0, 60), students: String(v.students || "").slice(0, 80), phone: String(v.phone || "").slice(0, 20),
+        ...(f.submittedAt ? { avg: f.avg ?? null, ratings: f.ratings || {}, intent: f.intent || "", comment: String(f.comment || "").slice(0, 600) } : {}),
+      };
+    });
+    return { rows, truncated: kept.length > 3000 };
+  });
+
   return out;
 };
 module.exports.REASONS = REASONS;

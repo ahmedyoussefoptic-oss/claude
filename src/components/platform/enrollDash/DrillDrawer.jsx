@@ -1,0 +1,113 @@
+import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+import { X, Search, ExternalLink } from 'lucide-react';
+import PhoneLink from '../../common/PhoneLink';
+import { STAGE_COLORS } from '../../../config/platform';
+import { leadHeadcount } from '../../../utils/leadStudents';
+import { tsMs } from '../leadUtils';
+
+const day = (ms) => (ms ? new Date(ms).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' }) : '—');
+const stud = (l) => (l.students || []).map((s) => [s.name, s.grade].filter(Boolean).join(' ')).filter(Boolean).join('، ');
+
+// The records behind a figure of «متابعة التسجيلات», in a side panel so the page
+// (filters, tab, scroll) stays where it was. kind: 'leads' | 'visits' | 'withdrawals'.
+// `why` (leads): { [leadId]: text } — why the file is in this list.
+export default function DrillDrawer({ drill, branchName, onClose }) {
+  const { t } = useTranslation();
+  const [term, setTerm] = useState('');
+  const { title, hint, kind = 'leads', rows = [], why = {} } = drill;
+  const q = term.trim().toLowerCase();
+  const text = (r) => (kind === 'leads' ? `${r.code} ${r.parentName} ${r.phone} ${stud(r)} ${r.assignedToName || ''}` : kind === 'visits' ? `${r.parent} ${r.students} ${r.phone}` : `${r.code} ${r.student?.name || ''} ${r.parent?.name || ''}`).toLowerCase();
+  const shown = useMemo(() => (q ? rows.filter((r) => text(r).includes(q)) : rows), [rows, q]); // eslint-disable-line react-hooks/exhaustive-deps
+  const head = kind === 'leads' ? leadHeadcount(shown) : null;
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/30" onClick={onClose}>
+      <aside className="absolute inset-y-0 end-0 w-full max-w-xl bg-white shadow-2xl flex flex-col" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
+        <header className="p-4 border-b border-slate-100 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="font-bold text-slate-900 leading-snug">{title}</h3>
+            {hint && <p className="text-xs text-slate-400 mt-1 leading-relaxed">{hint}</p>}
+            <p className="text-xs text-slate-600 mt-2 font-medium">
+              {kind === 'leads' ? t('enrollDash.drill.headcount', head) : t('enrollDash.drill.count', { n: shown.length })}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 shrink-0" aria-label={t('common.close')}><X className="w-5 h-5 text-slate-500" /></button>
+        </header>
+        <div className="px-4 py-2.5 border-b border-slate-100 relative">
+          <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 end-7" />
+          <input value={term} onChange={(e) => setTerm(e.target.value)} placeholder={t('enrollDash.drill.search')} className="w-full ps-3 pe-8 py-1.5 border border-slate-200 rounded-lg text-sm" />
+        </div>
+        <div className="flex-1 overflow-y-auto">
+          {!shown.length ? <p className="text-sm text-slate-400 text-center py-12">{t('enrollDash.drill.none')}</p> : (
+            <ul className="divide-y divide-slate-100">
+              {shown.slice(0, 300).map((r) => (
+                <li key={r.id} className="px-4 py-3 text-sm">
+                  {kind === 'leads' && <LeadRow l={r} why={why[r.id]} branchName={branchName} t={t} />}
+                  {kind === 'visits' && <VisitRow v={r} branchName={branchName} t={t} />}
+                  {kind === 'withdrawals' && <WithdrawalRow w={r} branchName={branchName} t={t} />}
+                </li>
+              ))}
+            </ul>
+          )}
+          {shown.length > 300 && <p className="text-xs text-slate-400 text-center py-3">{t('enrollDash.drill.capped', { n: 300, total: shown.length })}</p>}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function LeadRow({ l, why, branchName, t }) {
+  const sibling = l.hasSibling || (l.students || []).length > 1;
+  return (
+    <div className="flex items-start gap-3">
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="font-medium text-slate-900 flex flex-wrap items-center gap-x-2">
+          {l.parentName}
+          <span className="text-[11px] font-mono font-normal text-slate-400" dir="ltr">{l.code}</span>
+          {sibling && <span className="px-1.5 py-0.5 rounded-md bg-violet-50 text-violet-700 text-[10px] font-medium">{t('platform.leads.sibling.badge')}</span>}
+        </p>
+        <p className="text-slate-600">{stud(l) || '—'}</p>
+        <p className="text-xs text-slate-500 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="inline-flex items-center gap-1.5"><i className={`w-2 h-2 rounded-full ${STAGE_COLORS[l.stage] || 'bg-slate-300'}`} />{t(`platform.leads.stages.${l.stage}`)}{l.sideStatus ? ` · ${t(`platform.leads.side.${l.sideStatus}`)}` : ''}</span>
+          <span>{branchName(l.branch)}</span>
+          <span>{t(`platform.leads.sources.${l.source}`, l.source || '')}</span>
+          <span>{l.assignedToName || t('enrollDash.drill.unassigned')}</span>
+          {l.nextFollowUp && tsMs(l.nextFollowUp) > 0 && <span dir="ltr">{day(tsMs(l.nextFollowUp))}</span>}
+        </p>
+        {why && <p className="text-xs text-rose-600">{why}</p>}
+        <PhoneLink phone={l.phone} className="text-xs text-slate-500" />
+      </div>
+      <Link to={`/platform/leads?openId=${l.id}`} target="_blank" className="shrink-0 text-xs text-primary hover:underline flex items-center gap-1"><ExternalLink className="w-3.5 h-3.5" />{t('enrollDash.ratings.openFile')}</Link>
+    </div>
+  );
+}
+
+function VisitRow({ v, branchName, t }) {
+  return (
+    <div className="flex items-start gap-3">
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="font-medium text-slate-900">{v.parent || '—'} {v.students ? <span className="text-slate-500 font-normal">— {v.students}</span> : null}</p>
+        <p className="text-xs text-slate-500 flex flex-wrap gap-x-3"><span dir="ltr">{day(v.at)}</span><span>{branchName(v.branch)}</span><span className="font-medium text-slate-700">{t(`enrollDash.visits.state.${v.state}`)}</span>
+          {v.state === 'RATED' && <span dir="ltr">{v.avg} ★</span>}{v.intent ? <span>{t(`enrollDash.ratings.intents.${v.intent}`)}</span> : null}</p>
+        {v.comment && <p className="text-xs text-slate-600">{v.comment}</p>}
+        <PhoneLink phone={v.phone} className="text-xs text-slate-500" />
+      </div>
+      {v.leadId && <Link to={`/platform/leads?openId=${v.leadId}`} target="_blank" className="shrink-0 text-xs text-primary hover:underline flex items-center gap-1"><ExternalLink className="w-3.5 h-3.5" />{t('enrollDash.ratings.openFile')}</Link>}
+    </div>
+  );
+}
+
+function WithdrawalRow({ w, branchName, t }) {
+  return (
+    <div className="flex items-start gap-3">
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="font-medium text-slate-900">{w.student?.name || '—'} <span className="text-[11px] font-mono font-normal text-slate-400" dir="ltr">{w.code}</span></p>
+        <p className="text-xs text-slate-500 flex flex-wrap gap-x-3"><span>{t(`withdrawals.status.${w.status}`)}</span><span>{w.branchName || branchName(w.student?.branch)}</span><span dir="ltr">{day(w.createdAt)}</span></p>
+        <PhoneLink phone={w.registeredPhone} className="text-xs text-slate-500" />
+      </div>
+      <Link to={`/platform/withdrawals?status=${w.status}`} target="_blank" className="shrink-0 text-xs text-primary hover:underline flex items-center gap-1"><ExternalLink className="w-3.5 h-3.5" />{t('enrollDash.drill.openList')}</Link>
+    </div>
+  );
+}

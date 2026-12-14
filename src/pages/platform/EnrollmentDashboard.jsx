@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { collection, getDocs, onSnapshot } from 'firebase/firestore';
 import {
-  Headset, FileText, GaugeCircle, GraduationCap, UserPlus, Target, UserCheck, UserX, FileMinus2, Share2, Filter, TrendingUp, Building2, School, ArrowLeft, Loader2, AlertTriangle, CalendarRange,
+  Headset, FileText, GaugeCircle, GraduationCap, UserPlus, Target, UserCheck, UserX, FileMinus2, Share2, Filter, TrendingUp, Building2, School, ArrowLeft, Loader2, AlertTriangle, CalendarRange, LayoutDashboard, Star,
 } from 'lucide-react';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../../config/firebase';
@@ -12,14 +12,18 @@ import { canOverrideVisit } from '../../config/adminPermissions';
 import { makeEnrollReport } from '../../utils/enrollReport';
 import EnrollReportModal from '../../components/platform/EnrollReportModal';
 import { useBranches, useDepartments } from '../../hooks/useOrgData';
-import { schoolStageOf, SCHOOL_STAGES, topPreviousSchools } from '../../utils/leadStudents';
+import { schoolStageOf, SCHOOL_STAGES, topPreviousSchools, leadHeadcount, leadsOfSchool } from '../../utils/leadStudents';
 import { useSlaSettings } from '../../utils/businessTime';
-import { usePlatformSettings, isSpecialLead, ENROLL_FOR, ENROLL_FOR_STYLES, LEAD_STAGES, LOSS_REASONS, LEAD_SOURCES, INTEREST_LEVELS, STAGE_COLORS } from '../../config/platform';
+import { usePlatformSettings, isSpecialLead, isSpecialBranch, ENROLL_FOR, ENROLL_FOR_STYLES, LEAD_STAGES, LOSS_REASONS, LEAD_SOURCES, INTEREST_LEVELS, STAGE_COLORS } from '../../config/platform';
 import { callW, W_STATUSES, W_ACTIVE } from '../../config/withdrawals';
 import { W_REASON_AR } from '../../utils/withdrawalForm';
-import { leadOpen, reached, stageOverdue, followUpOverdue, tsMs } from '../../components/platform/leadUtils';
+import { leadOpen, reached, visitedLead, stageOverdue, followUpOverdue, tsMs } from '../../components/platform/leadUtils';
 import PageHero from '../../components/common/PageHero';
 import { btn } from '../../components/platform/ui';
+import { Panel, Collapse, Stat, Ring, Donut, Bars, Stars, Info, num, pct } from '../../components/platform/enrollDash/widgets';
+import DrillDrawer from '../../components/platform/enrollDash/DrillDrawer';
+import VisitRatingsPanel from '../../components/platform/enrollDash/VisitRatingsPanel';
+import { summariseRatings } from '../../utils/visitRatings';
 
 // «متابعة التسجيلات» — the owner's registration dashboard: the school's
 // current students, new customers and where they come from, prospects and
@@ -27,66 +31,35 @@ import { btn } from '../../components/platform/ui';
 // reasons and where each one stands). Read-only: it reads the leads, the
 // student roster and the withdrawals list the platform already holds.
 
-const SOURCE_COLORS = {
-  CALL_CENTER: 'bg-sky-500', WHATSAPP: 'bg-emerald-500', WALK_IN: 'bg-teal-500', WEBSITE: 'bg-indigo-500', CAMPAIGN: 'bg-fuchsia-500', META: 'bg-blue-600', REFERRAL: 'bg-amber-500', OTHER: 'bg-slate-400',
+const SOURCE_HEX = {
+  CALL_CENTER: '#0ea5e9', WHATSAPP: '#10b981', WALK_IN: '#14b8a6', WEBSITE: '#6366f1', CAMPAIGN: '#d946ef', META: '#2563eb', REFERRAL: '#f59e0b', OTHER: '#94a3b8',
 };
 const W_PATH = ['NEW', 'THINKING', 'EXEC', 'APPROVED', 'READY', 'HANDED'];
 const W_BAR = { NEW: 'bg-sky-500', THINKING: 'bg-amber-500', EXEC: 'bg-violet-500', APPROVED: 'bg-indigo-500', READY: 'bg-teal-500', HANDED: 'bg-slate-600', RETAINED: 'bg-emerald-500', CANCELLED: 'bg-slate-300' };
 const PERIODS = ['ALL', 'MONTH', 'D90', 'YEAR', 'CUSTOM'];
 const DAY = 86400e3;
 
-const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '—');
-const num = (n) => Number(n || 0).toLocaleString('en-US');
 const countBy = (list, key) => list.reduce((m, x) => { const k = key(x); m[k] = (m[k] || 0) + 1; return m; }, {});
 
-function Card({ title, icon: Icon, tone = 'text-slate-700', hint, children, className = '' }) {
-  return (
-    <section className={`bg-white rounded-2xl border border-slate-100 shadow-sm p-5 ${className}`}>
-      <div className="mb-4">
-        <h3 className={`font-bold text-sm flex items-center gap-2 ${tone}`}>{Icon && <Icon className="w-4 h-4" />}{title}</h3>
-        {hint && <p className="text-xs text-slate-400 mt-0.5">{hint}</p>}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-// Horizontal bars: label, value, share of the total.
-function Bars({ rows, total, empty }) {
-  const max = Math.max(1, ...rows.map((r) => r.value));
-  if (!rows.length || !rows.some((r) => r.value)) return <p className="text-sm text-slate-400 py-4 text-center">{empty}</p>;
-  return (
-    <ul className="space-y-2.5">
-      {rows.map((r) => (
-        <li key={r.key}>
-          <div className="flex items-baseline justify-between gap-2 text-sm">
-            <span className="text-slate-700 truncate">{r.label}</span>
-            <span className="tabular-nums shrink-0"><b className="text-slate-900">{num(r.value)}</b>{total ? <span className="text-xs text-slate-400 ms-1.5">{pct(r.value, total)}</span> : null}</span>
-          </div>
-          <div className="h-2.5 rounded-full bg-slate-100 mt-1 overflow-hidden"><div className={`h-full rounded-full ${r.color || 'bg-primary'}`} style={{ width: `${Math.max(2, (100 * r.value) / max)}%` }} /></div>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Kpi({ icon: Icon, label, value, sub, gradient, to }) {
+const KPI_ACCENT = { emerald: 'bg-emerald-50 text-emerald-600', sky: 'bg-sky-50 text-sky-600', indigo: 'bg-indigo-50 text-indigo-600', teal: 'bg-teal-50 text-teal-600', rose: 'bg-rose-50 text-rose-600', amber: 'bg-amber-50 text-amber-600' };
+function Kpi({ icon: Icon, label, value, sub, accent = 'sky', to, onClick, info }) {
   const body = (
-    <div className={`relative overflow-hidden rounded-2xl p-4 text-white shadow-sm bg-gradient-to-br ${gradient} h-full`}>
-      <Icon className="absolute -bottom-3 -start-3 w-20 h-20 text-white/10" />
-      <p className="text-xs text-white/80 flex items-center gap-1.5"><Icon className="w-4 h-4" />{label}</p>
-      <p className="text-3xl font-bold mt-1.5 tabular-nums">{value}</p>
-      {sub && <p className="text-[11px] text-white/80 mt-0.5">{sub}</p>}
+    <div className="rounded-2xl bg-white border border-slate-100 shadow-sm p-4 h-full">
+      <span className={`w-9 h-9 rounded-xl grid place-items-center ${KPI_ACCENT[accent]}`}><Icon className="w-[18px] h-[18px]" /></span>
+      <p className="text-3xl font-extrabold text-slate-900 mt-3 tabular-nums leading-none">{value}</p>
+      <p className="text-xs font-medium text-slate-600 mt-2">{label} {info && <Info text={info} />}</p>
+      {sub && <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">{sub}</p>}
     </div>
   );
-  return to ? <Link to={to} className="block hover:-translate-y-0.5 transition">{body}</Link> : body;
+  if (onClick) return <button type="button" onClick={onClick} className="block w-full text-start hover:-translate-y-0.5 hover:shadow-md transition rounded-2xl">{body}</button>;
+  return to ? <Link to={to} className="block hover:-translate-y-0.5 hover:shadow-md transition rounded-2xl">{body}</Link> : body;
 }
 
 // Counts by school stage for each row (branch / curriculum), with totals.
 function Matrix({ title, stages, rows, t }) {
   return (
     <div className="overflow-x-auto">
-      <p className="text-xs font-bold text-slate-500 mb-2">{title}</p>
+      {title ? <p className="text-xs font-bold text-slate-500 mb-2">{title}</p> : null}
       <table className="w-full text-sm">
         <thead className="text-xs text-slate-500"><tr><th className="text-start font-medium pb-1.5" />{stages.map((k) => <th key={k} className="font-medium pb-1.5 px-2">{t(`platform.leads.schoolStage.${k}`)}</th>)}<th className="font-medium pb-1.5 px-2">{t('enrollDash.enrolled.total')}</th></tr></thead>
         <tbody className="divide-y divide-slate-100">
@@ -101,8 +74,11 @@ function Matrix({ title, stages, rows, t }) {
   );
 }
 
+// A figure that opens the records behind it (a dash when there are none).
+const Cell = ({ n, onClick }) => (n ? <button type="button" onClick={onClick} className="underline decoration-dotted underline-offset-4 hover:text-primary">{num(n)}</button> : <span>{num(n)}</span>);
+
 // The customer-service table: their calls and WhatsApp on the new customers, and where their files stand.
-function CsTable({ staff, t }) {
+function CsTable({ staff, t, onDrill }) {
   const sum = (k) => staff.reduce((a, r) => a + (r[k] || 0), 0);
   const rate = (r) => (r.attempts ? `${Math.round((100 * r.answered) / r.attempts)}%` : '—');
   const heads = ['employee', 'owned', 'overdue', 'never', 'attempts', 'answered', 'noAnswer', 'rate', 'whatsapp', 'api', 'touched', 'enrolled', 'response'];
@@ -114,9 +90,9 @@ function CsTable({ staff, t }) {
           {staff.map((r) => (
             <tr key={r.id}>
               <td className="px-2 py-2 font-medium text-slate-800 whitespace-nowrap">{r.name}</td>
-              <td className="px-2 py-2 text-center tabular-nums">{num(r.owned)}</td>
-              <td className={`px-2 py-2 text-center tabular-nums ${r.overdue ? 'text-rose-600 font-bold' : ''}`}>{num(r.overdue)}</td>
-              <td className={`px-2 py-2 text-center tabular-nums ${r.neverContacted ? 'text-amber-600 font-bold' : ''}`}>{num(r.neverContacted)}</td>
+              <td className="px-2 py-2 text-center tabular-nums"><Cell n={r.owned} onClick={() => onDrill(r, 'owned')} /></td>
+              <td className={`px-2 py-2 text-center tabular-nums ${r.overdue ? 'text-rose-600 font-bold' : ''}`}><Cell n={r.overdue} onClick={() => onDrill(r, 'overdue')} /></td>
+              <td className={`px-2 py-2 text-center tabular-nums ${r.neverContacted ? 'text-amber-600 font-bold' : ''}`}><Cell n={r.neverContacted} onClick={() => onDrill(r, 'never')} /></td>
               <td className="px-2 py-2 text-center tabular-nums font-bold text-slate-900">{num(r.attempts)}</td>
               <td className="px-2 py-2 text-center tabular-nums text-emerald-700">{num(r.answered)}</td>
               <td className="px-2 py-2 text-center tabular-nums text-rose-600">{num(r.noAnswer)}</td>
@@ -124,7 +100,7 @@ function CsTable({ staff, t }) {
               <td className="px-2 py-2 text-center tabular-nums font-bold text-slate-900">{num(r.whatsapp)}</td>
               <td className="px-2 py-2 text-center tabular-nums text-emerald-700">{num(r.apiMessages)}</td>
               <td className="px-2 py-2 text-center tabular-nums">{num(r.filesTouched)}</td>
-              <td className="px-2 py-2 text-center tabular-nums text-teal-700 font-medium">{num(r.enrolled)}</td>
+              <td className="px-2 py-2 text-center tabular-nums text-teal-700 font-medium"><Cell n={r.enrolled} onClick={() => onDrill(r, 'enrolled')} /></td>
               <td className="px-2 py-2 text-center tabular-nums">{r.avgFirstResponseH == null ? '—' : t('enrollDash.cs.hours', { n: r.avgFirstResponseH })}</td>
             </tr>
           ))}
@@ -164,6 +140,10 @@ export default function EnrollmentDashboard() {
   const [perf, setPerf] = useState(null);
   const [perfError, setPerfError] = useState(null);
   const [enroll, setEnroll] = useState(''); // '' | TERM2 | NEXT_YEAR | NONE
+  const [tab, setTab] = useState('overview');
+  const [fb, setFb] = useState(null);
+  const [fbError, setFbError] = useState(null);
+  const [drill, setDrill] = useState(null); // the records behind a clicked figure
 
   useEffect(() => onSnapshot(collection(db, 'leads'), (s) => setLeads(s.docs.map((d) => ({ id: d.id, ...d.data() }))), () => setLeads([])), []);
   useEffect(() => { getDocs(collection(db, 'students')).then((s) => setStudents(s.docs.map((d) => d.data()).filter((x) => x.nationalId && x.active !== false && !x.withdrawn))).catch(() => setStudents([])); }, []);
@@ -192,6 +172,15 @@ export default function EnrollmentDashboard() {
     return () => { live = false; };
   }, [since, until, branch]);
 
+  // The parents' ratings after the visits that finished in the period.
+  useEffect(() => {
+    let live = true;
+    setFb(null);
+    setFbError(null);
+    httpsCallable(functions, 'enrollVisitFeedback')({ since, until }).then(({ data }) => { if (live) setFb(data); }).catch((err) => { if (live) setFbError(err.message); });
+    return () => { live = false; };
+  }, [since, until]);
+
   // --- students -------------------------------------------------------------
   const stu = useMemo(() => {
     const list = (students || []).filter((s) => !branch || branchOfStudent(s) === branch);
@@ -208,10 +197,29 @@ export default function EnrollmentDashboard() {
       && inRange(tsMs(l.createdAt)));
     const open = all.filter(leadOpen);
     const enrolled = all.filter((l) => l.stage === 'ENROLLED');
-    const lost = all.filter((l) => l.sideStatus === 'LOST');
+    const lost = all.filter((l) => l.stage !== 'ENROLLED' && l.sideStatus === 'LOST');
+    const unq = all.filter((l) => l.stage !== 'ENROLLED' && l.sideStatus === 'UNQUALIFIED');
+    // Late files, and why: the follow-up date has passed, or the file stayed in its stage longer than the limit.
+    const lateFollow = open.filter((l) => followUpOverdue(l));
+    const lateStage = open.filter((l) => stageOverdue(l, settings, slaCfg));
+    const overdueList = open.filter((l) => followUpOverdue(l) || stageOverdue(l, settings, slaCfg));
+    const never = open.filter((l) => !l.lastContactAt && !l.callActivityAt);
     const sources = LEAD_SOURCES.map((s) => [s, all.filter((l) => l.source === s).length]).filter(([, n]) => n);
     const other = all.filter((l) => !LEAD_SOURCES.includes(l.source)).length;
     const funnel = LEAD_STAGES.map((s) => [s, all.filter((l) => reached(l, s)).length]);
+    // Where each source's files got to: for every source, the files that were really in each stage of the path.
+    const pathCols = [
+      { key: 'ALL', test: () => true },
+      ...LEAD_STAGES.filter((s) => s !== 'INQUIRY' && s !== 'ENROLLED' && (s === 'VISITED' || all.some((l) => reached(l, s)))).map((s) => ({ key: s, test: s === 'VISITED' ? visitedLead : (l) => reached(l, s) })),
+      { key: 'ENROLLED', test: (l) => l.stage === 'ENROLLED' },
+      { key: 'LOST', test: (l) => l.stage !== 'ENROLLED' && l.sideStatus === 'LOST' },
+    ];
+    const srcKey = (l) => (LEAD_SOURCES.includes(l.source) ? l.source : 'OTHER');
+    const pathRows = [...sources.map(([s]) => s), ...(other ? ['OTHER'] : [])]
+      .filter((v, i, a) => a.indexOf(v) === i)
+      .map((src) => { const mine = all.filter((l) => srcKey(l) === src); return { src, mine, cells: pathCols.map((c) => mine.filter(c.test)) }; })
+      .sort((a, b) => b.mine.length - a.mine.length);
+    const sourcePath = { cols: pathCols.map((c) => c.key), rows: pathRows, total: pathCols.map((c) => all.filter(c.test)) };
     // The last six months, oldest first.
     const now = new Date();
     const months = Array.from({ length: 6 }, (_, i) => {
@@ -225,12 +233,14 @@ export default function EnrollmentDashboard() {
       };
     });
     return {
-      all, open, enrolled, lost, sources: [...sources, ...(other ? [['OTHER', other]] : [])].sort((a, b) => b[1] - a[1]), funnel, months,
+      all, open, enrolled, lost, unq, sourcePath, lateFollow, lateStage, overdueList, never,
+      head: leadHeadcount(all), headEnrolled: leadHeadcount(enrolled), headOpen: leadHeadcount(open), headLost: leadHeadcount(lost),
+      sources: [...sources, ...(other ? [['OTHER', other]] : [])].sort((a, b) => b[1] - a[1]), funnel, months,
       schools: topPreviousSchools(all, 10), schoolsEnrolled: topPreviousSchools(enrolled, 10),
-      unqualified: all.filter((l) => l.sideStatus === 'UNQUALIFIED').length,
+      unqualified: unq.length,
       postponed: open.filter((l) => l.sideStatus === 'POSTPONED').length,
       waitlist: open.filter((l) => l.sideStatus === 'WAITLIST').length,
-      overdue: open.filter((l) => stageOverdue(l, settings, slaCfg) || followUpOverdue(l)).length,
+      overdue: overdueList.length,
       byStage: LEAD_STAGES.filter((s) => s !== 'ENROLLED').map((s) => [s, open.filter((l) => l.stage === s).length]),
       byInterest: [...INTEREST_LEVELS, ''].map((k) => [k, open.filter((l) => (l.interest || '') === k).length]),
       reasons: [...LOSS_REASONS, ''].map((r) => [r, lost.filter((l) => (l.sideReason || '') === r).length]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]),
@@ -245,7 +255,8 @@ export default function EnrollmentDashboard() {
     return [...ENROLL_FOR, 'NONE'].map((k) => {
       const list = base.filter((l) => (l.enrollFor || 'NONE') === k);
       const sources = Object.entries(countBy(list, (l) => l.source || 'OTHER')).sort((a, b) => b[1] - a[1]).slice(0, 3);
-      return { k, total: list.length, share: pct(list.length, base.length), open: list.filter(leadOpen).length, enrolled: list.filter((l) => l.stage === 'ENROLLED').length, lost: list.filter((l) => l.sideStatus === 'LOST').length, visited: list.filter((l) => reached(l, 'VISITED')).length, sources };
+      const lists = { total: list, open: list.filter(leadOpen), visited: list.filter(visitedLead), enrolled: list.filter((l) => l.stage === 'ENROLLED'), lost: list.filter((l) => l.stage !== 'ENROLLED' && l.sideStatus === 'LOST') };
+      return { k, total: list.length, share: pct(list.length, base.length), open: lists.open.length, enrolled: lists.enrolled.length, lost: lists.lost.length, visited: lists.visited.length, sources, lists, head: leadHeadcount(list) };
     });
   }, [leads, branch, track, since, until]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -260,34 +271,73 @@ export default function EnrollmentDashboard() {
     const handed = reqs.filter((r) => r.status === 'HANDED' && r.handover?.at && r.createdAt);
     const avgDays = handed.length ? handed.reduce((s, r) => s + (r.handover.at - r.createdAt) / DAY, 0) / handed.length : null;
     const decided = (status.HANDED || 0) + (status.RETAINED || 0);
+    const lateList = reqs.filter((r) => (r.status === 'NEW' && !r.contacts?.length && Date.now() - r.createdAt > DAY) || (r.status === 'THINKING' && r.decision?.followUpAt && r.decision.followUpAt < Date.now()));
     return {
       reqs, withdrawn, status, reasons, avgDays,
       active: reqs.filter((r) => W_ACTIVE.includes(r.status)).length,
       retention: decided ? Math.round((100 * (status.RETAINED || 0)) / decided) : null,
-      late: reqs.filter((r) => (r.status === 'NEW' && !r.contacts?.length && Date.now() - r.createdAt > DAY) || (r.status === 'THINKING' && r.decision?.followUpAt && r.decision.followUpAt < Date.now())).length,
+      lateList,
+      late: lateList.length,
       byBranch: Object.entries(countBy(counted, (r) => r.student?.branch || '—')).sort((a, b) => b[1] - a[1]),
     };
   }, [wData, branch, since, until]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The customers who were registered (the students of every enrolled file) by branch, school stage and curriculum.
+  // The customers who were registered: the enrolled files of the period (the same files as «تم تسجيلهم»
+  // everywhere else), counted as families (distinct parent mobiles) and students, by branch, school stage and curriculum.
   const R = useMemo(() => {
-    const files = (leads || []).filter((l) => l.stage === 'ENROLLED' && (!branch || l.branch === branch)
-      && (track === 'ALL' || isSpecialLead(l) === (track === 'SPECIAL')) && (!enroll || (l.enrollFor || 'NONE') === enroll)
-      && inRange(tsMs(l.enrolledAt)));
-    const rows = files.flatMap((l) => ((l.students || []).length ? l.students : [{}]).map((s) => ({ branch: l.branch || '', stage: s.grade ? schoolStageOf(s.grade) : 'OTHER', curriculum: s.curriculum || '' })));
+    const files = L.enrolled;
+    const rows = files.flatMap((l) => ((l.students || []).length ? l.students : [{}]).map((s) => ({ lead: l, branch: l.branch || '', stage: s.grade ? schoolStageOf(s.grade) : 'OTHER', curriculum: s.curriculum || '' })));
     const stages = SCHOOL_STAGES.filter((k) => rows.some((r) => r.stage === k));
     const cell = (list) => Object.fromEntries(stages.map((k) => [k, list.filter((r) => r.stage === k).length]));
     const branchIds = [...new Set(rows.map((r) => r.branch))].sort((a, b) => rows.filter((r) => r.branch === b).length - rows.filter((r) => r.branch === a).length);
     const currIds = [...new Set(rows.map((r) => r.curriculum))].sort((a, b) => rows.filter((r) => r.curriculum === b).length - rows.filter((r) => r.curriculum === a).length);
+    const filesOf = (pred) => [...new Map(rows.filter(pred).map((r) => [r.lead.id, r.lead])).values()];
+    // Registrations that happened in the period (by the date of registration, whenever the file was opened).
+    const inPeriod = (leads || []).filter((l) => l.stage === 'ENROLLED' && (!branch || l.branch === branch)
+      && (track === 'ALL' || isSpecialLead(l) === (track === 'SPECIAL')) && (!enroll || (l.enrollFor || 'NONE') === enroll)
+      && inRange(tsMs(l.enrolledAt)));
     return {
-      families: files.length, students: rows.length, stages,
+      files, filesOf, families: leadHeadcount(files).families, students: rows.length, stages,
       byBranch: branchIds.map((b) => [b, rows.filter((r) => r.branch === b).length]),
       byStage: stages.map((k) => [k, rows.filter((r) => r.stage === k).length]),
       byCurriculum: currIds.map((c) => [c, rows.filter((r) => r.curriculum === c).length]),
       branchMatrix: branchIds.map((b) => ({ key: b, cells: cell(rows.filter((r) => r.branch === b)) })),
       currMatrix: currIds.map((c) => ({ key: c, cells: cell(rows.filter((r) => r.curriculum === c)) })),
+      inPeriod, inPeriodHead: leadHeadcount(inPeriod),
     };
-  }, [leads, branch, track, enroll, since, until]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [leads, L, branch, track, enroll, since, until]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The ratings: the visits of the chosen branch / track / registration type.
+  const RS = useMemo(() => {
+    if (!fb || !leads) return null;
+    const leadById = Object.fromEntries(leads.map((l) => [l.id, l]));
+    return summariseRatings(fb.rows, {
+      leadById,
+      keep: (x, l) => (!branch || x.branch === branch)
+        && (track === 'ALL' || (l ? isSpecialLead(l) : isSpecialBranch(x.branch)) === (track === 'SPECIAL'))
+        && (!enroll || (l?.enrollFor || 'NONE') === enroll),
+    });
+  }, [fb, leads, branch, track, enroll]);
+
+  // --- the records behind a figure ------------------------------------------
+  const showLeads = (title, rows, hint, why) => setDrill({ kind: 'leads', title, hint, rows, why });
+  const stageName = (s) => t(`platform.leads.stages.${s}`);
+  const whyLate = (rows) => Object.fromEntries(rows.map((l) => [l.id, [followUpOverdue(l) ? t('enrollDash.why.followUp') : '', stageOverdue(l, settings, slaCfg) ? t('enrollDash.why.stage', { stage: stageName(l.stage) }) : ''].filter(Boolean).join(' · ')]));
+  const showOverdue = () => showLeads(t('enrollDash.prospects.overdue'), L.overdueList, t('enrollDash.def.overdue'), whyLate(L.overdueList));
+  const showVisits = (title, rows, hint) => setDrill({ kind: 'visits', title, hint, rows });
+  const showW = (title, rows, hint) => setDrill({ kind: 'withdrawals', title, hint, rows });
+  // A customer-service employee's files (the server's counts, listed): the branch filter applies, the period does not.
+  const showStaff = (r, what) => {
+    const mine = (leads || []).filter((l) => l.assignedTo === r.id && (!branch || l.branch === branch));
+    const open = mine.filter(leadOpen);
+    const rows = {
+      owned: open,
+      overdue: open.filter((l) => tsMs(l.nextFollowUp) > 0 && tsMs(l.nextFollowUp) < Date.now()),
+      never: open.filter((l) => !l.lastContactAt && !l.callActivityAt),
+      enrolled: mine.filter((l) => l.stage === 'ENROLLED' && tsMs(l.enrolledAt) >= since && (!until || tsMs(l.enrolledAt) <= until)),
+    }[what];
+    showLeads(`${r.name} — ${t(`enrollDash.cs.${{ owned: 'owned', overdue: 'overdue', never: 'never', enrolled: 'enrolled' }[what]}`)}`, rows, t(`enrollDash.def.cs.${what}`));
+  };
 
   const loading = leads === null || students === null;
   const periodLabel = (p) => t(`enrollDash.periods.${p}`);
@@ -301,7 +351,7 @@ export default function EnrollmentDashboard() {
       track !== 'ALL' ? t(`enrollDash.track.${track}`) : '',
       enroll ? t(`platform.enrollFor.${enroll}`) : '',
     ].filter(Boolean);
-    return makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf, branchName, deptName, reasonLabel: (k) => W_REASON_AR[k] || k });
+    return makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf, RS, branchName, deptName, reasonLabel: (k) => W_REASON_AR[k] || k });
   }, [reportOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const chip = (active, onClick, label) => (
     <button key={label} onClick={onClick} className={`px-3 py-1.5 rounded-lg text-sm whitespace-nowrap transition-colors ${active ? 'bg-primary text-white font-medium' : 'text-slate-600 hover:bg-slate-100'}`}>{label}</button>
@@ -309,8 +359,60 @@ export default function EnrollmentDashboard() {
   const maxMonth = Math.max(1, ...L.months.map((m) => Math.max(m.created, m.enrolled)));
   const funnelMax = Math.max(1, L.funnel[0]?.[1] || 0);
 
+  const pathHead = (k) => (k === 'ALL' ? t('enrollDash.kpi.leads') : k === 'LOST' ? t('enrollDash.kpi.lost') : k === 'ENROLLED' ? t('enrollDash.kpi.enrolled') : k === 'VISITED' ? t('enrollDash.sourcePath.visited') : stageName(k));
+  const tabs = [
+    ['overview', LayoutDashboard], ['customers', UserPlus], ['visits', Star], ['enrolled', UserCheck], ['cs', Headset], ['withdrawals', FileMinus2],
+  ];
+  const tone = { rose: 'bg-rose-50 text-rose-700 border-rose-100', amber: 'bg-amber-50 text-amber-800 border-amber-100', violet: 'bg-violet-50 text-violet-700 border-violet-100' };
+  const attention = [
+    L.overdue > 0 && ['rose', t('enrollDash.attention.overdue', { n: L.overdue }), showOverdue],
+    W && W.late > 0 && ['amber', t('enrollDash.attention.withdrawals', { n: W.late }), () => showW(t('enrollDash.withdrawals.late'), W.lateList, t('enrollDash.def.wLate'))],
+    RS && RS.low.length > 0 && ['rose', t('enrollDash.attention.lowRatings', { n: RS.low.length }), () => showVisits(t('enrollDash.ratings.low'), RS.low, t('enrollDash.def.low'))],
+    L.never.length > 0 && ['violet', t('enrollDash.attention.never', { n: L.never.length }), () => showLeads(t('enrollDash.cs.never'), L.never, t('enrollDash.def.never'))],
+  ].filter(Boolean);
+
+  const sourcesBlock = (
+    <Donut size={160} stroke={24} empty={t('enrollDash.empty')}
+      parts={L.sources.map(([s, n]) => ({ key: s, label: t(`platform.leads.sources.${s}`, s), value: n, color: SOURCE_HEX[s] || '#94a3b8', onClick: () => showLeads(`${t('enrollDash.sources.title')} — ${t(`platform.leads.sources.${s}`, s)}`, L.all.filter((l) => (LEAD_SOURCES.includes(l.source) ? l.source : 'OTHER') === s), t('enrollDash.def.leads')) }))}
+      center={<div><p className="text-2xl font-extrabold text-slate-900 tabular-nums">{num(L.all.length)}</p><p className="text-[10px] text-slate-400">{t('enrollDash.kpi.leads')}</p></div>} />
+  );
+  const trendBlock = (
+    <div>
+      <div className="flex items-end justify-between gap-2 h-40">
+        {L.months.map((m) => (
+          <div key={m.key} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
+            <div className="w-full flex items-end justify-center gap-1 flex-1">
+              <div className="w-1/2 max-w-[20px] rounded-t-lg bg-gradient-to-t from-sky-500 to-sky-300" style={{ height: `${(100 * m.created) / maxMonth}%`, minHeight: m.created ? 3 : 0 }} title={`${t('enrollDash.sources.created')}: ${m.created}`} />
+              <div className="w-1/2 max-w-[20px] rounded-t-lg bg-gradient-to-t from-emerald-600 to-emerald-300" style={{ height: `${(100 * m.enrolled) / maxMonth}%`, minHeight: m.enrolled ? 3 : 0 }} title={`${t('enrollDash.sources.enrolled')}: ${m.enrolled}`} />
+            </div>
+            <span className="text-[10px] text-slate-500 tabular-nums">{m.created}/{m.enrolled}</span>
+            <span className="text-[11px] text-slate-400">{m.label}</span>
+          </div>
+        ))}
+      </div>
+      <p className="text-[11px] text-slate-400 mt-2">{t('enrollDash.def.trend')}</p>
+      <p className="text-[11px] text-slate-400 mt-1 flex items-center gap-3"><span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm bg-sky-500" />{t('enrollDash.sources.created')}</span><span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />{t('enrollDash.sources.enrolled')}</span></p>
+    </div>
+  );
+  // Per stage: the files that were really in it (see `reached`). The stages no file went through are said so.
+  const funnelBlock = (
+    <div>
+      <div className="space-y-1.5">
+        {L.funnel.map(([s, n]) => (
+          <button key={s} type="button" disabled={!n} onClick={() => showLeads(`${t('enrollDash.prospects.funnel')} — ${stageName(s)}`, L.all.filter((l) => reached(l, s)), t('enrollDash.funnel.row', { stage: stageName(s) }))} className="w-full flex items-center gap-3 text-xs rounded-lg px-1 py-0.5 hover:bg-slate-50 disabled:hover:bg-transparent disabled:cursor-default">
+            <span className="w-28 shrink-0 text-slate-600 truncate text-start">{stageName(s)}</span>
+            <div className="flex-1 h-6 bg-slate-100 rounded-lg overflow-hidden"><div className={`h-full rounded-lg ${STAGE_COLORS[s]} opacity-90`} style={{ width: `${(100 * n) / funnelMax}%`, minWidth: n ? 6 : 0 }} /></div>
+            <span className="w-20 shrink-0 tabular-nums text-slate-700 text-end"><b>{num(n)}</b> <span className="text-slate-400">{pct(n, funnelMax)}</span></span>
+          </button>
+        ))}
+      </div>
+      <p className="text-[11px] text-slate-400 mt-3 leading-relaxed">{t('enrollDash.funnel.hint')}</p>
+      {L.funnel.some(([s, n]) => !n && s !== 'INQUIRY') && <p className="text-[11px] text-amber-700 mt-1">{t('enrollDash.funnel.unused', { stages: L.funnel.filter(([s, n]) => !n && s !== 'INQUIRY').map(([s]) => stageName(s)).join('، ') })}</p>}
+    </div>
+  );
+
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
+    <div className="max-w-7xl mx-auto space-y-5">
       <PageHero
         icon={GaugeCircle}
         title={t('enrollDash.title')}
@@ -320,7 +422,39 @@ export default function EnrollmentDashboard() {
         ) : null}
       />
       {reportOpen && report && <EnrollReportModal report={report} onClose={() => setReportOpen(false)} />}
+      {drill && <DrillDrawer key={drill.title} drill={drill} branchName={branchName} onClose={() => setDrill(null)} />}
 
+      {/* the headline */}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-900 text-white p-5 md:p-7 shadow-xl shadow-slate-300/40">
+        <div aria-hidden className="absolute -top-24 -start-16 w-72 h-72 rounded-full bg-sky-500/20 blur-3xl" />
+        <div aria-hidden className="absolute -bottom-28 -end-10 w-80 h-80 rounded-full bg-emerald-500/20 blur-3xl" />
+        <div className="relative flex flex-col lg:flex-row lg:items-center gap-6">
+          <div className="flex items-center gap-5 lg:pe-6 lg:border-e border-white/10">
+            <Ring value={L.all.length ? (100 * L.enrolled.length) / L.all.length : 0} size={112} stroke={11} color="#34d399" track="rgba(255,255,255,.12)" textClass="text-white" sub={t('enrollDash.hero.conversion')} />
+            <div>
+              <p className="text-xs text-white/60">{t('enrollDash.hero.caption')}</p>
+              <p className="text-lg font-bold mt-1">{period === 'CUSTOM' ? `⁦${from || '…'} – ${to || '…'}⁩` : periodLabel(period)}</p>
+              <p className="text-xs text-white/60 mt-1">{[branch ? branchName(branch) : t('common.allBranches'), track !== 'ALL' ? t(`enrollDash.track.${track}`) : '', enroll ? t(`platform.enrollFor.${enroll}`) : ''].filter(Boolean).join(' · ')}</p>
+            </div>
+          </div>
+          <div className="flex-1 grid grid-cols-2 md:grid-cols-4 gap-3">
+            {[
+              [t('enrollDash.kpi.leads'), num(L.all.length), t('enrollDash.headcount', L.head), () => showLeads(t('enrollDash.kpi.leads'), L.all, t('enrollDash.def.leads'))],
+              [t('enrollDash.kpi.enrolled'), num(L.enrolled.length), `${t('enrollDash.headcount', L.headEnrolled)} · ${t('enrollDash.kpi.conversion', { pct: pct(L.enrolled.length, L.all.length) })}`, () => showLeads(t('enrollDash.kpi.enrolled'), L.enrolled, t('enrollDash.def.enrolled'))],
+              [t('enrollDash.kpi.prospects'), num(L.open.length), t('enrollDash.kpi.prospectsSub', { n: L.overdue }), () => showLeads(t('enrollDash.kpi.prospects'), L.open, t('enrollDash.def.open'))],
+              [t('enrollDash.ratings.title'), RS?.avg != null ? `\u2066${RS.avg} / 5\u2069` : '—', RS ? t('enrollDash.hero.ratingSub', { n: RS.answered, v: RS.attended }) : '', () => setTab('visits')],
+            ].map(([label, value, sub, go]) => (
+              <button key={label} type="button" onClick={go} className="text-start rounded-2xl bg-white/[0.07] border border-white/10 backdrop-blur px-4 py-3 hover:bg-white/[0.12] transition">
+                <p className="text-[11px] text-white/60">{label}</p>
+                <p className="text-2xl md:text-3xl font-extrabold tabular-nums mt-1">{value}</p>
+                {sub && <p className="text-[11px] text-white/50 mt-0.5 leading-snug">{sub}</p>}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* the filters */}
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-3 flex flex-wrap items-center gap-2">
         <span className="text-sm text-slate-500 flex items-center gap-1.5 px-1"><Filter className="w-4 h-4" />{t('enrollDash.filters')}</span>
         <label className="flex items-center gap-1.5 text-sm text-slate-600">
@@ -345,226 +479,282 @@ export default function EnrollmentDashboard() {
         {['', ...ENROLL_FOR, 'NONE'].map((k) => chip(enroll === k, () => setEnroll(k), k ? t(`platform.enrollFor.${k}`) : t('platform.enrollFor.all')))}
       </div>
 
+      {/* the sections */}
+      <nav className="flex gap-1 overflow-x-auto bg-white rounded-2xl border border-slate-100 shadow-sm p-1.5">
+        {tabs.map(([k, Icon]) => (
+          <button key={k} type="button" onClick={() => setTab(k)} className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm whitespace-nowrap transition ${tab === k ? 'bg-slate-900 text-white font-medium shadow' : 'text-slate-600 hover:bg-slate-100'}`}>
+            <Icon className="w-4 h-4" />{t(`enrollDash.tabs.${k}`)}
+          </button>
+        ))}
+      </nav>
+
       {loading ? <div className="py-20 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div> : (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
-            <Kpi icon={GraduationCap} label={t('enrollDash.kpi.students')} value={num(stu.total)} sub={t('enrollDash.kpi.studentsSub')} gradient="from-emerald-500 to-teal-600" to="/platform/students" />
-            <Kpi icon={UserPlus} label={t('enrollDash.kpi.leads')} value={num(L.all.length)} sub={t(`enrollDash.periods.${period}`)} gradient="from-sky-500 to-blue-600" to="/platform/leads" />
-            <Kpi icon={Target} label={t('enrollDash.kpi.prospects')} value={num(L.open.length)} sub={t('enrollDash.kpi.prospectsSub', { n: L.overdue })} gradient="from-indigo-500 to-violet-600" to="/platform/leads" />
-            <Kpi icon={UserCheck} label={t('enrollDash.kpi.enrolled')} value={num(L.enrolled.length)} sub={t('enrollDash.kpi.conversion', { pct: pct(L.enrolled.length, L.all.length) })} gradient="from-teal-500 to-emerald-700" />
-            <Kpi icon={UserX} label={t('enrollDash.kpi.lost')} value={num(L.lost.length)} sub={t('enrollDash.kpi.lostSub', { pct: pct(L.lost.length, L.all.length) })} gradient="from-rose-500 to-red-600" />
-            <Kpi icon={FileMinus2} label={t('enrollDash.kpi.withdrawals')} value={W ? num(W.reqs.length) : wError ? '—' : '…'} sub={W ? t('enrollDash.kpi.withdrawalsSub', { n: W.active }) : ''} gradient="from-amber-500 to-orange-600" to="/platform/withdrawals" />
-          </div>
-
-          <Card title={t('enrollDash.enroll.title')} icon={CalendarRange} tone="text-teal-700" hint={t('enrollDash.enroll.hint')}>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {E.map((x) => (
-                <button key={x.k} type="button" onClick={() => setEnroll(enroll === x.k ? '' : x.k)} className={`text-start rounded-2xl border p-4 transition hover:shadow-md ${enroll === x.k ? 'border-primary ring-2 ring-primary/20' : 'border-slate-100'} bg-slate-50/50`}>
-                  <div className="flex items-start justify-between gap-2">
-                    <span className={`px-2.5 py-1 rounded-lg border text-xs font-medium ${ENROLL_FOR_STYLES[x.k] || 'bg-slate-100 text-slate-600 border-slate-200'}`}>{t(`platform.enrollFor.${x.k}`)}</span>
-                    <span className="text-xs text-slate-400 tabular-nums">{x.share}</span>
-                  </div>
-                  <p className="text-4xl font-bold text-slate-900 tabular-nums mt-3">{num(x.total)}<span className="text-sm font-normal text-slate-400 ms-2">{t('enrollDash.enroll.unit')}</span></p>
-                  <div className="grid grid-cols-4 gap-1.5 mt-4 text-center">
-                    {[[t('enrollDash.enroll.open'), x.open, 'text-indigo-700'], [t('enrollDash.enroll.visited'), x.visited, 'text-teal-700'], [t('enrollDash.enroll.enrolled'), x.enrolled, 'text-emerald-700'], [t('enrollDash.enroll.lost'), x.lost, 'text-rose-600']].map(([label, n, tone]) => (
-                      <div key={label} className="rounded-lg bg-white border border-slate-100 py-1.5"><p className={`text-base font-bold tabular-nums ${tone}`}>{num(n)}</p><p className="text-[10px] text-slate-500">{label}</p></div>
-                    ))}
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-3">{t('enrollDash.enroll.conversion', { pct: pct(x.enrolled, x.total) })}</p>
-                  {x.sources.length > 0 && <p className="text-[11px] text-slate-500 mt-1">{x.sources.map(([s, n]) => `${t(`platform.leads.sources.${s}`, s)} ${n}`).join(' · ')}</p>}
-                </button>
-              ))}
-            </div>
-          </Card>
-
-          <Card title={t('enrollDash.enrolled.title')} icon={UserCheck} tone="text-emerald-700" hint={t('enrollDash.enrolled.hint')}>
-            <div className="flex flex-wrap gap-6 mb-5">
-              <p className="text-3xl font-bold text-slate-900 tabular-nums">{num(R.students)}<span className="text-sm font-normal text-slate-400 ms-2">{t('enrollDash.enrolled.students')}</span></p>
-              <p className="text-3xl font-bold text-slate-900 tabular-nums">{num(R.families)}<span className="text-sm font-normal text-slate-400 ms-2">{t('enrollDash.enrolled.families')}</span></p>
-            </div>
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div><p className="text-xs font-bold text-slate-500 mb-2">{t('enrollDash.enrolled.byBranch')}</p><Bars rows={R.byBranch.map(([b, n]) => ({ key: b, label: branchName(b), value: n, color: 'bg-emerald-500' }))} total={R.students} empty={t('enrollDash.empty')} /></div>
-              <div><p className="text-xs font-bold text-slate-500 mb-2">{t('enrollDash.enrolled.byStage')}</p><Bars rows={R.byStage.map(([k, n]) => ({ key: k, label: t(`platform.leads.schoolStage.${k}`), value: n, color: 'bg-teal-500' }))} total={R.students} empty={t('enrollDash.empty')} /></div>
-              <div><p className="text-xs font-bold text-slate-500 mb-2">{t('enrollDash.enrolled.byCurriculum')}</p><Bars rows={R.byCurriculum.map(([c, n]) => ({ key: c || '—', label: deptName(c), value: n, color: 'bg-indigo-500' }))} total={R.students} empty={t('enrollDash.empty')} /></div>
-            </div>
-            {R.students > 0 && (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
-                <Matrix title={t('enrollDash.enrolled.matrixBranch')} stages={R.stages} rows={R.branchMatrix.map((r) => ({ ...r, label: branchName(r.key) }))} t={t} />
-                <Matrix title={t('enrollDash.enrolled.matrixCurriculum')} stages={R.stages} rows={R.currMatrix.map((r) => ({ ...r, label: deptName(r.key) }))} t={t} />
-              </div>
-            )}
-          </Card>
-
-          <Card title={t('enrollDash.cs.title')} icon={Headset} tone="text-sky-700" hint={t('enrollDash.cs.hint')}>
-            {perfError ? <p className="text-sm text-rose-600 py-4 text-center">{perfError}</p>
-              : !perf ? <div className="py-8 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
-                : !perf.staff.length ? <p className="text-sm text-slate-400 py-4 text-center">{t('enrollDash.cs.empty')}</p> : <CsTable staff={perf.staff} t={t} />}
-          </Card>
-
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <Card title={t('enrollDash.students.title')} icon={GraduationCap} tone="text-emerald-700" hint={t('enrollDash.students.hint')}>
-              <p className="text-4xl font-bold text-slate-900 tabular-nums mb-4">{num(stu.total)}<span className="text-sm font-normal text-slate-400 ms-2">{t('enrollDash.students.unit')}</span></p>
-              <p className="text-xs font-medium text-slate-500 mb-2">{t('enrollDash.students.byBranch')}</p>
-              <Bars rows={stu.byBranch.map(([b, n]) => ({ key: b, label: branchName(b), value: n, color: 'bg-emerald-500' }))} total={stu.total} empty={t('enrollDash.empty')} />
-              {stu.byStage.length > 1 && (
-                <>
-                  <p className="text-xs font-medium text-slate-500 mt-5 mb-2">{t('enrollDash.students.byStage')}</p>
-                  <Bars rows={stu.byStage.map(([s, n]) => ({ key: s, label: s, value: n, color: 'bg-teal-400' }))} total={stu.total} empty="" />
-                </>
-              )}
-            </Card>
-
-            <Card title={t('enrollDash.sources.title')} icon={Share2} tone="text-sky-700" hint={t('enrollDash.sources.hint', { n: L.all.length })} className="lg:col-span-2">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <div className="flex h-4 rounded-full overflow-hidden bg-slate-100 mb-4">
-                    {L.sources.map(([s, n]) => <div key={s} className={SOURCE_COLORS[s]} style={{ width: `${(100 * n) / Math.max(1, L.all.length)}%` }} title={`${t(`platform.leads.sources.${s}`, s)}: ${n}`} />)}
-                  </div>
-                  <Bars rows={L.sources.map(([s, n]) => ({ key: s, label: t(`platform.leads.sources.${s}`, s), value: n, color: SOURCE_COLORS[s] }))} total={L.all.length} empty={t('enrollDash.empty')} />
+          {tab === 'overview' && (
+            <div className="space-y-5">
+              {attention.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-slate-500 flex items-center gap-1.5"><AlertTriangle className="w-4 h-4 text-amber-500" />{t('enrollDash.attention.title')}</span>
+                  {attention.map(([k, text, go]) => <button key={text} type="button" onClick={go} className={`px-3 py-1.5 rounded-xl border text-xs font-medium ${tone[k]} hover:shadow-sm`}>{text}</button>)}
                 </div>
-                <div>
-                  <p className="text-xs font-medium text-slate-500 mb-3 flex items-center gap-1.5"><TrendingUp className="w-3.5 h-3.5" />{t('enrollDash.sources.trend')}</p>
-                  <div className="flex items-end justify-between gap-2 h-40">
-                    {L.months.map((m) => (
-                      <div key={m.key} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
-                        <div className="w-full flex items-end justify-center gap-1 flex-1">
-                          <div className="w-1/2 max-w-[18px] rounded-t-md bg-sky-500" style={{ height: `${(100 * m.created) / maxMonth}%`, minHeight: m.created ? 3 : 0 }} title={`${t('enrollDash.sources.created')}: ${m.created}`} />
-                          <div className="w-1/2 max-w-[18px] rounded-t-md bg-emerald-500" style={{ height: `${(100 * m.enrolled) / maxMonth}%`, minHeight: m.enrolled ? 3 : 0 }} title={`${t('enrollDash.sources.enrolled')}: ${m.enrolled}`} />
-                        </div>
-                        <span className="text-[10px] text-slate-500 tabular-nums">{m.created}/{m.enrolled}</span>
-                        <span className="text-[11px] text-slate-400">{m.label}</span>
+              )}
+              <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
+                <Kpi icon={GraduationCap} accent="emerald" label={t('enrollDash.kpi.students')} value={num(stu.total)} sub={t('enrollDash.kpi.studentsSub')} to="/platform/students" />
+                <Kpi icon={UserPlus} accent="sky" label={t('enrollDash.kpi.leads')} value={num(L.all.length)} sub={`${t('enrollDash.headcount', L.head)} — ${t('enrollDash.kpi.leadsSub')}`} onClick={() => showLeads(t('enrollDash.kpi.leads'), L.all, t('enrollDash.def.leads'))} />
+                <Kpi icon={Target} accent="indigo" label={t('enrollDash.kpi.prospects')} value={num(L.open.length)} sub={`${t('enrollDash.kpi.prospectsSub', { n: L.overdue })} — ${t('enrollDash.kpi.prospectsDef')}`} onClick={() => showLeads(t('enrollDash.kpi.prospects'), L.open, t('enrollDash.def.open'))} />
+                <Kpi icon={UserCheck} accent="teal" label={t('enrollDash.kpi.enrolled')} value={num(L.enrolled.length)} sub={`${t('enrollDash.headcount', L.headEnrolled)} — ${t('enrollDash.kpi.conversion', { pct: pct(L.enrolled.length, L.all.length) })}`} onClick={() => showLeads(t('enrollDash.kpi.enrolled'), L.enrolled, t('enrollDash.def.enrolled'))} />
+                <Kpi icon={UserX} accent="rose" label={t('enrollDash.kpi.lost')} value={num(L.lost.length)} sub={`${t('enrollDash.kpi.lostSub', { pct: pct(L.lost.length, L.all.length) })} — ${t('enrollDash.kpi.lostDef')}`} onClick={() => showLeads(t('enrollDash.kpi.lost'), L.lost, t('enrollDash.def.lost'))} />
+                <Kpi icon={FileMinus2} accent="amber" label={t('enrollDash.kpi.withdrawals')} value={W ? num(W.reqs.length) : wError ? '—' : '…'} sub={W ? `${t('enrollDash.kpi.withdrawalsSub', { n: W.active })} — ${t('enrollDash.kpi.withdrawalsDef')}` : ''} onClick={W ? () => showW(t('enrollDash.kpi.withdrawals'), W.reqs, t('enrollDash.def.withdrawals')) : undefined} to={W ? undefined : '/platform/withdrawals'} />
+              </div>
+              <p className="text-xs text-slate-500 bg-white border border-slate-100 rounded-2xl px-4 py-2.5 leading-relaxed">
+                <b className="text-slate-700">{num(L.all.length)}</b> {t('enrollDash.kpi.leads')} =
+                {' '}<button type="button" onClick={() => showLeads(t('enrollDash.kpi.prospects'), L.open, t('enrollDash.def.open'))} className="underline decoration-dotted underline-offset-4 hover:text-primary"><b>{num(L.open.length)}</b> {t('enrollDash.kpi.prospects')}</button> +
+                {' '}<button type="button" onClick={() => showLeads(t('enrollDash.kpi.enrolled'), L.enrolled, t('enrollDash.def.enrolled'))} className="underline decoration-dotted underline-offset-4 hover:text-primary"><b>{num(L.enrolled.length)}</b> {t('enrollDash.kpi.enrolled')}</button> +
+                {' '}<button type="button" onClick={() => showLeads(t('enrollDash.kpi.lost'), L.lost, t('enrollDash.def.lost'))} className="underline decoration-dotted underline-offset-4 hover:text-primary"><b>{num(L.lost.length)}</b> {t('enrollDash.kpi.lost')}</button> +
+                {' '}<button type="button" onClick={() => showLeads(t('enrollDash.lost.unqualified'), L.unq, t('enrollDash.def.unq'))} className="underline decoration-dotted underline-offset-4 hover:text-primary"><b>{num(L.unqualified)}</b> {t('enrollDash.lost.unqualified')}</button>
+                <span className="text-slate-400"> — {t('enrollDash.reconcile')}</span>
+              </p>
+
+              <Panel title={t('enrollDash.enroll.title')} icon={CalendarRange} accent="teal" hint={t('enrollDash.enroll.hint')}>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {E.map((x) => (
+                    <div key={x.k} className={`text-start rounded-2xl border p-4 transition ${enroll === x.k ? 'border-primary ring-2 ring-primary/20' : 'border-slate-100'} bg-slate-50/50`}>
+                      <div className="flex items-start justify-between gap-2">
+                        <button type="button" onClick={() => setEnroll(enroll === x.k ? '' : x.k)} title={t('enrollDash.enroll.filterHint')} className={`px-2.5 py-1 rounded-lg border text-xs font-medium ${ENROLL_FOR_STYLES[x.k] || 'bg-slate-100 text-slate-600 border-slate-200'}`}>{t(`platform.enrollFor.${x.k}`)}</button>
+                        <span className="text-xs text-slate-400 tabular-nums">{x.share}</span>
                       </div>
-                    ))}
-                  </div>
-                  <p className="text-[11px] text-slate-400 mt-2 flex items-center gap-3"><span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm bg-sky-500" />{t('enrollDash.sources.created')}</span><span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />{t('enrollDash.sources.enrolled')}</span></p>
-                </div>
-              </div>
-            </Card>
-          </div>
-
-          <Card title={t('enrollDash.schools.title')} icon={School} tone="text-violet-700" hint={t('enrollDash.schools.hint')}>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <p className="text-xs font-bold text-slate-500 mb-2">{t('enrollDash.schools.all')}</p>
-                <Bars rows={L.schools.map(([n, c]) => ({ key: n, label: n, value: c, color: 'bg-violet-500' }))} total={L.schools[0]?.[1] || 0} empty={t('enrollDash.schools.none')} />
-              </div>
-              <div>
-                <p className="text-xs font-bold text-slate-500 mb-2">{t('enrollDash.schools.enrolled')}</p>
-                <Bars rows={L.schoolsEnrolled.map(([n, c]) => ({ key: n, label: n, value: c, color: 'bg-emerald-500' }))} total={L.schoolsEnrolled[0]?.[1] || 0} empty={t('enrollDash.schools.none')} />
-              </div>
-            </div>
-          </Card>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <Card title={t('enrollDash.prospects.title')} icon={Target} tone="text-indigo-700" hint={t('enrollDash.prospects.hint')}>
-              <div className="grid grid-cols-4 gap-2 mb-5">
-                {[[t('enrollDash.prospects.open'), L.open.length, 'text-indigo-700'], [t('enrollDash.prospects.overdue'), L.overdue, 'text-rose-600'], [t('enrollDash.prospects.postponed'), L.postponed, 'text-amber-600'], [t('enrollDash.prospects.waitlist'), L.waitlist, 'text-violet-600']].map(([label, n, tone]) => (
-                  <div key={label} className="rounded-xl border border-slate-100 bg-slate-50/60 p-2.5 text-center"><p className={`text-xl font-bold tabular-nums ${tone}`}>{num(n)}</p><p className="text-[11px] text-slate-500 mt-0.5">{label}</p></div>
-                ))}
-              </div>
-              <p className="text-xs font-medium text-slate-500 mb-2">{t('enrollDash.prospects.byStage')}</p>
-              <Bars rows={L.byStage.map(([s, n]) => ({ key: s, label: t(`platform.leads.stages.${s}`), value: n, color: STAGE_COLORS[s] }))} total={L.open.length} empty={t('enrollDash.empty')} />
-              <p className="text-xs font-medium text-slate-500 mt-5 mb-2">{t('enrollDash.prospects.byInterest')}</p>
-              <div className="flex flex-wrap gap-2">
-                {L.byInterest.map(([k, n]) => (
-                  <span key={k || 'none'} className={`px-3 py-1.5 rounded-xl text-sm border ${{ HIGH: 'bg-emerald-50 border-emerald-200 text-emerald-800', MEDIUM: 'bg-amber-50 border-amber-200 text-amber-800', LOW: 'bg-slate-100 border-slate-200 text-slate-700', '': 'bg-white border-slate-200 text-slate-500' }[k]}`}>
-                    {k ? t(`platform.leads.interest.${k}`) : t('enrollDash.prospects.noInterest')}: <b className="tabular-nums">{num(n)}</b>
-                  </span>
-                ))}
-              </div>
-              <p className="text-xs font-medium text-slate-500 mt-5 mb-2">{t('enrollDash.prospects.funnel')}</p>
-              <div className="space-y-1">
-                {L.funnel.map(([s, n]) => (
-                  <div key={s} className="flex items-center gap-2 text-xs">
-                    <span className="w-24 shrink-0 text-slate-600 truncate">{t(`platform.leads.stages.${s}`)}</span>
-                    <div className="flex-1 h-5 bg-slate-100 rounded-md overflow-hidden"><div className={`h-full ${STAGE_COLORS[s]} opacity-80`} style={{ width: `${(100 * n) / funnelMax}%`, minWidth: n ? 4 : 0 }} /></div>
-                    <span className="w-16 shrink-0 tabular-nums text-slate-700 text-end"><b>{num(n)}</b> <span className="text-slate-400">{pct(n, funnelMax)}</span></span>
-                  </div>
-                ))}
-              </div>
-            </Card>
-
-            <Card title={t('enrollDash.lost.title')} icon={UserX} tone="text-rose-700" hint={t('enrollDash.lost.hint')}>
-              <div className="grid grid-cols-3 gap-2 mb-5">
-                {[[t('enrollDash.lost.count'), L.lost.length, 'text-rose-600'], [t('enrollDash.lost.rate'), pct(L.lost.length, L.all.length), 'text-slate-800'], [t('enrollDash.lost.unqualified'), L.unqualified, 'text-slate-500']].map(([label, n, tone]) => (
-                  <div key={label} className="rounded-xl border border-slate-100 bg-slate-50/60 p-2.5 text-center"><p className={`text-xl font-bold tabular-nums ${tone}`}>{typeof n === 'number' ? num(n) : n}</p><p className="text-[11px] text-slate-500 mt-0.5">{label}</p></div>
-                ))}
-              </div>
-              <p className="text-xs font-medium text-slate-500 mb-2">{t('enrollDash.lost.reasons')}</p>
-              <Bars rows={L.reasons.map(([r, n]) => ({ key: r || 'none', label: r ? t(`platform.leads.loss.${r}`, r) : t('enrollDash.lost.noReason'), value: n, color: 'bg-rose-500' }))} total={L.lost.length} empty={t('enrollDash.lost.none')} />
-              {L.lostAt.length > 0 && (
-                <>
-                  <p className="text-xs font-medium text-slate-500 mt-5 mb-2">{t('enrollDash.lost.atStage')}</p>
-                  <Bars rows={L.lostAt.map(([s, n]) => ({ key: s, label: t(`platform.leads.stages.${s}`), value: n, color: 'bg-rose-300' }))} total={L.lost.length} empty="" />
-                </>
-              )}
-              {L.lostBySource.length > 0 && (
-                <>
-                  <p className="text-xs font-medium text-slate-500 mt-5 mb-2">{t('enrollDash.lost.bySource')}</p>
-                  <Bars rows={L.lostBySource.map(([s, n]) => ({ key: s, label: t(`platform.leads.sources.${s}`, s), value: n, color: 'bg-orange-400' }))} total={L.lost.length} empty="" />
-                </>
-              )}
-            </Card>
-          </div>
-
-          <Card title={t('enrollDash.withdrawals.title')} icon={FileMinus2} tone="text-amber-700" hint={t('enrollDash.withdrawals.hint')}>
-            {wError ? (
-              <p className="text-sm text-amber-700 bg-amber-50 border border-amber-100 rounded-xl p-3 flex items-center gap-2"><AlertTriangle className="w-4 h-4" />{wError}</p>
-            ) : !W ? <div className="py-10 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div> : (
-              <div className="space-y-6">
-                <div className="grid grid-cols-2 md:grid-cols-6 gap-2">
-                  {[
-                    [t('enrollDash.withdrawals.total'), W.reqs.length, 'text-slate-900'],
-                    [t('enrollDash.withdrawals.active'), W.active, 'text-sky-700'],
-                    [t('enrollDash.withdrawals.late'), W.late, 'text-rose-600'],
-                    [t('enrollDash.withdrawals.withdrawn'), W.status.HANDED || 0, 'text-slate-800'],
-                    [t('enrollDash.withdrawals.retained'), W.status.RETAINED || 0, 'text-emerald-700'],
-                    [t('enrollDash.withdrawals.retention'), W.retention == null ? '—' : `${W.retention}%`, 'text-emerald-700'],
-                  ].map(([label, n, tone]) => (
-                    <div key={label} className="rounded-xl border border-slate-100 bg-slate-50/60 p-3 text-center"><p className={`text-2xl font-bold tabular-nums ${tone}`}>{typeof n === 'number' ? num(n) : n}</p><p className="text-[11px] text-slate-500 mt-0.5">{label}</p></div>
+                      <button type="button" onClick={() => showLeads(t(`platform.enrollFor.${x.k}`), x.lists.total, t('enrollDash.def.leads'))} className="block text-start mt-3 hover:text-primary">
+                        <span className="text-4xl font-extrabold text-slate-900 tabular-nums">{num(x.total)}</span><span className="text-sm font-normal text-slate-400 ms-2">{t('enrollDash.enroll.unit')}</span>
+                        <span className="block text-[11px] text-slate-400 mt-0.5">{t('enrollDash.headcount', x.head)}</span>
+                      </button>
+                      <div className="grid grid-cols-4 gap-1.5 mt-4 text-center">
+                        {[['open', t('enrollDash.enroll.open'), x.open, 'text-indigo-700', 'open'], ['visited', t('enrollDash.enroll.visited'), x.visited, 'text-teal-700', 'visited'], ['enrolled', t('enrollDash.enroll.enrolled'), x.enrolled, 'text-emerald-700', 'enrolled'], ['lost', t('enrollDash.enroll.lost'), x.lost, 'text-rose-600', 'lost']].map(([k, label, n, c, def]) => (
+                          <button key={k} type="button" onClick={() => showLeads(`${t(`platform.enrollFor.${x.k}`)} — ${label}`, x.lists[k], t(`enrollDash.def.${def}`))} className="rounded-lg bg-white border border-slate-100 py-1.5 hover:border-primary/40 hover:shadow-sm transition"><p className={`text-base font-bold tabular-nums ${c}`}>{num(n)}</p><p className="text-[10px] text-slate-500">{label}</p></button>
+                        ))}
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-3">{t('enrollDash.enroll.conversion', { pct: pct(x.enrolled, x.total) })}</p>
+                      {x.sources.length > 0 && <p className="text-[11px] text-slate-500 mt-1">{x.sources.map(([src, n]) => `${t(`platform.leads.sources.${src}`, src)} ${n}`).join(' · ')}</p>}
+                    </div>
                   ))}
                 </div>
+              </Panel>
 
-                <div>
-                  <p className="text-xs font-medium text-slate-500 mb-2">{t('enrollDash.withdrawals.path')}{W.avgDays != null && <span className="text-slate-400 font-normal"> — {t('enrollDash.withdrawals.avgDays', { n: Math.round(W.avgDays * 10) / 10 })}</span>}</p>
-                  <div className="flex flex-wrap items-stretch gap-1.5">
-                    {W_PATH.map((s, i) => (
-                      <div key={s} className="flex items-center gap-1.5">
-                        <Link to={`/platform/withdrawals?status=${s}`} className="rounded-xl border border-slate-200 bg-white hover:shadow-md transition px-3.5 py-2.5 min-w-[110px] text-center">
-                          <span className={`inline-block w-2 h-2 rounded-full ${W_BAR[s]} me-1.5`} /><span className="text-xs text-slate-600">{t(`withdrawals.status.${s}`)}</span>
-                          <p className="text-xl font-bold text-slate-900 tabular-nums mt-0.5">{num(W.status[s] || 0)}</p>
-                        </Link>
-                        {i < W_PATH.length - 1 && <ArrowLeft className="w-4 h-4 text-slate-300 shrink-0" />}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <Panel title={t('enrollDash.prospects.funnel')} icon={Target} accent="indigo" className="lg:col-span-2">{funnelBlock}</Panel>
+                <Panel title={t('enrollDash.sources.title')} icon={Share2} accent="sky" hint={t('enrollDash.sources.hint', { n: L.all.length })}>{sourcesBlock}</Panel>
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <Panel title={t('enrollDash.sources.trend')} icon={TrendingUp} accent="emerald" className="lg:col-span-2">{trendBlock}</Panel>
+                <Panel title={t('enrollDash.ratings.title')} icon={Star} accent="amber" action={<button type="button" onClick={() => setTab('visits')} className="text-xs text-primary hover:underline">{t('enrollDash.more')}</button>}>
+                  {!RS ? <div className="py-8 flex justify-center">{fbError ? <p className="text-xs text-amber-700">{fbError}</p> : <Loader2 className="w-5 h-5 animate-spin text-primary" />}</div> : !RS.attended ? <p className="text-sm text-slate-400 py-6 text-center">{t('enrollDash.ratings.none')}</p> : (
+                    <div className="flex flex-col items-center gap-3 py-1">
+                      <p dir="ltr" className="text-5xl font-extrabold text-slate-900 tabular-nums leading-none">{RS.avg ?? '—'}<span className="text-base text-slate-400 font-medium"> / 5</span></p>
+                      <Stars value={RS.avg} size={22} />
+                      <p className="text-xs text-slate-500">{t('enrollDash.ratings.avgOf', { n: RS.answered })}</p>
+                      <div className="grid grid-cols-2 gap-2 w-full mt-1">
+                        <Stat label={t('enrollDash.ratings.responseRate')} value={pct(RS.answered, RS.sent)} sub={`${RS.answered} / ${RS.sent}`} onClick={() => setTab('visits')} />
+                        <Stat label={t('enrollDash.ratings.yes')} value={RS.yesRate == null ? '—' : `${RS.yesRate}%`} sub={`${RS.intents.YES} / ${RS.answered}`} tone="text-emerald-700" onClick={() => showVisits(t('enrollDash.ratings.intents.YES'), RS.list.filter((x) => x.intent === 'YES'), t('enrollDash.def.yes', { a: RS.intents.YES, b: RS.answered }))} />
                       </div>
+                    </div>
+                  )}
+                </Panel>
+              </div>
+              <Collapse title={t('enrollDash.glossary.title')}>
+                <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3 text-sm">
+                  {t('enrollDash.glossary.items', { returnObjects: true }).map((x) => <div key={x.k}><dt className="font-bold text-slate-800">{x.k}</dt><dd className="text-slate-500 text-xs leading-relaxed mt-0.5">{x.v}</dd></div>)}
+                </dl>
+              </Collapse>
+            </div>
+          )}
+
+          {tab === 'customers' && (
+            <div className="space-y-5">
+              <Panel title={t('enrollDash.sourcePath.title')} icon={Share2} accent="sky" hint={t('enrollDash.sourcePath.hint')}>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="text-xs text-slate-500"><tr>
+                      <th className="text-start font-medium pb-2">{t('enrollDash.sourcePath.source')}</th>
+                      {L.sourcePath.cols.map((k) => <th key={k} className="font-medium pb-2 px-2 text-center whitespace-nowrap">{k === 'ALL' ? t('enrollDash.kpi.leads') : k === 'LOST' ? t('enrollDash.kpi.lost') : k === 'ENROLLED' ? t('enrollDash.kpi.enrolled') : k === 'VISITED' ? t('enrollDash.sourcePath.visited') : stageName(k)}</th>)}
+                      <th className="font-medium pb-2 px-2 text-center whitespace-nowrap">{t('enrollDash.sourcePath.conv')}</th>
+                    </tr></thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {L.sourcePath.rows.map((r) => (
+                        <tr key={r.src}>
+                          <td className="py-2 text-slate-800 whitespace-nowrap"><i className="inline-block w-2.5 h-2.5 rounded-full me-2" style={{ background: SOURCE_HEX[r.src] || '#94a3b8' }} />{t(`platform.leads.sources.${r.src}`, r.src)}</td>
+                          {r.cells.map((list, i) => <td key={i} className="py-2 px-2 text-center tabular-nums"><Cell n={list.length} onClick={() => showLeads(`${t(`platform.leads.sources.${r.src}`, r.src)} — ${pathHead(L.sourcePath.cols[i])}`, list, t('enrollDash.sourcePath.cellHint'))} /></td>)}
+                          <td className="py-2 px-2 text-center tabular-nums text-slate-500">{pct(r.cells[L.sourcePath.cols.indexOf('ENROLLED')].length, r.mine.length)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-bold text-slate-900"><tr>
+                      <td className="py-2 px-1">{t('enrollDash.cs.total')}</td>
+                      {L.sourcePath.total.map((list, i) => <td key={i} className="py-2 px-2 text-center tabular-nums"><Cell n={list.length} onClick={() => showLeads(pathHead(L.sourcePath.cols[i]), list, t('enrollDash.sourcePath.cellHint'))} /></td>)}
+                      <td className="py-2 px-2 text-center tabular-nums">{pct(L.enrolled.length, L.all.length)}</td>
+                    </tr></tfoot>
+                  </table>
+                </div>
+              </Panel>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <Panel title={t('enrollDash.prospects.title')} icon={Target} accent="indigo" hint={t('enrollDash.prospects.hint')}>
+                  <div className="grid grid-cols-4 gap-2 mb-5">
+                    {[
+                      [t('enrollDash.prospects.open'), L.open.length, 'text-indigo-700', t('enrollDash.def.openShort'), () => showLeads(t('enrollDash.prospects.open'), L.open, t('enrollDash.def.open'))],
+                      [t('enrollDash.prospects.overdue'), L.overdue, 'text-rose-600', t('enrollDash.def.overdueShort', { a: L.lateFollow.length, b: L.lateStage.length }), showOverdue],
+                      [t('enrollDash.prospects.postponed'), L.postponed, 'text-amber-600', t('enrollDash.def.postponedShort'), () => showLeads(t('enrollDash.prospects.postponed'), L.open.filter((l) => l.sideStatus === 'POSTPONED'), t('enrollDash.def.postponed'))],
+                      [t('enrollDash.prospects.waitlist'), L.waitlist, 'text-violet-600', t('enrollDash.def.waitlistShort'), () => showLeads(t('enrollDash.prospects.waitlist'), L.open.filter((l) => l.sideStatus === 'WAITLIST'), t('enrollDash.def.waitlist'))],
+                    ].map(([label, n, c, sub, go]) => (
+                      <Stat key={label} label={label} value={num(n)} tone={c} sub={sub} className="text-center" onClick={go} />
                     ))}
-                    <div className="flex items-center gap-1.5 ms-2 ps-3 border-s border-slate-200">
-                      {['RETAINED', 'CANCELLED'].map((s) => (
-                        <div key={s} className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3.5 py-2.5 min-w-[110px] text-center">
-                          <span className={`inline-block w-2 h-2 rounded-full ${W_BAR[s]} me-1.5`} /><span className="text-xs text-slate-600">{t(`withdrawals.status.${s}`)}</span>
-                          <p className="text-xl font-bold text-slate-700 tabular-nums mt-0.5">{num(W.status[s] || 0)}</p>
+                  </div>
+                  <p className="text-xs font-bold text-slate-500 mb-3">{t('enrollDash.prospects.byStage')} <Info text={t('enrollDash.def.byStage')} /></p>
+                  <Bars rows={L.byStage.map(([s, n]) => ({ key: s, label: stageName(s), value: n, color: STAGE_COLORS[s], onClick: () => showLeads(`${t('enrollDash.prospects.byStage')} — ${stageName(s)}`, L.open.filter((l) => l.stage === s), t('enrollDash.def.byStage')) }))} total={L.open.length} empty={t('enrollDash.empty')} />
+                  <div className="mt-5 space-y-2">
+                    <Collapse title={t('enrollDash.prospects.byInterest')}>
+                      <div className="flex flex-wrap gap-2">
+                        {L.byInterest.map(([k, n]) => (
+                          <button type="button" key={k || 'none'} onClick={() => showLeads(`${t('enrollDash.prospects.byInterest')} — ${k ? t(`platform.leads.interest.${k}`) : t('enrollDash.prospects.noInterest')}`, L.open.filter((l) => (l.interest || '') === k), t('enrollDash.def.interest'))} className={`px-3 py-1.5 rounded-xl text-sm border hover:shadow-sm ${{ HIGH: 'bg-emerald-50 border-emerald-200 text-emerald-800', MEDIUM: 'bg-amber-50 border-amber-200 text-amber-800', LOW: 'bg-slate-100 border-slate-200 text-slate-700', '': 'bg-white border-slate-200 text-slate-500' }[k]}`}>
+                            {k ? t(`platform.leads.interest.${k}`) : t('enrollDash.prospects.noInterest')}: <b className="tabular-nums">{num(n)}</b>
+                          </button>
+                        ))}
+                      </div>
+                    </Collapse>
+                    <Collapse title={t('enrollDash.prospects.funnel')}>{funnelBlock}</Collapse>
+                  </div>
+                </Panel>
+
+                <Panel title={t('enrollDash.lost.title')} icon={UserX} accent="rose" hint={t('enrollDash.lost.hint')}>
+                  <div className="grid grid-cols-3 gap-2 mb-5">
+                    {[
+                      [t('enrollDash.lost.count'), num(L.lost.length), 'text-rose-600', t('enrollDash.def.lostShort'), () => showLeads(t('enrollDash.lost.count'), L.lost, t('enrollDash.def.lost'))],
+                      [t('enrollDash.lost.rate'), pct(L.lost.length, L.all.length), 'text-slate-800', t('enrollDash.def.lostRate', { a: L.lost.length, b: L.all.length }), () => showLeads(t('enrollDash.lost.count'), L.lost, t('enrollDash.def.lost'))],
+                      [t('enrollDash.lost.unqualified'), num(L.unqualified), 'text-slate-500', t('enrollDash.def.unqShort'), () => showLeads(t('enrollDash.lost.unqualified'), L.unq, t('enrollDash.def.unq'))],
+                    ].map(([label, v, c, sub, go]) => (
+                      <Stat key={label} label={label} value={v} tone={c} sub={sub} className="text-center" onClick={go} />
+                    ))}
+                  </div>
+                  <p className="text-xs font-bold text-slate-500 mb-3">{t('enrollDash.lost.reasons')}</p>
+                  <Bars rows={L.reasons.map(([r, n]) => ({ key: r || 'none', label: r ? t(`platform.leads.loss.${r}`, r) : t('enrollDash.lost.noReason'), value: n, color: 'bg-rose-500', onClick: () => showLeads(`${t('enrollDash.lost.reasons')} — ${r ? t(`platform.leads.loss.${r}`, r) : t('enrollDash.lost.noReason')}`, L.lost.filter((l) => (l.sideReason || '') === r), t('enrollDash.def.lost')) }))} total={L.lost.length} empty={t('enrollDash.lost.none')} />
+                  <div className="mt-5 space-y-2">
+                    {L.lostAt.length > 0 && <Collapse title={t('enrollDash.lost.atStage')}><Bars rows={L.lostAt.map(([s, n]) => ({ key: s, label: stageName(s), value: n, color: 'bg-rose-300', onClick: () => showLeads(`${t('enrollDash.lost.atStage')} — ${stageName(s)}`, L.lost.filter((l) => l.stage === s), t('enrollDash.def.lostAt')) }))} total={L.lost.length} /></Collapse>}
+                    {L.lostBySource.length > 0 && <Collapse title={t('enrollDash.lost.bySource')}><Bars rows={L.lostBySource.map(([s, n]) => ({ key: s, label: t(`platform.leads.sources.${s}`, s), value: n, color: 'bg-orange-400', onClick: () => showLeads(`${t('enrollDash.lost.bySource')} — ${t(`platform.leads.sources.${s}`, s)}`, L.lost.filter((l) => (l.source || 'OTHER') === s), t('enrollDash.def.lost')) }))} total={L.lost.length} /></Collapse>}
+                  </div>
+                </Panel>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <Panel title={t('enrollDash.sources.title')} icon={Share2} accent="sky" hint={t('enrollDash.sources.hint', { n: L.all.length })}>
+                  {sourcesBlock}
+                  <div className="mt-5"><Collapse title={t('enrollDash.sources.trend')}>{trendBlock}</Collapse></div>
+                </Panel>
+                <Panel title={t('enrollDash.schools.title')} icon={School} accent="violet" hint={t('enrollDash.schools.hint')}>
+                  <p className="text-xs font-bold text-slate-500 mb-3">{t('enrollDash.schools.all')}</p>
+                  <Bars rows={L.schools.slice(0, 6).map(([n, c]) => ({ key: n, label: n, value: c, colorHex: '#8b5cf6', max: L.schools[0]?.[1], onClick: () => showLeads(n, leadsOfSchool(L.all, n), t('enrollDash.schools.hint')) }))} empty={t('enrollDash.schools.none')} />
+                  <div className="mt-5 space-y-2">
+                    {L.schools.length > 6 && <Collapse title={t('enrollDash.schools.rest')} count={L.schools.length - 6}><Bars rows={L.schools.slice(6).map(([n, c]) => ({ key: n, label: n, value: c, colorHex: '#a78bfa', max: L.schools[0]?.[1], onClick: () => showLeads(n, leadsOfSchool(L.all, n), t('enrollDash.schools.hint')) }))} /></Collapse>}
+                    <Collapse title={t('enrollDash.schools.enrolled')} count={L.schoolsEnrolled.length}><Bars rows={L.schoolsEnrolled.map(([n, c]) => ({ key: n, label: n, value: c, colorHex: '#10b981', max: L.schoolsEnrolled[0]?.[1], onClick: () => showLeads(n, leadsOfSchool(L.enrolled, n), t('enrollDash.schools.enrolled')) }))} empty={t('enrollDash.schools.none')} /></Collapse>
+                  </div>
+                </Panel>
+              </div>
+            </div>
+          )}
+
+          {tab === 'visits' && <VisitRatingsPanel s={RS} state={{ error: fbError }} branchName={branchName} t={t} onVisits={showVisits} />}
+
+          {tab === 'enrolled' && (
+            <div className="space-y-5">
+              <Panel title={t('enrollDash.enrolled.title')} icon={UserCheck} accent="emerald" hint={t('enrollDash.enrolled.hint')}>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+                  <Stat label={t('enrollDash.enrolled.students')} value={num(R.students)} tone="text-emerald-700" sub={t('enrollDash.def.rStudents')} onClick={() => showLeads(t('enrollDash.enrolled.students'), R.files, t('enrollDash.def.rStudents'))} />
+                  <Stat label={t('enrollDash.enrolled.families')} value={num(R.families)} tone="text-teal-700" sub={t('enrollDash.def.rFamilies')} onClick={() => showLeads(t('enrollDash.enrolled.families'), R.files, t('enrollDash.def.rFamilies'))} />
+                  <Stat label={t('enrollDash.enrolled.files')} value={num(R.files.length)} sub={t('enrollDash.def.rFiles')} onClick={() => showLeads(t('enrollDash.enrolled.files'), R.files, t('enrollDash.def.rFiles'))} />
+                  <Stat label={t('enrollDash.enrolled.inPeriod')} value={num(R.inPeriod.length)} tone="text-indigo-700" sub={t('enrollDash.enrolled.inPeriodSub', R.inPeriodHead)} onClick={() => showLeads(t('enrollDash.enrolled.inPeriod'), R.inPeriod, t('enrollDash.def.inPeriod'))} />
+                </div>
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  <div><p className="text-xs font-bold text-slate-500 mb-3">{t('enrollDash.enrolled.byBranch')}</p><Bars rows={R.byBranch.map(([b, n]) => ({ key: b, label: branchName(b), value: n, color: 'bg-emerald-500', onClick: () => showLeads(`${t('enrollDash.enrolled.byBranch')} — ${branchName(b)}`, R.filesOf((r) => r.branch === b), t('enrollDash.def.rStudents')) }))} total={R.students} empty={t('enrollDash.empty')} /></div>
+                  <div><p className="text-xs font-bold text-slate-500 mb-3">{t('enrollDash.enrolled.byStage')}</p><Bars rows={R.byStage.map(([k, n]) => ({ key: k, label: t(`platform.leads.schoolStage.${k}`), value: n, color: 'bg-teal-500', onClick: () => showLeads(`${t('enrollDash.enrolled.byStage')} — ${t(`platform.leads.schoolStage.${k}`)}`, R.filesOf((r) => r.stage === k), t('enrollDash.def.rStudents')) }))} total={R.students} empty={t('enrollDash.empty')} /></div>
+                  <div><p className="text-xs font-bold text-slate-500 mb-3">{t('enrollDash.enrolled.byCurriculum')}</p><Bars rows={R.byCurriculum.map(([c, n]) => ({ key: c || '—', label: deptName(c), value: n, color: 'bg-indigo-500', onClick: () => showLeads(`${t('enrollDash.enrolled.byCurriculum')} — ${deptName(c)}`, R.filesOf((r) => r.curriculum === c), t('enrollDash.def.rStudents')) }))} total={R.students} empty={t('enrollDash.empty')} /></div>
+                </div>
+                {R.students > 0 && (
+                  <div className="mt-6 space-y-2">
+                    <Collapse title={t('enrollDash.enrolled.matrixBranch')}><Matrix title="" stages={R.stages} rows={R.branchMatrix.map((r) => ({ ...r, label: branchName(r.key) }))} t={t} /></Collapse>
+                    <Collapse title={t('enrollDash.enrolled.matrixCurriculum')}><Matrix title="" stages={R.stages} rows={R.currMatrix.map((r) => ({ ...r, label: deptName(r.key) }))} t={t} /></Collapse>
+                  </div>
+                )}
+              </Panel>
+              <Panel title={t('enrollDash.students.title')} icon={GraduationCap} accent="teal" hint={t('enrollDash.students.hint')}>
+                <p className="text-4xl font-extrabold text-slate-900 tabular-nums mb-1">{num(stu.total)}<span className="text-sm font-normal text-slate-400 ms-2">{t('enrollDash.students.unit')}</span></p>
+                <p className="text-[11px] text-slate-400 mb-5">{t('enrollDash.def.students')}</p>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div><p className="text-xs font-bold text-slate-500 mb-3">{t('enrollDash.students.byBranch')}</p><Bars rows={stu.byBranch.map(([b, n]) => ({ key: b, label: branchName(b), value: n, color: 'bg-emerald-500' }))} total={stu.total} empty={t('enrollDash.empty')} /></div>
+                  {stu.byStage.length > 1 && <div><p className="text-xs font-bold text-slate-500 mb-3">{t('enrollDash.students.byStage')}</p><Bars rows={stu.byStage.map(([s, n]) => ({ key: s, label: s, value: n, color: 'bg-teal-400' }))} total={stu.total} /></div>}
+                </div>
+              </Panel>
+            </div>
+          )}
+
+          {tab === 'cs' && (
+            <Panel title={t('enrollDash.cs.title')} icon={Headset} accent="sky" hint={t('enrollDash.cs.hint')}>
+              {perfError ? <p className="text-sm text-rose-600 py-4 text-center">{perfError}</p>
+                : !perf ? <div className="py-8 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+                  : !perf.staff.length ? <p className="text-sm text-slate-400 py-4 text-center">{t('enrollDash.cs.empty')}</p> : <CsTable staff={perf.staff} t={t} onDrill={showStaff} />}
+            </Panel>
+          )}
+
+          {tab === 'withdrawals' && (
+            <Panel title={t('enrollDash.withdrawals.title')} icon={FileMinus2} accent="amber" hint={t('enrollDash.withdrawals.hint')}>
+              {wError ? (
+                <p className="text-sm text-amber-700 bg-amber-50 border border-amber-100 rounded-xl p-3 flex items-center gap-2"><AlertTriangle className="w-4 h-4" />{wError}</p>
+              ) : !W ? <div className="py-10 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div> : (
+                <div className="space-y-6">
+                  <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+                    {[
+                      [t('enrollDash.withdrawals.total'), num(W.reqs.length), 'text-slate-900', W.reqs, 'wTotal'],
+                      [t('enrollDash.withdrawals.active'), num(W.active), 'text-sky-700', W.reqs.filter((r) => W_ACTIVE.includes(r.status)), 'wActive'],
+                      [t('enrollDash.withdrawals.late'), num(W.late), 'text-rose-600', W.lateList, 'wLate'],
+                      [t('enrollDash.withdrawals.withdrawn'), num(W.status.HANDED || 0), 'text-slate-800', W.reqs.filter((r) => r.status === 'HANDED'), 'wHanded'],
+                      [t('enrollDash.withdrawals.retained'), num(W.status.RETAINED || 0), 'text-emerald-700', W.reqs.filter((r) => r.status === 'RETAINED'), 'wRetained'],
+                      [t('enrollDash.withdrawals.retention'), W.retention == null ? '—' : `${W.retention}%`, 'text-emerald-700', null, 'wRetention'],
+                    ].map(([label, v, c, rows, def]) => <Stat key={label} label={label} value={v} tone={c} sub={t(`enrollDash.def.${def}`)} className="text-center" onClick={rows ? () => showW(label, rows, t(`enrollDash.def.${def}`)) : undefined} />)}
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-slate-500 mb-3">{t('enrollDash.withdrawals.path')}{W.avgDays != null && <span className="text-slate-400 font-normal"> — {t('enrollDash.withdrawals.avgDays', { n: Math.round(W.avgDays * 10) / 10 })}</span>}</p>
+                    <div className="flex flex-wrap items-stretch gap-1.5">
+                      {W_PATH.map((s, i) => (
+                        <div key={s} className="flex items-center gap-1.5">
+                          <button type="button" disabled={!W.status[s]} onClick={() => showW(t(`withdrawals.status.${s}`), W.reqs.filter((r) => r.status === s), t('enrollDash.def.wStatus'))} className="rounded-2xl border border-slate-200 bg-white hover:shadow-md transition px-3.5 py-2.5 min-w-[110px] text-center disabled:hover:shadow-none">
+                            <span className={`inline-block w-2 h-2 rounded-full ${W_BAR[s]} me-1.5`} /><span className="text-xs text-slate-600">{t(`withdrawals.status.${s}`)}</span>
+                            <p className="text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">{num(W.status[s] || 0)}</p>
+                          </button>
+                          {i < W_PATH.length - 1 && <ArrowLeft className="w-4 h-4 text-slate-300 shrink-0" />}
                         </div>
                       ))}
+                      <div className="flex items-center gap-1.5 ms-2 ps-3 border-s border-slate-200">
+                        {['RETAINED', 'CANCELLED'].map((s) => (
+                          <button key={s} type="button" disabled={!W.status[s]} onClick={() => showW(t(`withdrawals.status.${s}`), W.reqs.filter((r) => r.status === s), t('enrollDash.def.wStatus'))} className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-3.5 py-2.5 min-w-[110px] text-center hover:bg-white">
+                            <span className={`inline-block w-2 h-2 rounded-full ${W_BAR[s]} me-1.5`} /><span className="text-xs text-slate-600">{t(`withdrawals.status.${s}`)}</span>
+                            <p className="text-xl font-extrabold text-slate-700 tabular-nums mt-0.5">{num(W.status[s] || 0)}</p>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex h-3 rounded-full overflow-hidden bg-slate-100 mt-4">
+                      {W_STATUSES.map((s) => (W.status[s] ? <div key={s} className={W_BAR[s]} style={{ width: `${(100 * W.status[s]) / Math.max(1, W.reqs.length)}%` }} title={`${t(`withdrawals.status.${s}`)}: ${W.status[s]}`} /> : null))}
                     </div>
                   </div>
-                  <div className="flex h-3 rounded-full overflow-hidden bg-slate-100 mt-4">
-                    {W_STATUSES.map((s) => (W.status[s] ? <div key={s} className={W_BAR[s]} style={{ width: `${(100 * W.status[s]) / Math.max(1, W.reqs.length)}%` }} title={`${t(`withdrawals.status.${s}`)}: ${W.status[s]}`} /> : null))}
+                  <div className="space-y-2">
+                    <Collapse title={t('enrollDash.withdrawals.reasons')} count={W.reasons.length} defaultOpen>
+                      <Bars rows={W.reasons.map(([k, n]) => ({ key: k, label: W_REASON_AR[k] || k, value: n, color: 'bg-amber-500', onClick: () => showW(W_REASON_AR[k] || k, W.reqs.filter((r) => r.status !== 'CANCELLED' && (r.reasons || []).includes(k)), t('enrollDash.def.wReason')) }))} total={W.reqs.filter((r) => r.status !== 'CANCELLED').length} empty={t('enrollDash.withdrawals.none')} />
+                    </Collapse>
+                    <Collapse title={t('enrollDash.withdrawals.byBranch')} count={W.byBranch.length}>
+                      <Bars rows={W.byBranch.map(([b, n]) => ({ key: b, label: branchName(b), value: n, color: 'bg-orange-400', onClick: () => showW(branchName(b), W.reqs.filter((r) => r.status !== 'CANCELLED' && (r.student?.branch || '—') === b), t('enrollDash.def.wReason')) }))} total={W.reqs.filter((r) => r.status !== 'CANCELLED').length} empty={t('enrollDash.withdrawals.none')} />
+                      <p className="text-xs text-slate-500 mt-4">{t('enrollDash.withdrawals.studentsLeft', { n: W.withdrawn.length })}</p>
+                    </Collapse>
                   </div>
                 </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div>
-                    <p className="text-xs font-medium text-slate-500 mb-2">{t('enrollDash.withdrawals.reasons')}</p>
-                    <Bars rows={W.reasons.map(([k, n]) => ({ key: k, label: W_REASON_AR[k] || k, value: n, color: 'bg-amber-500' }))} total={W.reqs.filter((r) => r.status !== 'CANCELLED').length} empty={t('enrollDash.withdrawals.none')} />
-                  </div>
-                  <div>
-                    <p className="text-xs font-medium text-slate-500 mb-2">{t('enrollDash.withdrawals.byBranch')}</p>
-                    <Bars rows={W.byBranch.map(([b, n]) => ({ key: b, label: branchName(b), value: n, color: 'bg-orange-400' }))} total={W.reqs.filter((r) => r.status !== 'CANCELLED').length} empty={t('enrollDash.withdrawals.none')} />
-                    <p className="text-xs text-slate-500 mt-4">{t('enrollDash.withdrawals.studentsLeft', { n: W.withdrawn.length })}</p>
-                  </div>
-                </div>
-              </div>
-            )}
-          </Card>
+              )}
+            </Panel>
+          )}
         </>
       )}
     </div>

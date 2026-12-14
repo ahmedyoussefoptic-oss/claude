@@ -3254,7 +3254,12 @@
         "SEN": "Special education",
         "OTHER": "Not set"
       },
-      "nationalId": "National ID"
+      "nationalId": "National ID",
+      "sibling": {
+        "badge": "Has siblings",
+        "files": "Siblings' files",
+        "hint": "Registered together with a sibling; each child got a file of his own after the visit."
+      }
     },
     "students": {
       "title": "Current students",
@@ -8091,7 +8096,11 @@
       "lost": "Lost customers",
       "lostSub": "{{pct}} of new customers",
       "withdrawals": "Withdrawal requests",
-      "withdrawalsSub": "Open now: {{n}}"
+      "withdrawalsSub": "Open now: {{n}}",
+      "leadsSub": "files opened in the period",
+      "prospectsDef": "open files",
+      "lostDef": "did not complete",
+      "withdrawalsDef": "requests made in the period"
     },
     "students": {
       "title": "Current students",
@@ -8155,7 +8164,8 @@
       "visited": "Visited",
       "enrolled": "Enrolled",
       "lost": "Lost",
-      "conversion": "Conversion {{pct}}"
+      "conversion": "Conversion {{pct}}",
+      "filterHint": "Click to filter the page by this type"
     },
     "enrolled": {
       "title": "Enrolled: branches, stages and curricula",
@@ -8167,7 +8177,10 @@
       "byCurriculum": "By curriculum",
       "matrixBranch": "Branches × stages",
       "matrixCurriculum": "Curricula × stages",
-      "total": "Total"
+      "total": "Total",
+      "files": "Enrolled files",
+      "inPeriod": "Registrations made in the period",
+      "inPeriodSub": "{{families}} families · {{students}} students — by registration date"
     },
     "cs": {
       "title": "Customer-service performance on new customers",
@@ -8196,7 +8209,222 @@
       "hint": "The schools the students come from (number of students). Close spellings of the same school are merged.",
       "all": "All new customers",
       "enrolled": "Registered",
-      "none": "No previous-school data."
+      "none": "No previous-school data.",
+      "rest": "Other schools"
+    },
+    "tabs": {
+      "overview": "Overview",
+      "customers": "New customers",
+      "visits": "Visits & ratings",
+      "enrolled": "Registered",
+      "cs": "Customer service",
+      "withdrawals": "Withdrawals"
+    },
+    "more": "Details",
+    "hero": {
+      "conversion": "Registration rate",
+      "caption": "Period shown",
+      "leadsSub": "{{n}} still open",
+      "students": "Registered students",
+      "studentsSub": "from {{n}} families",
+      "ratingSub": "from {{n}} ratings — {{v}} visits held"
+    },
+    "attention": {
+      "title": "Needs follow-up",
+      "overdue": "Customers overdue: {{n}}",
+      "withdrawals": "Late withdrawal requests: {{n}}",
+      "lowRatings": "Low ratings: {{n}}",
+      "never": "Files never called: {{n}}"
+    },
+    "ratings": {
+      "title": "Parents' ratings after the visit",
+      "hint": "The rating parents send through the link after a visit is finished (visits finished in the period shown).",
+      "none": "No finished visits in this period.",
+      "avgOf": "Average of {{n}} ratings",
+      "responseRate": "Response rate",
+      "finished": "Visits finished",
+      "sent": "Rating link sent",
+      "answered": "Rated the visit",
+      "yes": "Plan to register",
+      "yesSub": "of those who rated",
+      "distribution": "Overall rating",
+      "criteria": "Average per aspect",
+      "intent": "Intent to register",
+      "criterion": {
+        "reception": "Reception",
+        "academic": "Academic meeting",
+        "admin": "Administrative meeting",
+        "clarity": "Clarity of information",
+        "overall": "Overall impression"
+      },
+      "intents": {
+        "YES": "Plan to complete registration",
+        "THINKING": "Still thinking",
+        "NO": "Do not plan to register",
+        "NONE": "Not stated"
+      },
+      "link": "Does a higher rating mean more registrations?",
+      "linkHint": "Share of families registered, by their average rating (files found in the system).",
+      "byBranch": "By branch",
+      "col": {
+        "branch": "Branch",
+        "finished": "Visits",
+        "answered": "Rated",
+        "avg": "Average",
+        "yes": "Plan to",
+        "no": "Do not",
+        "attended": "Visits"
+      },
+      "low": "Ratings to follow up",
+      "comments": "Latest comments",
+      "openFile": "Open file",
+      "avgTitle": "Average rating"
+    },
+    "headcount": "{{families}} families · {{students}} students",
+    "reconcile": "Each file is counted in one box only.",
+    "drill": {
+      "headcount": "{{files}} files · {{families}} families · {{students}} students",
+      "count": "{{n}} records",
+      "search": "Search by name, mobile or code…",
+      "none": "No records.",
+      "unassigned": "Unassigned",
+      "capped": "Showing the first {{n}} of {{total}}; narrow the search to see the rest.",
+      "openList": "Open the list"
+    },
+    "why": {
+      "followUp": "Follow-up date passed",
+      "stage": "Over the time limit of «{{stage}}»"
+    },
+    "funnel": {
+      "hint": "Each row = the files that really went through the stage, from the file's own stage history. A file moved straight to «Enrolled» is not counted in the stages it skipped, so some stages may be low or empty.",
+      "unused": "Stages no file went through in this period: {{stages}}.",
+      "row": "Files that went through «{{stage}}»."
+    },
+    "sourcePath": {
+      "title": "Sources and the registration path",
+      "hint": "For each source: how many files reached each real stage of the path (qualified, visit booked, visited, enrolled) and how many were lost. Click a number to see the files.",
+      "source": "Source",
+      "visited": "Visited",
+      "conv": "Enrolment rate",
+      "cellHint": "Files of this source that reached this stage."
+    },
+    "visits": {
+      "attended": "Visits held",
+      "notRated": "Did not rate",
+      "all": "All visits held",
+      "more": "Show {{n}} more",
+      "state": {
+        "RATED": "Rated",
+        "NO_REPLY": "Link sent, no answer",
+        "NOT_SENT": "Link not sent",
+        "NO_FLOW": "Visit outside the flow"
+      },
+      "filter": {
+        "ALL": "All",
+        "RATED": "Rated",
+        "NO_REPLY": "No answer",
+        "NOT_SENT": "Link not sent",
+        "NO_FLOW": "Outside the flow"
+      },
+      "col": {
+        "date": "Date",
+        "branch": "Branch",
+        "family": "Family",
+        "state": "Status",
+        "rating": "Rating",
+        "intent": "Intent to register",
+        "comment": "Comment"
+      }
+    },
+    "def": {
+      "leads": "Every new-customer file opened in the chosen period (by the date the file was opened), after the filters. After the family's visit each student gets a file, so files can outnumber families.",
+      "open": "Files still being followed up: not enrolled, lost or unqualified (postponed and waitlisted included).",
+      "openShort": "not enrolled or lost",
+      "overdue": "Open files whose follow-up date has passed, or that stayed in their stage longer than the limit in the platform settings.",
+      "overdueShort": "{{a}} follow-up passed · {{b}} over the stage limit (may overlap)",
+      "postponed": "Open files marked «Postponed».",
+      "postponedShort": "postponed",
+      "waitlist": "Open files marked «Waitlist».",
+      "waitlistShort": "waiting for a seat",
+      "enrolled": "Files of the new customers (opened in the period) that reached «Enrolled». Conversion = enrolled ÷ new customers.",
+      "lost": "Files marked «Lost»: registration was not completed. Enrolled and unqualified files are not included.",
+      "lostShort": "did not complete",
+      "lostRate": "{{a}} lost of {{b}} files",
+      "lostAt": "The stage the file was in when it was lost.",
+      "unq": "Files marked «Unqualified» (outside registration): not counted as lost or open.",
+      "unqShort": "outside registration",
+      "withdrawals": "Withdrawal requests made in the period, in every status (cancelled included).",
+      "wTotal": "All withdrawal requests made in the period.",
+      "wActive": "Requests still being handled.",
+      "wLate": "A new request nobody called the parent about for over a day, or a «thinking» request whose follow-up date passed.",
+      "wHanded": "Requests whose student file was handed over (actual withdrawal).",
+      "wRetained": "Requests the family withdrew (retained).",
+      "wRetention": "Retained ÷ (withdrawn + retained).",
+      "wStatus": "Requests in this status now.",
+      "wReason": "A request can give several reasons, so the reasons can add up to more than the requests.",
+      "byStage": "The current stage of every open file (postponed and waitlisted included). The bars add up to «in follow-up».",
+      "interest": "The family's interest recorded after the visit, for open files.",
+      "never": "Open files with no call or contact logged yet.",
+      "visited": "Files that really visited the school (a logged attendance or the «Visited» stage).",
+      "low": "Average below 3, an overall rating of two stars or less, or the parent answered «will not register».",
+      "rStudents": "Students of the enrolled files (before siblings are split, a file may hold more than one).",
+      "rFamilies": "Different families (by the parent's mobile) in the enrolled files.",
+      "rFiles": "The enrolled files themselves (after the visit: one file per student).",
+      "inPeriod": "Files whose owners enrolled in the period by registration date, even if opened earlier. Differs from «Enrolled», which counts the period's own files.",
+      "students": "The school's current students in the student register (not new customers).",
+      "attended": "Every visit where the family's attendance was logged, whether or not it went through the visit flow.",
+      "sent": "Of {{n}} visits finished through the visit flow, the parent got the rating link.",
+      "answered": "Parents who answered the link ({{pct}} of those who got it).",
+      "notRated": "{{a}} got the link, no answer · {{b}} link not sent · {{c}} visits outside the flow.",
+      "yes": "{{a}} of {{b}} said they will complete the registration.",
+      "no": "Said they will not register.",
+      "dist": "The overall rating (1–5) of each answer received.",
+      "intent": "«Intent to register» as the parent answered.",
+      "criteria": "Average of each criterion out of 5, from the answers received.",
+      "trend": "New customers: by the date the file was opened. Enrolled: by the registration date.",
+      "cs": {
+        "owned": "Open files assigned to the employee now (not affected by the period).",
+        "overdue": "Open files whose follow-up date has passed now.",
+        "never": "Open files with no call logged.",
+        "enrolled": "Files the employee enrolled in the period (by registration date)."
+      }
+    },
+    "glossary": {
+      "title": "How the figures are counted",
+      "items": [
+        {
+          "k": "New customers",
+          "v": "Files opened in the chosen period. After the family's visit each student has a file, so counts show files, families and students."
+        },
+        {
+          "k": "In follow-up",
+          "v": "Files that are not enrolled, lost or unqualified (postponed and waitlisted included)."
+        },
+        {
+          "k": "Enrolled",
+          "v": "Of the same period's files, those that reached «Enrolled». Conversion = enrolled ÷ new customers."
+        },
+        {
+          "k": "Registrations in the period",
+          "v": "Files enrolled in the period by registration date, even if opened earlier, so it can differ from «Enrolled»."
+        },
+        {
+          "k": "Late",
+          "v": "Open files whose follow-up date passed or that exceeded their stage's time limit in the settings."
+        },
+        {
+          "k": "Registration path",
+          "v": "Counted from each file's stage history: a file moved straight to «Enrolled» is not counted in stages it skipped."
+        },
+        {
+          "k": "Visits held",
+          "v": "Every visit where the family's attendance was logged. «Finished through the flow» are those reception finished; only they get a rating link."
+        },
+        {
+          "k": "Customer-service employees",
+          "v": "Assigned and late files are as of now, not the period; attempts and messages are counted in the period; enrolled by registration date."
+        }
+      ]
     }
   },
   "enrollReport": {
@@ -8226,13 +8454,20 @@
       "open": "Open",
       "sent": "Sent to {{sent}}; failed for {{failed}}.",
       "noTemplate": "Not sent: the «registration report» template is not set in the WhatsApp settings yet. The link is ready to copy.",
-      "skipped": "No mobile on the account of: {{names}}"
+      "skipped": "No mobile on the account of: {{names}}",
+      "sections": "What appears in the report",
+      "selectAll": "Select all",
+      "selectNone": "Clear all",
+      "pdf": "Print / save PDF",
+      "needOne": "Pick at least one section."
     },
     "page": {
       "period": "Period",
       "issued": "Issued {{at}}",
       "print": "Print",
-      "note": "Counts only; no names, phones or IDs. The link expires after 30 days."
+      "note": "Counts only; no names, phones or IDs. The link expires after 30 days.",
+      "pdf": "Print / save PDF",
+      "details": "More details"
     }
   }
 }
