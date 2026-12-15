@@ -157,7 +157,7 @@ export default function VisitFlowDialog({ v, staff, onClose, onChanged }) {
 
         <section className="space-y-2">
           <p className="text-sm font-bold text-slate-800">{t('branchVisits.flow.reasonTitle')}</p>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
             {FLOW_REASONS.map((k) => (
               <button key={k} type="button" disabled={!v.can.manage || !!busy} onClick={() => run({ action: 'reason', reason: k }, `reason-${k}`)}
                 className={`py-2.5 px-2 rounded-xl text-sm border text-center transition-colors disabled:cursor-default ${flow.reason === k ? 'bg-emerald-600 text-white border-emerald-600 font-medium' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 disabled:hover:bg-white'}`}>

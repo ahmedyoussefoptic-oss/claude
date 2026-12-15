@@ -17,6 +17,10 @@ export const isFinanceComplaint = (c) => complaintTypesOf(c).includes(FINANCE_TY
 // Belongs to the finance section rather than the general list: its main
 // category is the financial one.
 export const isFinancePrimary = (c) => c?.complaintType === FINANCE_TYPE;
+// The general feedback list (and the home-page numbers that link to it) leaves
+// financial feedback out; one assigned to an employee who doesn't see the
+// finance section stays in, so they can still reach it.
+export const inGeneralList = (c, seesFinance, uid) => !(isFinancePrimary(c) && (seesFinance || !(c.assignedTo || []).includes(uid)));
 
 // Sub-classifications shown once a top-level complaint type is chosen —
 // mirrors the department each type routes to (see src/pages/Users.jsx).

@@ -5336,6 +5336,9 @@ exports.submitLeadInquiry = onCall(async (request) => {
   const result = { code: lead.code, ...(lead.existing ? { existing: true } : {}) };
   const branch = str(d.branch, 40);
   if (d.walkIn !== true || d.source !== "WALK_IN" || !branch) return result;
+  // «استفسار» ticked on the branch link: the visit arrives with its reason already set, and its meeting is with an administrative officer (visitFlow.js).
+  const inquiry = d.inquiry === true;
+  const inquiryFlow = (at) => ({ reason: "INQUIRY", reasonAt: at, reasonByName: "ولي الأمر (رابط الفرع)", needsCerts: false });
   try {
     const branchSnap = await db.collection("branches").doc(branch).get();
     if (!branchSnap.exists) return result;
@@ -5352,19 +5355,19 @@ exports.submitLeadInquiry = onCall(async (request) => {
     if (here) {
       // Already on reception's screen: sent twice, or the arrival is recorded.
       if (here.data().walkIn === true || here.data().status === "ARRIVED") return { ...result, walkIn: true };
-      await visitRef.update({ walkIn: true, grades, updatedAt: now });
+      await visitRef.update({ walkIn: true, grades, updatedAt: now, ...(inquiry && !here.data().flow?.reason ? { flow: inquiryFlow(now) } : {}) });
     } else {
       const later = open.find((x) => x.data().at?.toMillis() > Date.now())?.data();
       const notes = !lead.existing ? "" : `له ملف سابق${later ? ` — ولديه موعد آخر: ${formatRiyadh(later.at.toMillis())}` : ""}`;
       visitRef = await db.collection("leadVisits").add({
         type: "VISIT", at: now, dayKey: today, branch, host: "", notes, leadId: lead.ref.id, leadCode: lead.code, parentName: lead.parentName, phone: lead.phone, students, grades,
         assignedToName: lead.lead.assignedToName || "", enrollFor: lead.enrollFor || lead.lead.enrollFor || "", status: "SCHEDULED", appointmentId: null, source: "BRANCH_LINK", walkIn: true, reminderCount: 0,
-        createdAt: now, createdByName: "ولي الأمر (رابط الفرع)", updatedAt: now,
+        ...(inquiry ? { flow: inquiryFlow(now) } : {}), createdAt: now, createdByName: "ولي الأمر (رابط الفرع)", updatedAt: now,
       });
       // A booked appointment stays the file's next visit.
       if (!later) await lead.ref.update({ visitAt: now, nextVisitId: visitRef.id, updatedAt: now });
     }
-    await lead.ref.collection("activity").add({ type: "VISIT", text: "سجّل بياناته عبر رابط الفرع — بانتظار تأكيد الاستقبال", byName: "ولي الأمر (رابط الفرع)", at: now });
+    await lead.ref.collection("activity").add({ type: "VISIT", text: `سجّل بياناته عبر رابط الفرع${inquiry ? " (استفسار — مقابلة المسؤول الإداري)" : ""} — بانتظار تأكيد الاستقبال`, byName: "ولي الأمر (رابط الفرع)", at: now });
     const users = await loadActiveUsers();
     const to = users.filter((u) => u.role === "RECEPTIONIST" && coversBranch(u, branch)).map((u) => u.id);
     await notifyUsers(to.length ? to : users.filter((u) => u.isPrincipal === true && coversBranch(u, branch)).map((u) => u.id), {
@@ -5605,7 +5608,17 @@ exports.listBranchLeadVisits = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
   const u = (await db.collection("users").doc(request.auth.uid).get()).data();
   if (!u || u.active === false || !(hasPage(u, "leads") || seesVisits(u))) throw new HttpsError("permission-denied", "لا تملك صلاحية عرض زيارات الفروع.");
-  const snap = await db.collection("leadVisits").where("dayKey", ">=", riyadhDay(-30)).where("dayKey", "<=", riyadhDay(30)).get();
+  // Default window: 30 days either side. A period picked on the page (from / to, YYYY-MM-DD, at most a year) replaces it.
+  const dayRe = /^\d{4}-\d{2}-\d{2}$/;
+  const asked = request.data || {};
+  let fromDay = riyadhDay(-30);
+  let toDay = riyadhDay(30);
+  if (dayRe.test(asked.from || "") && dayRe.test(asked.to || "") && asked.from <= asked.to) {
+    if ((Date.parse(asked.to) - Date.parse(asked.from)) / 86400e3 > 366) throw new HttpsError("invalid-argument", "المدة المحددة أطول من سنة.");
+    fromDay = asked.from;
+    toDay = asked.to;
+  }
+  const snap = await db.collection("leadVisits").where("dayKey", ">=", fromDay).where("dayKey", "<=", toDay).get();
   const ms = (t) => t?.toMillis?.() || null;
   const platform = hasPage(u, "leads");
   const uid = request.auth.uid;

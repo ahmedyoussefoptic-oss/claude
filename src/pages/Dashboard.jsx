@@ -16,7 +16,7 @@ import { OPEN_TICKET_STATUSES, isTicketOverdue } from '../config/techSupport';
 import ComplaintForm from '../components/complaints/ComplaintForm';
 import PublicLinkModal from '../components/common/PublicLinkModal';
 import { canAccessTechSupport, canSeeModule, scopeConstraints } from '../utils/scope';
-import { isComplaintOverdue, complaintHasType, complaintTypesOf } from '../config/complaintTypes';
+import { isComplaintOverdue, complaintHasType, complaintTypesOf, inGeneralList } from '../config/complaintTypes';
 import { useSlaSettings, businessMs } from '../utils/businessTime';
 import { canSeePlatformPage } from '../config/adminPermissions';
 import NewCustomersDashboard from '../components/dashboard/NewCustomersDashboard';
@@ -62,7 +62,8 @@ function formatDuration(ms, lang) {
 
 export default function Dashboard() {
   const { t, i18n } = useTranslation();
-  const { userData } = useAuthStore();
+  const { user, userData } = useAuthStore();
+  const seesFinance = canSeeModule(userData, 'finance');
   const branches = useBranches();
   const complaintTypes = useComplaintTypes();
   // Tech Support is restricted to the IT department's own staff (see
@@ -79,7 +80,7 @@ export default function Dashboard() {
     unassigned: techTickets.filter((t) => OPEN_TICKET_STATUSES.includes(t.status) && !(t.assignedTo || []).length).length,
   }), [techTickets]);
   const lostFoundStats = useMemo(() => ({
-    unclaimed: lostFoundItems.filter((i) => i.status === 'UNCLAIMED' || i.status === 'SEARCHING').length,
+    unclaimed: lostFoundItems.filter((i) => i.status !== 'RETURNED').length,
     returned: lostFoundItems.filter((i) => i.status === 'RETURNED').length,
   }), [lostFoundItems]);
   const [showNewForm, setShowNewForm] = useState(false);
@@ -106,7 +107,10 @@ export default function Dashboard() {
     constraints.unshift(...scopeConstraints(userData));
     const q = query(collection(db, 'complaints'), ...constraints);
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      const docs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      // Same set as the feedback list the cards link to: financial feedback
+      // lives in its own section.
+      const docs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+        .filter((c) => inGeneralList(c, seesFinance, user?.uid));
       setComplaints(docs);
 
       const resolved = docs.filter(c => c.solvedAt && c.createdAt);
@@ -122,7 +126,7 @@ export default function Dashboard() {
 
       const newStats = {
         total: docs.length,
-        inProgress: docs.filter(c => c.status === 'IN_PROGRESS' || c.status === 'RECEIVED').length,
+        inProgress: docs.filter(c => ['RECEIVED', 'IN_PROGRESS', 'WAITING_PARENT_RESPONSE'].includes(c.status)).length,
         overdue: docs.filter(isComplaintOverdue).length,
         unassigned: docs.filter(c => !['SOLVED', 'CLOSED', 'REJECTED'].includes(c.status) && !(Array.isArray(c.assignedTo) ? c.assignedTo.length : c.assignedTo)).length,
         solved: docs.filter(c => c.status === 'SOLVED' || c.status === 'CLOSED').length,
@@ -138,7 +142,7 @@ export default function Dashboard() {
     });
     return () => unsubscribe();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userData?.access, userData?.branch, userData?.branches?.join(','), userData?.recordScope]);
+  }, [userData?.access, userData?.branch, userData?.branches?.join(','), userData?.recordScope, seesFinance, user?.uid]);
 
   // Average resolution time, counting only working time when Settings say so.
   const sla = useSlaSettings();
@@ -336,7 +340,8 @@ export default function Dashboard() {
       </div>
 
       <div>
-        <h2 className="text-sm font-bold text-slate-400 uppercase tracking-wide mb-3">{t('dashboard.byType')}</h2>
+        <h2 className="text-sm font-bold text-slate-400 uppercase tracking-wide mb-1">{t('dashboard.byType')}</h2>
+        <p className="text-xs text-slate-400 mb-3">{t('dashboard.byTypeNote')}</p>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <StatCard
             title={t('dashboard.academicComplaints')}
@@ -423,7 +428,7 @@ export default function Dashboard() {
             value={lostFoundStats.unclaimed.toString()}
             icon={PackageSearch}
             gradient="from-teal-500 to-cyan-600"
-            to="/lost-found?filter=UNCLAIMED"
+            to="/lost-found?filter=PENDING"
           />}
           {canSeeLostFound && <StatCard
             title={t('dashboard.returnedItems')}

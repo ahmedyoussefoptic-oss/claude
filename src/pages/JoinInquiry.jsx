@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { httpsCallable } from 'firebase/functions';
-import { School, Loader2, CheckCircle2, Plus, Trash2, AlertTriangle } from 'lucide-react';
+import { School, Loader2, CheckCircle2, Plus, Trash2, AlertTriangle, MessageCircleQuestion, UserPlus } from 'lucide-react';
 import { functions } from '../config/firebase';
 import { useBranches, useDepartments } from '../hooks/useOrgData';
 import { STAGES } from '../config/complaintTypes';
@@ -26,6 +26,8 @@ export default function JoinInquiry() {
   const departments = useDepartments();
   const lockedBranch = params.get('branch') || '';
   const [form, setForm] = useState({ parentName: '', phone: '', email: '', district: '', branch: lockedBranch, preferredContact: 'CALL', heardFrom: '', heardFromSub: '', enrollFor: '' });
+  // On a branch's own link: registering, or only asking a question (the family meets an administrative officer).
+  const [inquiry, setInquiry] = useState(false);
   const [students, setStudents] = useState([emptyStudent()]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -52,6 +54,7 @@ export default function JoinInquiry() {
         ...form, students, source, campaign: params.get('c') || '', ref: params.get('ref') || '',
         // Registered through the branch's own link: the family is at the branch, so reception sees the visit now.
         walkIn: !!lockedBranch && source === 'WALK_IN',
+        inquiry: inquiry && !!lockedBranch && source === 'WALK_IN',
       });
       setDone(data);
     } catch (err) {
@@ -72,12 +75,25 @@ export default function JoinInquiry() {
           <div className={`${card} text-center`}>
             <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4"><CheckCircle2 className="w-7 h-7" /></div>
             <h2 className="text-xl font-bold text-slate-900 mb-2">{t('join.doneTitle')}</h2>
-            <p className="text-sm text-slate-600">{done.walkIn ? t('join.doneWalkIn') : done.existing ? t('join.doneExisting') : t('join.doneBody')}</p>
+            <p className="text-sm text-slate-600">{done.walkIn ? t(inquiry ? 'join.doneInquiry' : 'join.doneWalkIn') : done.existing ? t('join.doneExisting') : t('join.doneBody')}</p>
             <p className="font-mono font-bold text-lg mt-3" dir="ltr">{done.code}</p>
           </div>
         ) : (
           <form onSubmit={submit} className={`${card} space-y-5`}>
-            <EnrollForField required value={form.enrollFor} onChange={(enrollFor) => setForm((f) => ({ ...f, enrollFor }))} />
+            {lockedBranch && (
+              <fieldset>
+                <legend className="block text-sm font-medium text-slate-700 mb-1">{t('join.purpose.title')}</legend>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {[[false, UserPlus, 'register'], [true, MessageCircleQuestion, 'inquiry']].map(([v, Icon, k]) => (
+                    <label key={k} className={`flex items-start gap-2 px-3 py-2.5 rounded-xl border text-sm cursor-pointer ${inquiry === v ? 'border-primary bg-primary/5 text-primary font-medium' : 'border-slate-200 text-slate-700'}`}>
+                      <input type="radio" name="purpose" checked={inquiry === v} onChange={() => { setInquiry(v); if (v) setForm((f) => ({ ...f, enrollFor: '' })); }} className="accent-primary mt-1" />
+                      <span><span className="flex items-center gap-1.5"><Icon className="w-4 h-4" />{t(`join.purpose.${k}`)}</span><span className="block text-[11px] font-normal text-slate-500 mt-0.5">{t(`join.purpose.${k}Hint`)}</span></span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+            {!(lockedBranch && inquiry) && <EnrollForField required value={form.enrollFor} onChange={(enrollFor) => setForm((f) => ({ ...f, enrollFor }))} />}
             <section className="space-y-3">
               <h2 className="text-sm font-bold text-slate-800">{t('join.parent')}</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

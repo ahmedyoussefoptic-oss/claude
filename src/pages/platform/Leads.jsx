@@ -13,6 +13,7 @@ import { Tile, Pill, btn } from '../../components/platform/ui';
 import LeadForm from '../../components/platform/LeadForm';
 import LeadDetails from '../../components/platform/LeadDetails';
 import LeadsReport from '../../components/platform/LeadsReport';
+import LeadsOverview from '../../components/platform/LeadsOverview';
 import JoinLinksMenu from '../../components/platform/JoinLinksMenu';
 import { LeadVisitsDay, dayKeyOf } from '../../components/platform/LeadVisits';
 import { leadOpen, stageOverdue, followUpOverdue, tsMs } from '../../components/platform/leadUtils';
@@ -48,7 +49,7 @@ export default function Leads() {
   const [assignee, setAssignee] = useState('');
   const [enrollFor, setEnrollFor] = useState(''); // '' = all, NONE = not recorded
   const [term, setTerm] = useState('');
-  const [quick, setQuick] = useState('OPEN'); // OPEN | OVERDUE | FOLLOWUP_TODAY | CLOSED | ALL
+  const [quick, setQuick] = useState('OPEN'); // OPEN | OVERDUE | FOLLOWUP_TODAY | WAITLIST | ENROLLED | LOST | CLOSED | ALL
   const [showForm, setShowForm] = useState(false);
   const [picked, setPicked] = useState([]); // ids selected in the list for a bulk hand-over
   const openId = searchParams.get('openId');
@@ -70,21 +71,41 @@ export default function Leads() {
   const dueToday = (l) => leadOpen(l) && tsMs(l.nextFollowUp) && new Date(tsMs(l.nextFollowUp)).toDateString() === new Date().toDateString();
   const assignees = useMemo(() => [...new Set((leads || []).map((l) => l.assignedToName).filter(Boolean))].sort(), [leads]);
 
-  const filtered = useMemo(() => (leads || []).filter((l) => {
+  // Every filter except «التسجيل لـ»: the overview counts the second term / new year files from this set.
+  const baseFiltered = useMemo(() => (leads || []).filter((l) => {
     if (track !== 'ALL' && isSpecialLead(l) !== (track === 'SPECIAL')) return false;
     if (branch && l.branch !== branch) return false;
     if (source && l.source !== source) return false;
     if (assignee && l.assignedToName !== assignee) return false;
-    if (enrollFor && (l.enrollFor || 'NONE') !== enrollFor) return false;
     const q = term.trim();
     if (q && !`${l.parentName} ${l.phone} 0${String(l.phone).slice(3)} ${l.code} ${(l.students || []).map((s) => studentSearchText(s, { stageLabel, curriculumName: deptName })).join(' ')}`.includes(q)) return false;
     return true;
-  }), [leads, track, branch, source, assignee, enrollFor, term, departments]);
+  }), [leads, track, branch, source, assignee, term, departments]);
+  const filtered = useMemo(() => (enrollFor ? baseFiltered.filter((l) => (l.enrollFor || 'NONE') === enrollFor) : baseFiltered), [baseFiltered, enrollFor]);
   const trackCount = useMemo(() => { const sp = (leads || []).filter((l) => isSpecialLead(l) && leadOpen(l)).length; return { SPECIAL: sp, GENERAL: (leads || []).filter(leadOpen).length - sp }; }, [leads]);
 
   const shown = filtered.filter((l) => ({
     OPEN: leadOpen(l), OVERDUE: leadOpen(l) && isLate(l), FOLLOWUP_TODAY: dueToday(l), CLOSED: !leadOpen(l), ALL: true,
+    ENROLLED: l.stage === 'ENROLLED', LOST: l.stage !== 'ENROLLED' && l.sideStatus === 'LOST', WAITLIST: leadOpen(l) && l.sideStatus === 'WAITLIST',
   }[quick]));
+
+  // The overview: every file in the filters (but not the quick filter) in one place.
+  // total = open + enrolled + lost + unqualified (waiting list files are open ones).
+  const overview = useMemo(() => {
+    const isLost = (l) => l.stage !== 'ENROLLED' && l.sideStatus === 'LOST';
+    return {
+      total: filtered.length,
+      families: new Set(filtered.map((l) => l.phone || l.id)).size,
+      open: filtered.filter(leadOpen).length,
+      waitlist: filtered.filter((l) => leadOpen(l) && l.sideStatus === 'WAITLIST').length,
+      enrolled: filtered.filter((l) => l.stage === 'ENROLLED').length,
+      lost: filtered.filter(isLost).length,
+      unqualified: filtered.filter((l) => l.stage !== 'ENROLLED' && l.sideStatus === 'UNQUALIFIED').length,
+      term2: baseFiltered.filter((l) => l.enrollFor === 'TERM2').length,
+      nextYear: baseFiltered.filter((l) => l.enrollFor === 'NEXT_YEAR').length,
+      noEnrollFor: baseFiltered.filter((l) => !l.enrollFor).length,
+    };
+  }, [filtered, baseFiltered]);
 
   const stats = {
     open: filtered.filter(leadOpen).length,
@@ -139,6 +160,8 @@ export default function Leads() {
         )}
       />
 
+      <LeadsOverview c={overview} quick={quick} enrollFor={enrollFor} onPick={setQuick} onEnroll={setEnrollFor} />
+
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
         <Tile label={t('platform.leads.statOpen')} value={stats.open} icon={UserPlus} onClick={() => setQuick('OPEN')} active={quick === 'OPEN'} />
         <Tile label={t('platform.leads.statOverdue')} value={stats.overdue} icon={AlertTriangle} tone="text-rose-600" onClick={() => setQuick('OVERDUE')} active={quick === 'OVERDUE'} />
@@ -169,7 +192,7 @@ export default function Leads() {
           {select(source, setSource, LEAD_SOURCES.map((s) => [s, t(`platform.leads.sources.${s}`)]), t('platform.leads.allSources'))}
           {select(assignee, setAssignee, assignees.map((a) => [a, a]), t('platform.leads.allAssignees'))}
           {select(enrollFor, setEnrollFor, [...ENROLL_FOR, 'NONE'].map((k) => [k, t(`platform.enrollFor.${k}`)]), t('platform.enrollFor.all'))}
-          {!['report', 'visits'].includes(view) && select(quick === 'OPEN' ? '' : quick, (v) => setQuick(v || 'OPEN'), [['OVERDUE', t('platform.leads.statOverdue')], ['FOLLOWUP_TODAY', t('platform.leads.statToday')], ['CLOSED', t('platform.leads.closed')], ['ALL', t('platform.leads.all')]], t('platform.leads.statOpen'))}
+          {!['report', 'visits'].includes(view) && select(quick === 'OPEN' ? '' : quick, (v) => setQuick(v || 'OPEN'), [['OVERDUE', t('platform.leads.statOverdue')], ['FOLLOWUP_TODAY', t('platform.leads.statToday')], ['WAITLIST', t('platform.leads.overview.waitlist')], ['ENROLLED', t('platform.leads.overview.enrolled')], ['LOST', t('platform.leads.overview.lost')], ['CLOSED', t('platform.leads.closed')], ['ALL', t('platform.leads.all')]], t('platform.leads.statOpen'))}
         </div>
 
         {!leads ? <div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-primary" /></div>

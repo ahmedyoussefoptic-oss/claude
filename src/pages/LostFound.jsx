@@ -79,7 +79,7 @@ export default function LostFound() {
 
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
-      if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
+      if (statusFilter === 'PENDING') { if (item.status === 'RETURNED') return false; } else if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
       if (publicLinkOnly && item.source !== 'PARENT_PORTAL') return false;
       if (search) {
         const term = search.toLowerCase();

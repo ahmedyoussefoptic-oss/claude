@@ -141,7 +141,7 @@
     "systemOverview": "System Overview",
     "openTechTickets": "Open Tech Support Tickets",
     "overdueTechTickets": "Overdue Tech Support Tickets",
-    "unclaimedItems": "Items Awaiting Claim",
+    "unclaimedItems": "Items Not Yet Returned",
     "returnedItems": "Items Returned",
     "branchIndicatorsTitle": "Branch Indicators",
     "branchIndicatorsSubtitle": "Click any branch to see its complaint, lost & found, and tech support details",
@@ -206,7 +206,8 @@
         "enrolled": "Enrolled (month)",
         "lastContact": "Last contact"
       }
-    }
+    },
+    "byTypeNote": "A feedback with several categories counts in each, so these can add up to more than the total. Financial feedback has its own section."
   },
   "statuses": {
     "complaint": {
@@ -1814,7 +1815,7 @@
     "waitingNow": "Waiting now",
     "today": "Visits today",
     "metToday": "Met today",
-    "avgWait": "Average wait today",
+    "avgWait": "Average wait",
     "minutes_one": "{{count}} min",
     "minutes_other": "{{count}} min",
     "rangeToday": "Today",
@@ -1909,7 +1910,8 @@
         "TOUR": "School tour",
         "ACADEMIC": "Academic meeting",
         "FINANCE": "Finance & accounting meeting",
-        "FULL": "Full visit"
+        "FULL": "Full visit",
+        "INQUIRY": "Inquiry"
       },
       "reasonNeeds": "Meetings needed for this reason: {{tracks}}. You can notify the other officer too if needed.",
       "tracks": {
@@ -2009,7 +2011,22 @@
     "deleteVisit": {
       "button": "Delete visit",
       "confirm": "Delete {{name}}'s visit from the branch visits for good? A copy is kept and the customer's file stays."
-    }
+    },
+    "rangeCustom": "Specific period",
+    "from": "From",
+    "to": "To",
+    "periodHint": "Pick a start and end date (up to a year).",
+    "search": "Search name, phone or number…",
+    "waitingSub": "Right now, whatever the period",
+    "statTotal": "All visits",
+    "statTotalSub": "Current parents + new customers who came",
+    "statCurrent": "Current parents' visits",
+    "statCurrentSub": "Parents of the school's students",
+    "statNew": "New customers' visits (registration)",
+    "statNewSub": "Came — of {{n}} booked",
+    "statMet": "Met",
+    "noVisitsInRange": "No visits in this period",
+    "statsFor": "Figures for: {{range}}"
   },
   "slaSettings": {
     "title": "Resolution time (SLA) & working hours",
@@ -3259,6 +3276,25 @@
         "badge": "Has siblings",
         "files": "Siblings' files",
         "hint": "Registered together with a sibling; each child got a file of his own after the visit."
+      },
+      "overview": {
+        "total": "All customers",
+        "totalSub": "{{families}} families",
+        "totalHint": "Every file within the current filters",
+        "open": "Open",
+        "openSub": "Includes the waiting list ({{n}})",
+        "openHint": "Files being followed up: not enrolled, not lost",
+        "waitlist": "Waiting list",
+        "waitlistSub": "Part of the open ones",
+        "waitlistHint": "Open files on the waiting list",
+        "enrolled": "Enrolled",
+        "enrolledHint": "Files whose registration is complete",
+        "lost": "Lost",
+        "lostHint": "Files that did not complete (not counting unqualified)",
+        "rateSub": "{{p}} of the total",
+        "forSub": "{{p}} of the total — click to filter",
+        "forHint": "Files by «Registering for»",
+        "reconcile": "Total {{total}} = open {{open}} + enrolled {{enrolled}} + lost {{lost}} + unqualified {{unq}}. Files with no «Registering for»: {{none}}."
       }
     },
     "students": {
@@ -3610,7 +3646,15 @@
     "specialEd": "Special education",
     "doneWalkIn": "Your details are registered. Please go to the reception desk at the branch.",
     "studentNameNote": "Please write one student's name only in this field. To add a sibling, press the «Add student» button.",
-    "studentIdRequired": "Student's national ID"
+    "studentIdRequired": "Student's national ID",
+    "purpose": {
+      "title": "Why are you visiting?",
+      "register": "Register a student",
+      "registerHint": "A new registration; you may meet the academic officer",
+      "inquiry": "Inquiry",
+      "inquiryHint": "I only want to ask; I will meet the administrative officer"
+    },
+    "doneInquiry": "We received your inquiry. Please take a seat: reception will welcome you and you will meet the administrative officer."
   },
   "ticketConvert": {
     "title": "Convert ticket to feedback",
@@ -8289,7 +8333,11 @@
       "none": "No records.",
       "unassigned": "Unassigned",
       "capped": "Showing the first {{n}} of {{total}}; narrow the search to see the rest.",
-      "openList": "Open the list"
+      "openList": "Open the list",
+      "lostReason": "Reason lost",
+      "sideReason": "{{status}} — reason",
+      "wReason": "Withdrawal reason",
+      "wNewSchool": "Moving to"
     },
     "why": {
       "followUp": "Follow-up date passed",

@@ -15,7 +15,7 @@ import { scopeConstraints, canSeeModule } from '../utils/scope';
 import { formatDuration } from '../utils/duration';
 import { useSlaSettings, elapsedMs } from '../utils/businessTime';
 import { studentKey } from '../utils/studentKey';
-import { isComplaintOverdue, complaintStatusLabel, complaintHasType, complaintTypesOf, FINANCE_TYPE, isFinanceComplaint, isFinancePrimary } from '../config/complaintTypes';
+import { isComplaintOverdue, complaintStatusLabel, complaintHasType, complaintTypesOf, FINANCE_TYPE, isFinanceComplaint, inGeneralList } from '../config/complaintTypes';
 import { format } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
 import PageHero from '../components/common/PageHero';
@@ -41,7 +41,7 @@ const QUICK_MATCH = {
   SOLVED: (c) => c.status === 'SOLVED',
   CLOSED: (c) => ['CLOSED', 'REJECTED'].includes(c.status),
   VISITS: (c) => Boolean(c.viaVisitQr),
-  ACTIVE: (c) => ['IN_PROGRESS', 'RECEIVED'].includes(c.status),
+  ACTIVE: (c) => ['RECEIVED', 'IN_PROGRESS', 'WAITING_PARENT_RESPONSE'].includes(c.status),
   RESOLVED: (c) => ['SOLVED', 'CLOSED'].includes(c.status),
   REOPENED: (c) => Boolean(c.reopened),
 };
@@ -162,7 +162,7 @@ export default function ComplaintsList({ finance = false }) {
   // so their numbers follow the search / branch / type / date filters.
   const baseComplaints = useMemo(() => {
     return complaints.filter((c) => {
-      if (finance ? !isFinanceComplaint(c) : isFinancePrimary(c) && (seesFinance || !(c.assignedTo || []).includes(myUid))) return false;
+      if (finance ? !isFinanceComplaint(c) : !inGeneralList(c, seesFinance, myUid)) return false;
       if (subTypeFilter && c.subType !== subTypeFilter && !(c.extraTypes || []).some((x) => x?.type === FINANCE_TYPE && x.subType === subTypeFilter)) return false;
       if (typeFilter && !complaintHasType(c, typeFilter)) return false;
       if (branchFilter && c.branch !== branchFilter) return false;

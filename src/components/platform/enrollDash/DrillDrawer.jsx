@@ -6,6 +6,7 @@ import PhoneLink from '../../common/PhoneLink';
 import { STAGE_COLORS } from '../../../config/platform';
 import { leadHeadcount } from '../../../utils/leadStudents';
 import { tsMs } from '../leadUtils';
+import { W_REASON_AR } from '../../../utils/withdrawalForm';
 
 const day = (ms) => (ms ? new Date(ms).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' }) : '—');
 const stud = (l) => (l.students || []).map((s) => [s.name, s.grade].filter(Boolean).join(' ')).filter(Boolean).join('، ');
@@ -77,6 +78,12 @@ function LeadRow({ l, why, branchName, t }) {
           {l.nextFollowUp && tsMs(l.nextFollowUp) > 0 && <span dir="ltr">{day(tsMs(l.nextFollowUp))}</span>}
         </p>
         {why && <p className="text-xs text-rose-600">{why}</p>}
+        {l.sideStatus && (
+          <p className="text-xs rounded-lg bg-rose-50 border border-rose-100 text-rose-700 px-2 py-1">
+            <span className="font-medium">{t(l.sideStatus === 'LOST' ? 'enrollDash.drill.lostReason' : 'enrollDash.drill.sideReason', { status: t(`platform.leads.side.${l.sideStatus}`, l.sideStatus) })}: </span>
+            {l.sideReason ? (l.sideStatus === 'LOST' ? t(`platform.leads.loss.${l.sideReason}`, l.sideReason) : l.sideReason) : t('enrollDash.lost.noReason')}
+          </p>
+        )}
         <PhoneLink phone={l.phone} className="text-xs text-slate-500" />
       </div>
       <Link to={`/platform/leads?openId=${l.id}`} target="_blank" className="shrink-0 text-xs text-primary hover:underline flex items-center gap-1"><ExternalLink className="w-3.5 h-3.5" />{t('enrollDash.ratings.openFile')}</Link>
@@ -105,6 +112,11 @@ function WithdrawalRow({ w, branchName, t }) {
       <div className="min-w-0 flex-1 space-y-1">
         <p className="font-medium text-slate-900">{w.student?.name || '—'} <span className="text-[11px] font-mono font-normal text-slate-400" dir="ltr">{w.code}</span></p>
         <p className="text-xs text-slate-500 flex flex-wrap gap-x-3"><span>{t(`withdrawals.status.${w.status}`)}</span><span>{w.branchName || branchName(w.student?.branch)}</span><span dir="ltr">{day(w.createdAt)}</span></p>
+        <div className="text-xs rounded-lg bg-amber-50 border border-amber-100 text-amber-900 px-2 py-1.5 space-y-0.5">
+          <p><span className="font-medium">{t('enrollDash.drill.wReason')}: </span>{(w.reasons || []).length ? w.reasons.map((k) => W_REASON_AR[k] || k).join('، ') : t('enrollDash.lost.noReason')}</p>
+          {w.reasonNote && <p className="text-amber-800">{w.reasonNote}</p>}
+          {w.newSchool && <p><span className="font-medium">{t('enrollDash.drill.wNewSchool')}: </span>{w.newSchool}</p>}
+        </div>
         <PhoneLink phone={w.registeredPhone} className="text-xs text-slate-500" />
       </div>
       <Link to={`/platform/withdrawals?status=${w.status}`} target="_blank" className="shrink-0 text-xs text-primary hover:underline flex items-center gap-1"><ExternalLink className="w-3.5 h-3.5" />{t('enrollDash.drill.openList')}</Link>

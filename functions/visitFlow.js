@@ -1,7 +1,9 @@
 // «مسار زيارة العميل الجديد» — what happens at the branch when a new customer
 // (a lead, not a current parent) arrives, as seen on «زيارات الفروع»:
 //   1. The family registers through the branch link (/join?branch=…): the visit
-//      appears at once for reception (created in submitLeadInquiry).
+//      appears at once for reception (created in submitLeadInquiry). A family that
+//      ticks «استفسار» there arrives with the reason already set to INQUIRY: its
+//      meeting is with an administrative officer only.
 //   2. Reception confirms the arrival (leadVisitAction «arrived»), picks the
 //      reason (school tour / academic meeting / finance & accounting meeting /
 //      full visit), then notifies an academic officer and an administrative
@@ -25,10 +27,10 @@
 
 const crypto = require("crypto");
 
-const REASONS = ["TOUR", "ACADEMIC", "FINANCE", "FULL"];
-const REASON_AR = { TOUR: "جولة مدرسية", ACADEMIC: "مقابلة أكاديمية", FINANCE: "مقابلة القسم المالي والمحاسبة", FULL: "زيارة كاملة" };
+const REASONS = ["TOUR", "ACADEMIC", "FINANCE", "FULL", "INQUIRY"];
+const REASON_AR = { TOUR: "جولة مدرسية", ACADEMIC: "مقابلة أكاديمية", FINANCE: "مقابلة القسم المالي والمحاسبة", FULL: "زيارة كاملة", INQUIRY: "استفسار" };
 // The parts every reason needs; reception may also notify the other one.
-const REASON_TRACKS = { TOUR: ["academic"], ACADEMIC: ["academic"], FINANCE: ["admin"], FULL: ["academic", "admin"] };
+const REASON_TRACKS = { TOUR: ["academic"], ACADEMIC: ["academic"], FINANCE: ["admin"], FULL: ["academic", "admin"], INQUIRY: ["admin"] };
 const TRACKS = ["academic", "admin"];
 const TRACK_AR = { academic: "الأكاديمي", admin: "الإداري" };
 const MEETING_AR = { academic: "الأكاديمية", admin: "الإدارية" };
