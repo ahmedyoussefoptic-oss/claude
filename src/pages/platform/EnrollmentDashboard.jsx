@@ -21,6 +21,7 @@ import { leadOpen, reached, visitedLead, stageOverdue, followUpOverdue, tsMs } f
 import PageHero from '../../components/common/PageHero';
 import { btn } from '../../components/platform/ui';
 import { Panel, Collapse, Stat, Ring, Donut, Bars, Stars, Info, num, pct } from '../../components/platform/enrollDash/widgets';
+import { Slab, SlabGhost, SlabDisc, gradientOfTone } from '../../components/common/slab3d';
 import DrillDrawer from '../../components/platform/enrollDash/DrillDrawer';
 import VisitRatingsPanel from '../../components/platform/enrollDash/VisitRatingsPanel';
 import { summariseRatings } from '../../utils/visitRatings';
@@ -41,18 +42,21 @@ const DAY = 86400e3;
 
 const countBy = (list, key) => list.reduce((m, x) => { const k = key(x); m[k] = (m[k] || 0) + 1; return m; }, {});
 
-const KPI_ACCENT = { emerald: 'bg-emerald-50 text-emerald-600', sky: 'bg-sky-50 text-sky-600', indigo: 'bg-indigo-50 text-indigo-600', teal: 'bg-teal-50 text-teal-600', rose: 'bg-rose-50 text-rose-600', amber: 'bg-amber-50 text-amber-600' };
+// Each KPI is a raised 3D slab in its accent colour (see common/slab3d.jsx).
 function Kpi({ icon: Icon, label, value, sub, accent = 'sky', to, onClick, info }) {
   const body = (
-    <div className="rounded-2xl bg-white border border-slate-100 shadow-sm p-4 h-full">
-      <span className={`w-9 h-9 rounded-xl grid place-items-center ${KPI_ACCENT[accent]}`}><Icon className="w-[18px] h-[18px]" /></span>
-      <p className="text-3xl font-extrabold text-slate-900 mt-3 tabular-nums leading-none">{value}</p>
-      <p className="text-xs font-medium text-slate-600 mt-2">{label} {info && <Info text={info} />}</p>
-      {sub && <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">{sub}</p>}
-    </div>
+    <Slab gradient={gradientOfTone(`text-${accent}-600`)} clickable={!!(onClick || to)} className="h-full">
+      <div className="relative p-4 h-full">
+        <SlabGhost icon={Icon} />
+        <SlabDisc icon={Icon} className="w-9 h-9" />
+        <p className="relative text-3xl font-black mt-3 tabular-nums leading-none drop-shadow-[0_3px_3px_rgba(0,0,0,.25)]">{value}</p>
+        <p className="relative text-xs font-medium text-white/90 mt-2">{label} {info && <span className="[&_*]:text-white/70"><Info text={info} /></span>}</p>
+        {sub && <p className="relative text-[11px] text-white/80 mt-0.5 leading-snug">{sub}</p>}
+      </div>
+    </Slab>
   );
-  if (onClick) return <button type="button" onClick={onClick} className="block w-full text-start hover:-translate-y-0.5 hover:shadow-md transition rounded-2xl">{body}</button>;
-  return to ? <Link to={to} className="block hover:-translate-y-0.5 hover:shadow-md transition rounded-2xl">{body}</Link> : body;
+  if (onClick) return <button type="button" onClick={onClick} className="block w-full h-full text-start rounded-2xl">{body}</button>;
+  return to ? <Link to={to} className="block h-full rounded-2xl">{body}</Link> : body;
 }
 
 // Counts by school stage for each row (branch / curriculum), with totals.

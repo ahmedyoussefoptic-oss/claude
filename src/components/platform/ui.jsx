@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { Slab, SlabGhost, SlabDisc, gradientOfTone } from '../common/slab3d';
 
 // Small shared building blocks for the منصة المكتشف pages.
 export const inputCls = 'w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary';
@@ -25,11 +26,17 @@ export function Modal({ title, subtitle, onClose, children, footer, size = 'max-
 
 export function Tile({ label, value, sub, icon: Icon, tone = 'text-slate-900', onClick, active }) {
   return (
-    <button type="button" onClick={onClick} disabled={!onClick} className={`text-start bg-white border rounded-2xl p-4 shadow-sm transition ${active ? 'border-primary ring-2 ring-primary/20' : 'border-slate-100'} ${onClick ? 'hover:shadow-md cursor-pointer' : 'cursor-default'}`}>
-      <p className="text-xs text-slate-500 flex items-center gap-1.5">{Icon && <Icon className="w-4 h-4" />}{label}</p>
-      <p className={`text-2xl font-bold mt-1 tabular-nums ${tone}`}>{value}</p>
-      {sub && <p className="text-[11px] text-slate-400 mt-0.5">{sub}</p>}
-    </button>
+    <Slab gradient={gradientOfTone(tone)} clickable={!!onClick} active={active} className="text-start">
+      <button type="button" onClick={onClick} disabled={!onClick} className="relative block w-full text-start p-4 disabled:cursor-default">
+        <SlabGhost icon={Icon} />
+        <span className="relative flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-white/90 leading-snug">{label}</span>
+          {Icon && <SlabDisc icon={Icon} className="w-8 h-8" />}
+        </span>
+        <span className="relative block text-3xl font-black mt-1.5 tabular-nums leading-none drop-shadow-[0_3px_3px_rgba(0,0,0,.25)]">{value}</span>
+        {sub && <span className="relative block text-[11px] text-white/80 mt-1.5">{sub}</span>}
+      </button>
+    </Slab>
   );
 }
 
