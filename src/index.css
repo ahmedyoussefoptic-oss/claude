@@ -11,12 +11,35 @@
   --color-text-main: #0f172a;
   --color-text-muted: #64748b;
   --color-border: #e2e8f0;
+  /* White cards get a soft layered depth: a light top edge, a contact shadow and a long soft one. */
+  --shadow-sm: inset 0 1px 0 rgb(255 255 255 / .9), 0 1px 2px rgb(15 23 42 / .07), 0 8px 18px -10px rgb(15 23 42 / .2);
 }
+html.dark { --shadow-sm: 0 1px 2px rgb(0 0 0 / .45), 0 8px 18px -10px rgb(0 0 0 / .6); }
 
 @layer base {
   body {
     @apply bg-background text-text-main font-sans antialiased;
   }
+}
+
+/* 3D buttons: a solid lower edge under the face that the press squashes. In the
+   components layer so a button's own shadow-* class still wins. */
+@layer components {
+  :is(button, a).bg-primary:not(:disabled, [aria-disabled="true"]) {
+    box-shadow: 0 3px 0 var(--color-primary-dark), 0 8px 14px -6px color-mix(in srgb, var(--color-primary) 55%, transparent), inset 0 1px 0 rgb(255 255 255 / .28);
+    transition: transform .12s ease, box-shadow .12s ease, background-color .15s;
+  }
+  :is(button, a).bg-primary:not(:disabled, [aria-disabled="true"]):hover { transform: translateY(-1px); }
+  :is(button, a).bg-primary:not(:disabled, [aria-disabled="true"]):active { transform: translateY(2px); box-shadow: 0 1px 0 var(--color-primary-dark), inset 0 1px 0 rgb(255 255 255 / .2); }
+  :is(button, a).bg-white.border.border-slate-300:not(:disabled) {
+    box-shadow: 0 2px 0 #cbd5e1, 0 6px 10px -6px rgb(15 23 42 / .25);
+    transition: transform .12s ease, box-shadow .12s ease, background-color .15s;
+  }
+  :is(button, a).bg-white.border.border-slate-300:not(:disabled):hover { transform: translateY(-1px); }
+  :is(button, a).bg-white.border.border-slate-300:not(:disabled):active { transform: translateY(1px); box-shadow: 0 1px 0 #cbd5e1; }
+  .navy-hero :is(button, a).bg-primary:not(:disabled) { box-shadow: 0 3px 0 rgb(0 0 0 / .28), inset 0 1px 0 rgb(255 255 255 / .6); }
+  .navy-hero :is(button, a).bg-white { box-shadow: 0 2px 0 rgb(0 0 0 / .25); }
+  @media (prefers-reduced-motion: reduce) { :is(button, a).bg-primary, :is(button, a).bg-white { transition: none; } }
 }
 
 /* «التصميم الكحلي» (navy design, the switch in the top bar; html[data-design],

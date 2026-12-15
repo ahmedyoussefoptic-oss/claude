@@ -5,12 +5,13 @@ import QRCode from 'qrcode';
 import { Link2, Copy, Check, QrCode, ChevronDown } from 'lucide-react';
 import { useBranches } from '../../hooks/useOrgData';
 import { btn } from './ui';
-import { isSpecialBranch, branchLabel } from '../../config/platform';
+import { isSpecialBranch, branchLabel, LEAD_SOURCES } from '../../config/platform';
 
-export const joinLink = (branchId, src) => {
+export const joinLink = (branchId, src, campaign) => {
   const q = new URLSearchParams();
   if (branchId) q.set('branch', branchId);
   if (src) q.set('src', src);
+  if (campaign) q.set('c', campaign);
   const s = q.toString();
   return `${window.location.origin}/join${s ? `?${s}` : ''}`;
 };
@@ -23,6 +24,8 @@ export default function JoinLinksMenu() {
   const [pos, setPos] = useState(null); // the open menu's place on screen
   const open = !!pos;
   const [copied, setCopied] = useState('');
+  // A new link whose source the owner picks by hand: the branch (or all), the source, and a label (the campaign name) shown in the file.
+  const [custom, setCustom] = useState({ branch: '', source: 'CAMPAIGN', label: '' });
   const ref = useRef(null);
   const menuRef = useRef(null);
 
@@ -63,6 +66,8 @@ export default function JoinLinksMenu() {
     a.click();
   };
   const rows = [['', t('platform.leads.links.all')], ...branches.map((b) => [b.id, branchLabel(b.id, b.name)])];
+  const customLink = joinLink(custom.branch, custom.source, custom.label.trim());
+  const customName = `${custom.source}${custom.label.trim() ? `-${custom.label.trim().replace(/\s+/g, '_')}` : ''}${custom.branch ? `-${custom.branch}` : ''}`;
 
   return (
     <div className="relative" ref={ref}>
@@ -81,6 +86,22 @@ export default function JoinLinksMenu() {
               </div>
             );
           })}
+          <div className="border-t border-slate-200 mt-2 pt-2 px-2 pb-1 space-y-1.5">
+            <p className="text-xs font-bold text-slate-700">{t('platform.leads.links.customTitle')}</p>
+            <p className="text-[11px] text-slate-500">{t('platform.leads.links.customHint')}</p>
+            <select value={custom.branch} onChange={(e) => setCustom((c) => ({ ...c, branch: e.target.value }))} className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs bg-white">
+              {rows.map(([id, name]) => <option key={id || 'all'} value={id}>{name}</option>)}
+            </select>
+            <select value={custom.source} onChange={(e) => setCustom((c) => ({ ...c, source: e.target.value }))} className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs bg-white">
+              {LEAD_SOURCES.map((s) => <option key={s} value={s}>{t(`platform.leads.sources.${s}`)}</option>)}
+            </select>
+            <input value={custom.label} onChange={(e) => setCustom((c) => ({ ...c, label: e.target.value }))} maxLength={60} placeholder={t('platform.leads.links.customLabel')} className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs" />
+            <div className="flex items-center gap-1 bg-slate-50 rounded-lg px-2 py-1">
+              <span className="flex-1 min-w-0 text-[11px] text-slate-500 truncate" dir="ltr" title={customLink}>{customLink}</span>
+              <button type="button" onClick={() => copy('custom', customLink)} title={t('platform.leads.links.copy')} className="p-1.5 text-slate-500 hover:text-primary">{copied === 'custom' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}</button>
+              <button type="button" onClick={() => qr(customName, customLink)} title={t('platform.leads.links.qr')} className="p-1.5 text-slate-500 hover:text-primary"><QrCode className="w-4 h-4" /></button>
+            </div>
+          </div>
         </div>,
         document.body,
       )}

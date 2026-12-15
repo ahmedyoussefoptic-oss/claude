@@ -51,7 +51,7 @@ const emptyForm = {
   isQuality: false,
   isCounselor: false,
   platformAccess: false,
-  platformPages: { leads: false, withdrawals: false, leaves: false, students: false, sped: false },
+  platformPages: { leads: false, withdrawals: false, leaves: false, students: false, sped: false, accounting: false },
   activityAccess: false,
   leaveRoles: { approve: false, call: false, exit: false },
   callRoles: { agent: false, supervisor: false },

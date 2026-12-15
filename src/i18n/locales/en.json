@@ -1120,7 +1120,8 @@
       "withdrawals": "Withdrawal requests",
       "leaves": "Leave requests",
       "students": "Current students",
-      "sped": "Special education"
+      "sped": "Special education",
+      "accounting": "Accounting (new customers who want the accountant)"
     },
     "perm_clinic": "School clinic (doctor)"
   },
@@ -1913,10 +1914,11 @@
         "FULL": "Full visit",
         "INQUIRY": "Inquiry"
       },
-      "reasonNeeds": "Meetings needed for this reason: {{tracks}}. You can notify the other officer too if needed.",
+      "reasonNeeds": "Meetings this reason needs: {{tracks}}. You can also notify the other officers (including the administrative meeting) when needed; the checklist is a guide, never required.",
       "tracks": {
         "academic": "Academic officer",
-        "admin": "Administrative officer"
+        "admin": "Administrative officer",
+        "accounting": "Accounting"
       },
       "required": "Required",
       "optional": "Optional",
@@ -1971,7 +1973,8 @@
       "certsNote": "* Grades 10, 11 and 12: the student's previous certificates must be seen.",
       "comment": {
         "academic": "Academic officer's comment",
-        "admin": "Administrative officer's comment"
+        "admin": "Administrative officer's comment",
+        "accounting": "Accountant’s notes"
       },
       "commentPh": "What was discussed and agreed with the parent…",
       "done": "Finish my meeting",
@@ -1999,14 +2002,21 @@
         "resent": "Message sent to the parent",
         "resentNo": "Could not send by WhatsApp{{why}} — copy the link and send it yourself",
         "comment": "Parent's comment"
-      }
+      },
+      "checklistOptional": "(optional)",
+      "reasonNeedsNone": "No meeting is required for this reason; notify an academic, administrative or accounting officer when needed. The checklist is a guide, never required."
     },
     "tourGuide": {
       "label": "School tour guide",
       "none": "No tour guide recorded",
       "add": "Add name",
       "edit": "Edit",
-      "placeholder": "Name of the school tour guide"
+      "placeholder": "Name of the school tour guide",
+      "noGuide": "No tour guide",
+      "reasonPh": "Write the reason (required)",
+      "skipped": "No tour guide — reason: {{reason}}",
+      "required": "The school tour guide’s name is required (or write why there is none)",
+      "finishNeeds": "Write the school tour guide’s name (or why there is none) before ending the visit."
     },
     "deleteVisit": {
       "button": "Delete visit",
@@ -2026,7 +2036,14 @@
     "statNewSub": "Came — of {{n}} booked",
     "statMet": "Met",
     "noVisitsInRange": "No visits in this period",
-    "statsFor": "Figures for: {{range}}"
+    "statsFor": "Figures for: {{range}}",
+    "queue": {
+      "badge": "No. {{n}}"
+    },
+    "prior": {
+      "first": "First visit",
+      "before": "Visited before ({{n}})"
+    }
   },
   "slaSettings": {
     "title": "Resolution time (SLA) & working hours",
@@ -3089,9 +3106,10 @@
         "META": "Meta ads"
       },
       "interest": {
-        "HIGH": "High",
-        "MEDIUM": "Medium",
-        "LOW": "Low"
+        "HIGH": "High interest",
+        "MEDIUM": "Interested",
+        "LOW": "Does not wish to register",
+        "HESITANT": "Hesitant — needs follow-up"
       },
       "results": {
         "ACCEPTED": "Accepted",
@@ -3207,7 +3225,10 @@
         "all": "All branches (the parent picks)",
         "hint": "Each branch's link records the source «Branch visit» (the branch is fixed on the parent's form and saved on the file); the «all branches» link is the website's.",
         "copy": "Copy link",
-        "qr": "Download QR code"
+        "qr": "Download QR code",
+        "customTitle": "New link with a source you choose",
+        "customHint": "Pick the branch and source and name the campaign (optional); the source and name are recorded in every file registered through this link.",
+        "customLabel": "Campaign name / source detail (optional)"
       },
       "registeredBranch": "Registered at",
       "setStage": "Set stage manually",
@@ -3295,7 +3316,8 @@
         "forSub": "{{p}} of the total — click to filter",
         "forHint": "Files by «Registering for»",
         "reconcile": "Total {{total}} = open {{open}} + enrolled {{enrolled}} + lost {{lost}} + unqualified {{unq}}. Files with no «Registering for»: {{none}}."
-      }
+      },
+      "upcomingVisits": "Upcoming visits follow-up"
     },
     "students": {
       "title": "Current students",
@@ -3473,7 +3495,9 @@
       "arrivedAt": "Arrived {{time}} ({{name}})",
       "metByLine": "Received by: {{name}}",
       "reminderTemplateName": "Reminder template name (Arabic and English)",
-      "reminderTemplateHint": "Create a template with the text below in the Taqnyat portal (no buttons) and write its name here once approved. It works alongside the general template above; if empty, the general template sends reminders."
+      "reminderTemplateHint": "Create a template with the text below in the Taqnyat portal (no buttons) and write its name here once approved. It works alongside the general template above; if empty, the general template sends reminders.",
+      "cardNew": "New appointment",
+      "cardWas": "Was:"
     },
     "sped": {
       "title": "Special education data",
@@ -3654,7 +3678,9 @@
       "inquiry": "Inquiry",
       "inquiryHint": "I only want to ask; I will meet the administrative officer"
     },
-    "doneInquiry": "We received your inquiry. Please take a seat: reception will welcome you and you will meet the administrative officer."
+    "doneInquiry": "We received your inquiry. Please take a seat: reception will welcome you and you will meet the administrative officer.",
+    "queueLabel": "Your queue number",
+    "queueHint": "Please keep this number; families are received in order of arrival."
   },
   "ticketConvert": {
     "title": "Convert ticket to feedback",
@@ -4538,6 +4564,14 @@
           "files": "Files"
         }
       }
+    },
+    "addPhone": {
+      "button": "Add another number",
+      "save": "Save number",
+      "others": "Other numbers",
+      "saved": "The number was added and saved to the student's record.",
+      "hint": "The number is saved to the student's record automatically and shows in every list.",
+      "hintLead": "The number is saved to the new customer's file automatically."
     }
   },
   "spedForm": {
@@ -8517,5 +8551,38 @@
       "pdf": "Print / save PDF",
       "details": "More details"
     }
+  },
+  "accounting": {
+    "title": "Accounting",
+    "subtitle": "New customers who want to meet the accounting and finance desk: record why they came and how it ended.",
+    "waiting": "Waiting for accounting",
+    "done": "Met",
+    "doneToday": "Done today",
+    "registeredToday": "Registered today",
+    "emptyWaiting": "No customers are waiting for accounting right now.",
+    "emptyDone": "No meetings recorded in the last two weeks.",
+    "record": "Record the meeting",
+    "edit": "Edit",
+    "forYou": "Sent to you",
+    "arrivedAt": "Arrived {{time}}",
+    "officer": "Accountant",
+    "reasonTitle": "Reason for the meeting",
+    "resultTitle": "Outcome",
+    "payReasons": {
+      "FEE_INQUIRY": "Fees inquiry",
+      "EXAM_FEE": "Exam fee payment",
+      "SEAT_BOOKING": "Seat booking",
+      "PARTIAL_PAYMENT": "Partial fee payment",
+      "FULL_PAYMENT": "Full fee payment"
+    },
+    "results": {
+      "REGISTERED": "Registered",
+      "NOT_REGISTERED": "Not registered yet"
+    },
+    "registeredHint": "The customer’s file moves to «Enrolled» automatically.",
+    "registeredConfirm": "The customer’s file will be moved to «Enrolled». Confirm?",
+    "notePh": "Accountant’s notes (optional)",
+    "save": "Save outcome",
+    "update": "Update outcome"
   }
 }

@@ -1,13 +1,20 @@
 // «مسار زيارة العميل الجديد» — shared by the visits page and its dialog.
 // Keep in step with functions/visitFlow.js.
 export const FLOW_REASONS = ['TOUR', 'ACADEMIC', 'FINANCE', 'FULL', 'INQUIRY'];
-export const FLOW_TRACKS = ['academic', 'admin'];
-// The meetings each reason needs (reception may also notify the other one).
-export const REASON_TRACKS = { TOUR: ['academic'], ACADEMIC: ['academic'], FINANCE: ['admin'], FULL: ['academic', 'admin'], INQUIRY: ['admin'] };
+export const FLOW_TRACKS = ['academic', 'admin', 'accounting'];
+// The meetings each reason needs (reception may also notify the others). The administrative one is never required.
+export const REASON_TRACKS = { TOUR: ['academic'], ACADEMIC: ['academic'], FINANCE: ['accounting'], FULL: ['academic'], INQUIRY: [] };
+// The checklists are guidance only: nothing is required to finish a meeting.
 export const FLOW_CHECKS = {
   academic: ['profile', 'stage', 'programs', 'platforms', 'comms', 'videos'],
   admin: ['structure', 'conduct', 'comms', 'clearance'],
+  accounting: [],
 };
+// The accounting meeting: why the family came, and how it ended.
+export const PAY_REASONS = ['FEE_INQUIRY', 'EXAM_FEE', 'SEAT_BOOKING', 'PARTIAL_PAYMENT', 'FULL_PAYMENT'];
+export const PAY_RESULTS = ['REGISTERED', 'NOT_REGISTERED'];
+// The reasons that need the school tour: its guide's name (or a reason for having none) is required to finish.
+export const TOUR_REASONS = ['TOUR', 'FULL'];
 
 // The checks a track needs before it can finish (grades 10–12 add «certs»).
 export const checksOf = (track, needsCerts) => [...FLOW_CHECKS[track], ...(track === 'academic' && needsCerts ? ['certs'] : [])];

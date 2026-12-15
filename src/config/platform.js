@@ -26,7 +26,12 @@ export const LEAD_STAGES = ['INQUIRY', 'QUALIFIED', 'VISIT_BOOKED', 'VISITED', '
 export const LEAD_SIDE = ['POSTPONED', 'LOST', 'UNQUALIFIED', 'WAITLIST'];
 export const LOSS_REASONS = ['PRICE', 'DISTANCE', 'OTHER_SCHOOL', 'NO_SEAT', 'BAD_SERVICE', 'NO_ANSWER', 'OTHER'];
 export const LEAD_SOURCES = ['CALL_CENTER', 'WHATSAPP', 'WALK_IN', 'WEBSITE', 'CAMPAIGN', 'META', 'REFERRAL', 'OTHER'];
-export const INTEREST_LEVELS = ['HIGH', 'MEDIUM', 'LOW'];
+// Interest after the visit: high interest, interested, hesitant (needs follow-up), does not wish to register.
+export const INTEREST_LEVELS = ['HIGH', 'MEDIUM', 'HESITANT', 'LOW'];
+export const INTEREST_STYLES = {
+  HIGH: 'bg-emerald-50 text-emerald-700 border-emerald-200', MEDIUM: 'bg-sky-50 text-sky-700 border-sky-200',
+  HESITANT: 'bg-amber-50 text-amber-800 border-amber-200', LOW: 'bg-rose-50 text-rose-700 border-rose-200',
+};
 // What the family registers for (leads.enrollFor). Mirrored in functions/index.js.
 export const ENROLL_FOR = ['TERM2', 'NEXT_YEAR'];
 export const ENROLL_FOR_STYLES = { TERM2: 'bg-orange-50 text-orange-800 border-orange-200', NEXT_YEAR: 'bg-teal-50 text-teal-800 border-teal-200' };

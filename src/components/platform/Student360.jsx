@@ -59,6 +59,7 @@ export default function Student360({ studentId, branchName, onClose }) {
       subtitle={s && <span className="flex flex-wrap items-center gap-3">
         <span dir="ltr">{s.nationalId}</span><span>{branchName(s.branch) || s.branchName}</span><span dir="ltr">{rosterGrade(s)} {s.className}</span><span>{s.stageName}</span>
         {s.mobile && <PhoneLink phone={s.mobile} />}
+        {(s.extraPhones || []).map((x) => <PhoneLink key={x} phone={x} />)}
         {s.mobile && <a href={waLink(s.mobile, '')} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-emerald-700"><MessageCircle className="w-4 h-4" />WhatsApp</a>}
       </span>}
       onClose={onClose} size="max-w-5xl"

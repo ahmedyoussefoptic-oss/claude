@@ -2,19 +2,21 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { httpsCallable } from 'firebase/functions';
 import { format } from 'date-fns';
-import { GraduationCap, Briefcase, BellRing, CheckCircle2, Loader2, Flag, RotateCcw, ClipboardCheck, AlertTriangle, UserPlus, X, HeartHandshake } from 'lucide-react';
+import { GraduationCap, Briefcase, Calculator, BellRing, CheckCircle2, Loader2, Flag, RotateCcw, ClipboardCheck, AlertTriangle, UserPlus, X, HeartHandshake } from 'lucide-react';
 import { functions } from '../../config/firebase';
 import PhoneLink from '../common/PhoneLink';
 import TourGuideField from './TourGuideField';
-import { FLOW_REASONS, FLOW_TRACKS, REASON_TRACKS, checksOf, requiredTracks, trackState } from './visitFlow';
+import AccountingForm from './AccountingForm';
+import { FLOW_REASONS, FLOW_TRACKS, REASON_TRACKS, TOUR_REASONS, checksOf, requiredTracks, trackState } from './visitFlow';
 
 const call = (data) => httpsCallable(functions, 'leadVisitFlow')(data).then((r) => r.data);
 // Isolated (LRI … PDI) so the time keeps its order inside Arabic text.
 const time = (ms) => (ms ? `\u2066${format(new Date(ms), 'h:mm a')}\u2069` : '');
-const TRACK_ICON = { academic: GraduationCap, admin: Briefcase };
+const TRACK_ICON = { academic: GraduationCap, admin: Briefcase, accounting: Calculator };
 const TRACK_TONE = {
   academic: { box: 'border-indigo-200 bg-indigo-50/40', head: 'text-indigo-900', btn: 'bg-indigo-600' },
   admin: { box: 'border-sky-200 bg-sky-50/40', head: 'text-sky-900', btn: 'bg-sky-600' },
+  accounting: { box: 'border-amber-200 bg-amber-50/40', head: 'text-amber-900', btn: 'bg-amber-600' },
 };
 const STATE_PILL = {
   SENT: 'bg-amber-50 text-amber-700 border-amber-200', ACK: 'bg-sky-50 text-sky-700 border-sky-200', DONE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -22,7 +24,7 @@ const STATE_PILL = {
 
 // One officer's part of the visit: who was notified, their confirmation, the
 // meeting checklist, the comment and «finish my meeting».
-function TrackCard({ track, v, staff, onRun, busy }) {
+function TrackCard({ track, v, staff, onRun, busy, onChanged }) {
   const { t } = useTranslation();
   const x = v.flow.tracks[track];
   const state = trackState(x);
@@ -76,9 +78,15 @@ function TrackCard({ track, v, staff, onRun, busy }) {
         </button>
       )}
 
-      {x && (mine || x.ackAt) && (
+      {x && track === 'accounting' && (mine || x.ackAt || x.doneAt) && (
+        mine
+          ? <AccountingForm visitId={v.id} acc={x} onSaved={onChanged} />
+          : x.doneAt && <p className="text-xs text-slate-600">{t(`accounting.payReasons.${x.payReason}`)} — {t(`accounting.results.${x.result}`)}{x.comment ? ` — ${x.comment}` : ''}</p>
+      )}
+
+      {x && track !== 'accounting' && (mine || x.ackAt) && (
         <div className="bg-white/80 rounded-xl border border-white p-3 space-y-2">
-          <p className="text-xs font-bold text-slate-700 flex items-center gap-1.5"><ClipboardCheck className="w-4 h-4" />{t('branchVisits.flow.checklist')}<span className="font-normal text-slate-400">{t('branchVisits.flow.progress', { n: doneCount, total: list.length })}</span></p>
+          <p className="text-xs font-bold text-slate-700 flex items-center gap-1.5"><ClipboardCheck className="w-4 h-4" />{t('branchVisits.flow.checklist')}<span className="font-normal text-slate-400">{t('branchVisits.flow.checklistOptional')} · {t('branchVisits.flow.progress', { n: doneCount, total: list.length })}</span></p>
           {list.map((k) => (
             <label key={k} className={`flex items-start gap-2 text-sm py-0.5 ${mine && state !== 'DONE' ? 'cursor-pointer' : ''} ${k === 'certs' ? 'text-amber-800 font-medium' : 'text-slate-700'}`}>
               <input type="checkbox" className="mt-1" checked={!!x.checks?.[k]} disabled={!mine || state === 'DONE' || !!busy} onChange={(e) => onRun({ action: 'check', track, key: k, value: e.target.checked }, `check-${track}-${k}`)} />
@@ -97,7 +105,7 @@ function TrackCard({ track, v, staff, onRun, busy }) {
               placeholder={t('branchVisits.flow.commentPh')} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm read-only:bg-slate-50" />
           </div>
           {mine && state !== 'DONE' && (
-            <button type="button" disabled={!!busy || doneCount < list.length || (track === 'academic' && comment.trim().length < 3)} onClick={() => onRun({ action: 'done', track, text: comment }, `done-${track}`)} className={`w-full py-2.5 rounded-xl text-sm font-medium text-white flex items-center justify-center gap-1.5 disabled:opacity-50 ${tone.btn}`}>
+            <button type="button" disabled={!!busy || (track === 'academic' && comment.trim().length < 3)} onClick={() => onRun({ action: 'done', track, text: comment }, `done-${track}`)} className={`w-full py-2.5 rounded-xl text-sm font-medium text-white flex items-center justify-center gap-1.5 disabled:opacity-50 ${tone.btn}`}>
               {busy === `done-${track}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Flag className="w-4 h-4" />}{t('branchVisits.flow.done')}
             </button>
           )}
@@ -141,14 +149,15 @@ export default function VisitFlowDialog({ v, staff, onClose, onChanged }) {
 
   const blocker = !flow.reason ? t('branchVisits.flow.pickReasonFirst')
     : need.some((tr) => !flow.tracks[tr]?.userId) ? t('branchVisits.flow.finishNeedNotify', { track: t(`branchVisits.flow.tracks.${need.find((tr) => !flow.tracks[tr]?.userId)}`) })
-      : !need.every((tr) => flow.tracks[tr]?.doneAt) ? t('branchVisits.flow.finishNeedDone') : '';
+      : !need.every((tr) => flow.tracks[tr]?.doneAt) ? t('branchVisits.flow.finishNeedDone')
+        : TOUR_REASONS.includes(flow.reason) && !v.tourGuide && !v.tourGuideSkip ? t('branchVisits.tourGuide.finishNeeds') : '';
 
   return (
     <div className="fixed inset-0 bg-slate-900/50 z-[100] flex items-center justify-center p-4" onClick={(e) => e.stopPropagation()}>
       <div className="w-full max-w-2xl max-h-full overflow-y-auto bg-white rounded-2xl shadow-2xl p-5 space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="font-bold text-slate-900 flex flex-wrap items-center gap-2"><UserPlus className="w-5 h-5 text-emerald-600" />{t('branchVisits.flow.title')}<span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-600 text-white">{t('branchVisits.flow.newCustomer')}</span></h3>
+            <h3 className="font-bold text-slate-900 flex flex-wrap items-center gap-2"><UserPlus className="w-5 h-5 text-emerald-600" />{t('branchVisits.flow.title')}<span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-600 text-white">{t('branchVisits.flow.newCustomer')}</span>{v.queueNo && <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-600 text-white">{t('branchVisits.queue.badge', { n: v.queueNo })}</span>}</h3>
             <p className="text-sm text-slate-700 mt-1">{v.parentName}{v.phone && <PhoneLink phone={v.phone} className="text-sm text-slate-500 mr-2" />}</p>
             <p className="text-xs text-slate-500">{v.students}</p>
           </div>
@@ -165,15 +174,15 @@ export default function VisitFlowDialog({ v, staff, onClose, onChanged }) {
               </button>
             ))}
           </div>
-          {flow.reason && <p className="text-[11px] text-slate-500">{t('branchVisits.flow.reasonNeeds', { tracks: REASON_TRACKS[flow.reason].map((tr) => t(`branchVisits.flow.tracks.${tr}`)).join(' + ') })}</p>}
+          {flow.reason && <p className="text-[11px] text-slate-500">{REASON_TRACKS[flow.reason].length ? t('branchVisits.flow.reasonNeeds', { tracks: REASON_TRACKS[flow.reason].map((tr) => t(`branchVisits.flow.tracks.${tr}`)).join(' + ') }) : t('branchVisits.flow.reasonNeedsNone')}</p>}
         </section>
 
         <section className="rounded-2xl border border-slate-200 p-3.5">
-          <TourGuideField v={v} onChanged={onChanged} />
+          <TourGuideField v={v} onChanged={onChanged} required={TOUR_REASONS.includes(flow.reason)} />
         </section>
 
         <section className="space-y-3">
-          {FLOW_TRACKS.map((track) => <TrackCard key={`${track}-${flow.tracks[track]?.userId || ''}`} track={track} v={v} staff={staff?.[track] || []} onRun={run} busy={busy} />)}
+          {FLOW_TRACKS.map((track) => <TrackCard key={`${track}-${flow.tracks[track]?.userId || ''}`} track={track} v={v} staff={staff?.[track] || []} onRun={run} busy={busy} onChanged={onChanged} />)}
         </section>
 
         {error && <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-xl p-2.5">{error}</p>}

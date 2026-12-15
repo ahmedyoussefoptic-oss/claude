@@ -29,16 +29,27 @@ const crypto = require("crypto");
 
 const REASONS = ["TOUR", "ACADEMIC", "FINANCE", "FULL", "INQUIRY"];
 const REASON_AR = { TOUR: "جولة مدرسية", ACADEMIC: "مقابلة أكاديمية", FINANCE: "مقابلة القسم المالي والمحاسبة", FULL: "زيارة كاملة", INQUIRY: "استفسار" };
-// The parts every reason needs; reception may also notify the other one.
-const REASON_TRACKS = { TOUR: ["academic"], ACADEMIC: ["academic"], FINANCE: ["admin"], FULL: ["academic", "admin"], INQUIRY: ["admin"] };
-const TRACKS = ["academic", "admin"];
-const TRACK_AR = { academic: "الأكاديمي", admin: "الإداري" };
-const MEETING_AR = { academic: "الأكاديمية", admin: "الإدارية" };
-// Keep in step with src/components/visits/visitFlow.js.
+// The parts every reason needs; reception may also notify the others. The
+// administrative meeting is never required (only when reception notified an officer).
+const REASON_TRACKS = { TOUR: ["academic"], ACADEMIC: ["academic"], FINANCE: ["accounting"], FULL: ["academic"], INQUIRY: [] };
+const TRACKS = ["academic", "admin", "accounting"];
+// The tracks the parent rates (the accounting desk is not one of them).
+const RATED_TRACKS = ["academic", "admin"];
+const TRACK_AR = { academic: "الأكاديمي", admin: "الإداري", accounting: "المحاسب" };
+const MEETING_AR = { academic: "الأكاديمية", admin: "الإدارية", accounting: "المحاسبية (القسم المالي)" };
+// Keep in step with src/components/visits/visitFlow.js. The checklists are guidance only (never required to finish).
 const CHECKS = {
   academic: ["profile", "stage", "programs", "platforms", "comms", "videos"],
   admin: ["structure", "conduct", "comms", "clearance"],
+  accounting: [],
 };
+// The accounting meeting: why the family met the accountant, and how it ended.
+const PAY_REASONS = ["FEE_INQUIRY", "EXAM_FEE", "SEAT_BOOKING", "PARTIAL_PAYMENT", "FULL_PAYMENT"];
+const PAY_REASON_AR = { FEE_INQUIRY: "الاستفسار عن الرسوم", EXAM_FEE: "سداد رسوم الاختبار", SEAT_BOOKING: "حجز مقعد", PARTIAL_PAYMENT: "سداد رسوم جزئي", FULL_PAYMENT: "سداد رسوم كلي" };
+const PAY_RESULTS = ["REGISTERED", "NOT_REGISTERED"];
+const PAY_RESULT_AR = { REGISTERED: "تم التسجيل", NOT_REGISTERED: "لم يسجل بعد" };
+// Reasons that need the school tour: the guide's name is required to finish (or a written reason for having none).
+const TOUR_REASONS = ["TOUR", "FULL"];
 const CERT_STAGES = ["G10", "G11", "G12"]; // their previous certificates must be seen (check «certs»)
 
 // The checks a track needs before it can finish.
@@ -49,7 +60,9 @@ const inBranch = (u, branch) => u.access === "all" || (u.branches || []).include
 // The officers a track can be sent to: academic affairs / administrative staff
 // of the branch (principals count as administrative); every branch's when it has none.
 function staffPool(users, branch, track) {
-  const pred = track === "academic" ? (u) => u.department === "ACADEMIC" : (u) => u.department === "ADMINISTRATIVE" || u.isPrincipal === true;
+  const pred = track === "academic" ? (u) => u.department === "ACADEMIC"
+    : track === "accounting" ? (u) => u.department === "FINANCE" || u.platformPages?.accounting === true
+      : (u) => u.department === "ADMINISTRATIVE" || u.isPrincipal === true;
   const all = users.filter((u) => u.active !== false && pred(u));
   const mine = all.filter((u) => inBranch(u, branch));
   return (mine.length ? mine : all).sort((a, b) => (a.name || "").localeCompare(b.name || "", "ar"));
@@ -63,7 +76,7 @@ const INTENTS = ["YES", "THINKING", "NO"];
 const INTENT_AR = { YES: "ينوون إكمال التسجيل", THINKING: "ما زالوا يفكرون", NO: "لا ينوون التسجيل حالياً" };
 const FB_TTL_DAYS = 30;
 const PARENT_LINE = "نشكر لكم زيارتكم مدارس المكتشف العالمية، وقد سعدنا باستقبالكم. نأمل أن تكون الزيارة قد أجابت عن استفساراتكم، ونحن على تواصل معكم لأي معلومة إضافية أو لاستكمال إجراءات التسجيل. رأيكم يهمنا ويساعدنا على تطوير خدماتنا، ويُرجى تقييم تجربتكم في أقل من دقيقة.";
-const feedbackCriteria = (flow) => ["reception", ...TRACKS.filter((t) => flow?.tracks?.[t]?.doneAt), "clarity", "overall"];
+const feedbackCriteria = (flow) => ["reception", ...RATED_TRACKS.filter((t) => flow?.tracks?.[t]?.doneAt), "clarity", "overall"];
 
 const ms = (t) => t?.toMillis?.() || null;
 // What the page gets (never the lead's file): per track who was notified,
@@ -81,6 +94,7 @@ function flowOut(v) {
       return [t, {
         userId: x.userId, userName: x.userName || "", notifiedAt: ms(x.notifiedAt), notifiedByName: x.notifiedByName || "", notifyCount: x.notifyCount || 0, wa: x.wa?.status || "",
         ackAt: ms(x.ackAt), ackByName: x.ackByName || "", checks: x.checks || {}, comment: x.comment || "", doneAt: ms(x.doneAt), doneByName: x.doneByName || "",
+        ...(t === "accounting" ? { payReason: x.payReason || "", result: x.result || "" } : {}),
       }];
     })),
   };
@@ -89,7 +103,7 @@ function flowOut(v) {
 module.exports = function visitFlowModule(d) {
   const {
     db, Timestamp, HttpsError, onCall, str, loadActiveUsers, notifyUsers, taqnyatSend, waParam, toIntlNumber, WA_API_ENABLED, WA_SECRETS = [], PUBLIC_APP_URL = "",
-    applyLeadVisitOutcome, flowManager, coversBranch, hasPage, canOverrideVisit,
+    applyLeadVisitOutcome, flowManager, coversBranch, hasPage, hasPlatform, canOverrideVisit, riyadhDay,
   } = d;
   const out = {};
 
@@ -104,7 +118,7 @@ module.exports = function visitFlowModule(d) {
     const ws = (await db.collection("settings").doc("whatsappApi").get()).data() || {};
     const name = ws.templates?.visitorNotice;
     if (!ws.enabled || !name) return { status: "skipped", at: Timestamp.now(), why: "template" };
-    const line = `يوجد عميل جديد ينتظر في الاستقبال: ${visit.parentName || ""}${visit.students ? ` — الطلاب: ${visit.students}` : ""}. سبب الزيارة: ${REASON_AR[reason] || ""}. المطلوب منكم المقابلة ${MEETING_AR[track]}. يرجى التوجه إلى الاستقبال وتأكيد الاستلام من صفحة زيارات الفروع.`;
+    const line = `يوجد عميل جديد ينتظر في الاستقبال${visit.queueNo ? ` (رقم ${visit.queueNo})` : ""}: ${visit.parentName || ""}${visit.students ? ` — الطلاب: ${visit.students}` : ""}. سبب الزيارة: ${REASON_AR[reason] || ""}. المطلوب منكم المقابلة ${MEETING_AR[track]}. يرجى التوجه إلى الاستقبال وتأكيد الاستلام من صفحة زيارات الفروع.`;
     try {
       await taqnyatSend({
         to, type: "template", template: { name, language: { code: ws.language || "ar" } },
@@ -190,11 +204,51 @@ module.exports = function visitFlowModule(d) {
     if (action === "tourGuide") {
       if (!manage) throw new HttpsError("permission-denied", "اسم القائم بالجولة لموظف الاستقبال أو مدير الفرع.");
       const name = str(dd.name, 80);
-      await visitRef.update({ tourGuide: name, tourGuideByName: actor.name, updatedAt: now });
+      // No guide for this tour: allowed only with a written reason (it replaces the name).
+      const skipReason = name ? "" : str(dd.skipReason, 200);
+      if (!name && dd.skipReason != null && skipReason.length < 3) throw new HttpsError("invalid-argument", "اكتب سبب عدم وجود قائم بالجولة.");
+      await visitRef.update({ tourGuide: name, tourGuideByName: actor.name, tourGuideSkip: skipReason ? { reason: skipReason, byName: actor.name, at: now } : null, updatedAt: now });
       if (visit.leadId) {
-        await db.collection("leads").doc(visit.leadId).collection("activity").add({ type: "VISIT", text: name ? `القائم بالجولة المدرسية: ${name}` : "أُزيل اسم القائم بالجولة المدرسية", byName: actor.name, byId: uid, at: now }).catch(() => {});
+        await db.collection("leads").doc(visit.leadId).collection("activity").add({ type: "VISIT", text: name ? `القائم بالجولة المدرسية: ${name}` : skipReason ? `لا يوجد قائم بالجولة المدرسية — السبب: ${skipReason}` : "أُزيل اسم القائم بالجولة المدرسية", byName: actor.name, byId: uid, at: now }).catch(() => {});
       }
       return { ok: true };
+    }
+    // The accountant's part of a finance meeting: why the family came and how it ended. A family that
+    // registered is moved to «تم التسجيل» at once. Any user of the accounting page may record it.
+    if (action === "accountingMeet") {
+      const acc = flow.tracks?.accounting || {};
+      if (!(hasPage(u, "accounting") || acc.userId === uid)) throw new HttpsError("permission-denied", "هذه المقابلة لقسم المحاسبة.");
+      if (!["ARRIVED", "ATTENDED"].includes(visit.status)) throw new HttpsError("failed-precondition", "أكّد وصول الأسرة أولاً (أو حدّث الصفحة).");
+      if (!PAY_REASONS.includes(dd.payReason)) throw new HttpsError("invalid-argument", "اختر سبب المقابلة.");
+      if (!PAY_RESULTS.includes(dd.result)) throw new HttpsError("invalid-argument", "اختر هل تم التسجيل أم لا.");
+      const comment = str(dd.text, 1000);
+      const first = !acc.userId;
+      await visitRef.update({
+        "flow.tracks.accounting": {
+          ...acc, userId: acc.userId || uid, userName: acc.userName || actor.name, ...(first ? { notifiedAt: now, notifiedByName: actor.name, notifyCount: 0 } : {}),
+          ackAt: acc.ackAt || now, ackByName: acc.ackAt ? acc.ackByName || "" : actor.name, checks: acc.checks || {}, comment,
+          payReason: dd.payReason, result: dd.result, doneAt: now, doneByName: actor.name,
+        },
+        updatedAt: now,
+      });
+      let enrolled = false;
+      if (visit.leadId) {
+        const leadRef = db.collection("leads").doc(visit.leadId);
+        const lead = (await leadRef.get()).data();
+        const text = `مقابلة المحاسبة (${actor.name}): ${PAY_REASON_AR[dd.payReason]} — ${PAY_RESULT_AR[dd.result]}${comment ? ` — ${comment}` : ""}`;
+        await leadRef.collection("activity").add({ type: "VISIT", text, byName: actor.name, byId: uid, at: now }).catch(() => {});
+        if (dd.result === "REGISTERED" && lead && lead.stage !== "ENROLLED") {
+          await leadRef.update({
+            stage: "ENROLLED", stageEnteredAt: now, "stageHistory.ENROLLED": now, enrolledAt: now, sideStatus: null, sideReason: "", nextFollowUp: null, updatedAt: now,
+            ...(!lead.visitedAt ? { visitedAt: now } : {}),
+          });
+          await leadRef.collection("activity").add({ type: "STAGE", stage: "ENROLLED", text: `تم التسجيل — سجّله المحاسب ${actor.name} بعد مقابلة المحاسبة (${PAY_REASON_AR[dd.payReason]})`, byName: actor.name, byId: uid, at: now }).catch(() => {});
+          enrolled = true;
+          const ids = [].concat(lead.assignedTo || []).filter((x) => typeof x === "string" && x && x !== uid);
+          if (ids.length) await notifyUsers(ids, { title: "تم تسجيل طالب جديد", body: `${visit.parentName || ""} — ${visit.students || ""}: سجّله المحاسب ${actor.name}.`, complaintId: visit.leadId, type: "LEAD_NEW" }).catch(() => {});
+        }
+      }
+      return { ok: true, enrolled };
     }
     if (visit.status !== "ARRIVED") throw new HttpsError("failed-precondition", "أكّد وصول الأسرة أولاً (أو حدّث الصفحة).");
     const needTrack = () => {
@@ -242,7 +296,7 @@ module.exports = function visitFlowModule(d) {
       });
       await notifyUsers([target.id], {
         title: "عميل جديد ينتظر في الاستقبال",
-        body: `${visit.parentName || ""} — ${visit.students || ""} — ${REASON_AR[flow.reason]}. المطلوب المقابلة ${MEETING_AR[track]}؛ أكّد الاستلام من «زيارات الفروع».`,
+        body: `${visit.queueNo ? `رقم ${visit.queueNo} — ` : ""}${visit.parentName || ""} — ${visit.students || ""} — ${REASON_AR[flow.reason]}. المطلوب المقابلة ${MEETING_AR[track]}؛ ${track === "accounting" ? "أكّد الاستلام وسجّل النتيجة من صفحة المحاسبة." : "أكّد الاستلام من «زيارات الفروع»."}`,
         complaintId: visitRef.id, type: "LEAD_VISIT_TRACK",
       }).catch(() => {});
       return { ok: true, wa: wa.status, why: wa.why || "" };
@@ -265,6 +319,7 @@ module.exports = function visitFlowModule(d) {
         return { ok: true };
       }
       if (x.doneAt) throw new HttpsError("failed-precondition", "أنهيتَ هذه المقابلة — أعد فتحها للتعديل.");
+      if (track === "accounting") throw new HttpsError("failed-precondition", "سجّل مقابلة المحاسبة بسببها ونتيجتها.");
       if (action === "check") {
         const key = String(dd.key || "");
         if (!checksOf(track, flow.needsCerts).includes(key)) throw new HttpsError("invalid-argument", "بند غير صالح.");
@@ -277,8 +332,6 @@ module.exports = function visitFlowModule(d) {
       }
       // done
       const comment = dd.text != null ? str(dd.text, 1000) : x.comment || "";
-      const missing = checksOf(track, flow.needsCerts).filter((k) => x.checks?.[k] !== true);
-      if (missing.length) throw new HttpsError("failed-precondition", "أكمل بنود القائمة كلها قبل إنهاء المقابلة.");
       if (track === "academic" && comment.trim().length < 3) throw new HttpsError("invalid-argument", "اكتب تعليق الأكاديمي عن المقابلة.");
       await visitRef.update({ ...base, [`flow.tracks.${track}.comment`]: comment, [`flow.tracks.${track}.doneAt`]: now, [`flow.tracks.${track}.doneByName`]: actor.name });
       const after = { ...flow, tracks: { ...flow.tracks, [track]: { ...x, doneAt: now } } };
@@ -302,10 +355,13 @@ module.exports = function visitFlowModule(d) {
       if (notNotified.length) throw new HttpsError("failed-precondition", `أشعر المسؤول ${TRACK_AR[notNotified[0]]} أولاً.`);
       const open = need.filter((t) => !flow.tracks[t].doneAt);
       if (open.length) throw new HttpsError("failed-precondition", `لم ينهِ المسؤول ${TRACK_AR[open[0]]} مقابلته بعد.`);
+      // The school tour: the guide's name (typed by reception) or a written reason for having none.
+      if (TOUR_REASONS.includes(flow.reason) && !visit.tourGuide && !visit.tourGuideSkip?.reason) throw new HttpsError("failed-precondition", "اكتب اسم القائم بالجولة المدرسية (أو سبب عدم وجوده) قبل إنهاء الزيارة.");
       const a = flow.tracks?.academic?.doneAt ? flow.tracks.academic : null;
       const m = flow.tracks?.admin?.doneAt ? flow.tracks.admin : null;
+      const c = flow.tracks?.accounting?.doneAt ? flow.tracks.accounting : null;
       const academic = a ? { id: a.userId, name: a.userName || "", note: a.comment || "", at: a.doneAt, byName: a.doneByName || "", byId: null } : null;
-      const metBy = [a, m].filter(Boolean).map((x) => ({ id: x.userId, name: x.userName || "" }));
+      const metBy = [a, m, c].filter(Boolean).map((x) => ({ id: x.userId, name: x.userName || "" }));
       const academicSkipped = skip ? { byName: actor.name, byId: uid, at: now } : null;
       await applyLeadVisitOutcome(visitRef, visit, "ATTENDED", actor, { metBy, academic, academicSkipped, note: "", log: false });
       await visitRef.update({ "flow.doneAt": now, "flow.doneByName": actor.name });
@@ -313,10 +369,12 @@ module.exports = function visitFlowModule(d) {
       let fb = { wa: { status: "failed" } };
       try { fb = await sendFeedback(visitRef, { ...visit, flow: { ...flow, doneAt: now } }, now); } catch (err) { console.error("visit feedback", err.message); }
       if (visit.leadId) {
-        const part = (x, track) => `${track === "academic" ? "المقابلة الأكاديمية" : "المقابلة الإدارية"} (${x.userName}): ${x.comment || "اكتملت بنود القائمة"}`;
+        const part = (x, track) => `${track === "academic" ? "المقابلة الأكاديمية" : "المقابلة الإدارية"} (${x.userName}): ${x.comment || "تمّت المقابلة"}`;
         const lines = [
           `نتيجة زيارة العميل الجديد — ${REASON_AR[flow.reason]}`,
           ...(a ? [part(a, "academic")] : []), ...(m ? [part(m, "admin")] : []),
+          ...(c ? [`مقابلة المحاسبة (${c.userName}): ${PAY_REASON_AR[c.payReason] || ""} — ${PAY_RESULT_AR[c.result] || ""}${c.comment ? ` — ${c.comment}` : ""}`] : []),
+          ...(visit.tourGuide ? [`القائم بالجولة المدرسية: ${visit.tourGuide}`] : visit.tourGuideSkip?.reason ? [`لا يوجد قائم بالجولة — السبب: ${visit.tourGuideSkip.reason}`] : []),
           ...(skip ? [`تم تخطّي المقابلة الأكاديمية بقرار ${actor.name}`] : []),
           { sent: "أُرسلت لولي الأمر رسالة شكر وتقييم عبر واتساب.", skipped: "لم تُرسل رسالة التقييم عبر واتساب (القالب أو رقم الجوال غير متاح) — يمكن إرسالها أو نسخ رابطها من زيارات الفروع.", failed: "تعذّر إرسال رسالة التقييم — يمكن إعادة المحاولة من زيارات الفروع." }[fb.wa?.status] || "",
         ].filter(Boolean);
@@ -347,7 +405,7 @@ module.exports = function visitFlowModule(d) {
     return {
       branch, dayKey: v.dayKey || "", reason: f.reason || "", parent: String(v.parentName || "").split(/\s+/)[0] || "",
       criteria: feedbackCriteria(f),
-      officers: Object.fromEntries(TRACKS.filter((t) => f.tracks?.[t]?.doneAt).map((t) => [t, f.tracks[t].userName || ""])),
+      officers: Object.fromEntries(RATED_TRACKS.filter((t) => f.tracks?.[t]?.doneAt).map((t) => [t, f.tracks[t].userName || ""])),
       submitted: !!f.feedback?.submittedAt,
     };
   });
@@ -395,6 +453,39 @@ module.exports = function visitFlowModule(d) {
     return { ok: true };
   });
 
+  // --- «المحاسبة»: the new customers who want the accounting desk ----------------
+  // The page of users.platformPages.accounting: families waiting at the branch
+  // (or met in the last two weeks) whose visit reason is the finance meeting or
+  // whose visit was sent to an accountant. They see the family's visit only (never
+  // the lead's file) and record why the family came and how it ended
+  // (action «accountingMeet» of leadVisitFlow).
+  out.accountingDesk = onCall(async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
+    const uid = request.auth.uid;
+    const u = (await db.collection("users").doc(uid).get()).data();
+    if (!u || u.active === false || !hasPage(u, "accounting")) throw new HttpsError("permission-denied", "غير مصرح.");
+    const all = hasPlatform(u);
+    const snap = await db.collection("leadVisits").where("dayKey", ">=", riyadhDay(-14)).where("dayKey", "<=", riyadhDay(1)).get();
+    const rows = snap.docs.map((x) => ({ id: x.id, ...x.data() }))
+      .filter((v) => ["ARRIVED", "ATTENDED"].includes(v.status) && (v.flow?.reason === "FINANCE" || v.flow?.tracks?.accounting?.userId))
+      .filter((v) => all || coversBranch(u, v.branch) || v.flow?.tracks?.accounting?.userId === uid)
+      .map((v) => {
+        const x = v.flow?.tracks?.accounting || null;
+        return {
+          id: v.id, branch: v.branch || "", status: v.status, queueNo: v.queueNo || null, dayKey: v.dayKey || "", at: ms(v.at), arrivedAt: ms(v.arrivedAt), metAt: ms(v.metAt),
+          parent: String(v.parentName || "").slice(0, 80), students: String(v.students || "").slice(0, 120), phone: String(v.phone || "").slice(0, 20),
+          reason: v.flow?.reason || "", mine: x?.userId === uid,
+          acc: x ? {
+            userName: x.userName || "", notifiedAt: ms(x.notifiedAt), ackAt: ms(x.ackAt), doneAt: ms(x.doneAt), doneByName: x.doneByName || "",
+            payReason: x.payReason || "", result: x.result || "", comment: x.comment || "",
+          } : null,
+        };
+      })
+      // Waiting families first (by queue number, then arrival), then the finished ones, newest first.
+      .sort((a, b) => (a.acc?.doneAt ? 1 : 0) - (b.acc?.doneAt ? 1 : 0) || (a.acc?.doneAt ? (b.acc.doneAt - a.acc.doneAt) : (a.dayKey.localeCompare(b.dayKey) || (a.queueNo || 9999) - (b.queueNo || 9999) || (a.arrivedAt || 0) - (b.arrivedAt || 0))));
+    return { rows };
+  });
+
   // --- the parents' ratings, for «متابعة التسجيلات» --------------------------
   // One lean row per visit that took place (status ATTENDED; the window is the
   // time the family was met): whether the visit went through the new flow, whether
@@ -426,6 +517,7 @@ module.exports = function visitFlowModule(d) {
   return out;
 };
 module.exports.REASONS = REASONS;
+module.exports.PAY_REASONS = PAY_REASONS;
 module.exports.REASON_AR = REASON_AR;
 module.exports.CHECKS = CHECKS;
 module.exports.PARENT_LINE = PARENT_LINE;

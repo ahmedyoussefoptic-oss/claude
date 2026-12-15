@@ -1,16 +1,19 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { httpsCallable } from 'firebase/functions';
-import { Pencil, Check, MapPin, Loader2 } from 'lucide-react';
+import { Pencil, Check, MapPin, Loader2, AlertTriangle } from 'lucide-react';
 import { functions } from '../../config/firebase';
 
 const callFlow = (data) => httpsCallable(functions, 'leadVisitFlow')(data).then((r) => r.data);
 
 // «القائم بالجولة المدرسية»: typed by hand by reception / the principal (leadVisitFlow «tourGuide»).
-export default function TourGuideField({ v, onChanged }) {
+// Required to finish a visit that includes the school tour — unless a reason for having no guide is written.
+export default function TourGuideField({ v, onChanged, required = false }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(v.tourGuide || '');
+  const [noGuide, setNoGuide] = useState(!!v.tourGuideSkip);
+  const [reason, setReason] = useState(v.tourGuideSkip?.reason || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const save = async (e) => {
@@ -18,7 +21,7 @@ export default function TourGuideField({ v, onChanged }) {
     setBusy(true);
     setError(null);
     try {
-      await callFlow({ visitId: v.id, action: 'tourGuide', name: name.trim() });
+      await callFlow({ visitId: v.id, action: 'tourGuide', ...(noGuide ? { name: '', skipReason: reason.trim() } : { name: name.trim() }) });
       setEditing(false);
       onChanged();
     } catch (err) {
@@ -27,20 +30,29 @@ export default function TourGuideField({ v, onChanged }) {
       setBusy(false);
     }
   };
-  if (!v.can?.manage && !v.tourGuide) return null;
+  if (!v.can?.manage && !v.tourGuide && !v.tourGuideSkip) return null;
+  const missing = required && !v.tourGuide && !v.tourGuideSkip;
   return (
     <div className="text-xs mt-1" onClick={(e) => e.stopPropagation()}>
       {editing ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus placeholder={t('branchVisits.tourGuide.placeholder')} className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white min-w-[12rem]" />
-          <button type="button" disabled={busy} onClick={save} className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white flex items-center gap-1 disabled:opacity-50">{busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}{t('common.save')}</button>
-          <button type="button" onClick={() => { setEditing(false); setName(v.tourGuide || ''); }} className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-600">{t('common.cancel')}</button>
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {!noGuide && <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus placeholder={t('branchVisits.tourGuide.placeholder')} className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white min-w-[12rem]" />}
+            <label className="flex items-center gap-1.5 text-slate-600 cursor-pointer"><input type="checkbox" checked={noGuide} onChange={(e) => setNoGuide(e.target.checked)} />{t('branchVisits.tourGuide.noGuide')}</label>
+          </div>
+          {noGuide && <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} autoFocus placeholder={t('branchVisits.tourGuide.reasonPh')} className="w-full px-2.5 py-1.5 border border-amber-300 rounded-lg text-xs bg-amber-50/50" />}
+          <div className="flex gap-1.5">
+            <button type="button" disabled={busy || (noGuide ? reason.trim().length < 3 : !name.trim())} onClick={save} className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white flex items-center gap-1 disabled:opacity-50">{busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}{t('common.save')}</button>
+            <button type="button" onClick={() => { setEditing(false); setName(v.tourGuide || ''); setNoGuide(!!v.tourGuideSkip); setReason(v.tourGuideSkip?.reason || ''); }} className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-600">{t('common.cancel')}</button>
+          </div>
         </div>
       ) : (
         <p className="flex flex-wrap items-center gap-1.5 text-slate-600">
           <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-          {v.tourGuide ? <span>{t('branchVisits.tourGuide.label')}: <b className="text-slate-800">{v.tourGuide}</b></span> : <span className="text-slate-400">{t('branchVisits.tourGuide.none')}</span>}
-          {v.can?.manage && <button type="button" onClick={() => setEditing(true)} className="px-2 py-0.5 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 inline-flex items-center gap-1"><Pencil className="w-3 h-3" />{t(v.tourGuide ? 'branchVisits.tourGuide.edit' : 'branchVisits.tourGuide.add')}</button>}
+          {v.tourGuide ? <span>{t('branchVisits.tourGuide.label')}: <b className="text-slate-800">{v.tourGuide}</b></span>
+            : v.tourGuideSkip ? <span className="text-amber-800">{t('branchVisits.tourGuide.skipped', { reason: v.tourGuideSkip.reason })}</span>
+              : <span className={missing ? 'text-amber-700 font-medium flex items-center gap-1' : 'text-slate-400'}>{missing && <AlertTriangle className="w-3.5 h-3.5" />}{t(missing ? 'branchVisits.tourGuide.required' : 'branchVisits.tourGuide.none')}</span>}
+          {v.can?.manage && <button type="button" onClick={() => setEditing(true)} className="px-2 py-0.5 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 inline-flex items-center gap-1"><Pencil className="w-3 h-3" />{t(v.tourGuide || v.tourGuideSkip ? 'branchVisits.tourGuide.edit' : 'branchVisits.tourGuide.add')}</button>}
         </p>
       )}
       {error && <p className="text-red-600 mt-1">{error}</p>}

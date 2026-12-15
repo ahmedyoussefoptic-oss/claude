@@ -57,6 +57,7 @@ import PlatformSettings from './pages/platform/PlatformSettings';
 import LeaveRequest from './pages/LeaveRequest';
 import SpecialEducationForm from './pages/SpecialEducationForm';
 import SpecialEducation from './pages/platform/SpecialEducation';
+import AccountingDesk from './pages/platform/AccountingDesk';
 import JoinInquiry from './pages/JoinInquiry';
 import SchoolVisitRequest from './pages/SchoolVisitRequest';
 import WithdrawalRequest from './pages/WithdrawalRequest';
@@ -200,6 +201,7 @@ function App() {
           <Route path="platform/leads" element={<PlatformPageOnly page="leads"><Leads /></PlatformPageOnly>} />
           <Route path="platform/students" element={<PlatformPageOnly page="students"><CurrentStudents /></PlatformPageOnly>} />
           <Route path="platform/sped" element={<PlatformPageOnly page="sped"><SpecialEducation /></PlatformPageOnly>} />
+          <Route path="platform/accounting" element={<PlatformPageOnly page="accounting"><AccountingDesk /></PlatformPageOnly>} />
           <Route path="platform/withdrawals" element={<WithdrawalsOnly><Withdrawals /></WithdrawalsOnly>} />
           <Route path="platform/settings" element={<OwnerOnly><PlatformSettings /></OwnerOnly>} />
           <Route path="branch-qr" element={

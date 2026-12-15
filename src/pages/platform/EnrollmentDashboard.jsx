@@ -617,7 +617,7 @@ export default function EnrollmentDashboard() {
                     <Collapse title={t('enrollDash.prospects.byInterest')}>
                       <div className="flex flex-wrap gap-2">
                         {L.byInterest.map(([k, n]) => (
-                          <button type="button" key={k || 'none'} onClick={() => showLeads(`${t('enrollDash.prospects.byInterest')} — ${k ? t(`platform.leads.interest.${k}`) : t('enrollDash.prospects.noInterest')}`, L.open.filter((l) => (l.interest || '') === k), t('enrollDash.def.interest'))} className={`px-3 py-1.5 rounded-xl text-sm border hover:shadow-sm ${{ HIGH: 'bg-emerald-50 border-emerald-200 text-emerald-800', MEDIUM: 'bg-amber-50 border-amber-200 text-amber-800', LOW: 'bg-slate-100 border-slate-200 text-slate-700', '': 'bg-white border-slate-200 text-slate-500' }[k]}`}>
+                          <button type="button" key={k || 'none'} onClick={() => showLeads(`${t('enrollDash.prospects.byInterest')} — ${k ? t(`platform.leads.interest.${k}`) : t('enrollDash.prospects.noInterest')}`, L.open.filter((l) => (l.interest || '') === k), t('enrollDash.def.interest'))} className={`px-3 py-1.5 rounded-xl text-sm border hover:shadow-sm ${{ HIGH: 'bg-emerald-50 border-emerald-200 text-emerald-800', MEDIUM: 'bg-sky-50 border-sky-200 text-sky-800', HESITANT: 'bg-amber-50 border-amber-200 text-amber-800', LOW: 'bg-rose-50 border-rose-200 text-rose-700', '': 'bg-white border-slate-200 text-slate-500' }[k]}`}>
                             {k ? t(`platform.leads.interest.${k}`) : t('enrollDash.prospects.noInterest')}: <b className="tabular-nums">{num(n)}</b>
                           </button>
                         ))}

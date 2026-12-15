@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { collection, query, where, onSnapshot, doc, getDoc, Timestamp } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { format } from 'date-fns';
-import { Phone, MessageCircle, Loader2, CheckCircle2, PhoneMissed, PhoneOff, Clock, FileText, ChevronDown, ChevronUp, Flame, ListChecks, ShieldCheck, Users as UsersIcon, Timer, AlertTriangle, CalendarClock, Printer, Pencil, Check, X, RotateCcw, MessageSquareText, History } from 'lucide-react';
+import { Phone, MessageCircle, Loader2, CheckCircle2, PhoneMissed, PhoneOff, Clock, FileText, ChevronDown, ChevronUp, Flame, ListChecks, ShieldCheck, Users as UsersIcon, Timer, AlertTriangle, CalendarClock, Printer, Pencil, Check, X, RotateCcw, MessageSquareText, History, PlusCircle } from 'lucide-react';
 import { db, functions } from '../../config/firebase';
 import useAuthStore from '../../stores/useAuthStore';
 import { callRoleOf } from '../../config/adminPermissions';
@@ -155,7 +155,25 @@ function TaskCard({ task, campaign, prior, open, onToggle, onComplaint }) {
   const [callbackAt, setCallbackAt] = useState(() => format(new Date(Date.now() + 3600e3), "yyyy-MM-dd'T'HH:mm"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [addPhone, setAddPhone] = useState(null);
+  const [phoneBusy, setPhoneBusy] = useState(false);
+  const [phoneMsg, setPhoneMsg] = useState(null);
   const outcomes = campaign?.outcomes || [];
+
+  // Another number for the parent: kept on this call and written to the student's record (or the new customer's file).
+  const savePhone = async () => {
+    setPhoneBusy(true);
+    setPhoneMsg(null);
+    try {
+      await httpsCallable(functions, 'addCallTaskPhone')({ taskId: task.id, phone: addPhone });
+      setAddPhone(null);
+      setPhoneMsg({ ok: true, text: t('callTasks.addPhone.saved') });
+    } catch (err) {
+      setPhoneMsg({ ok: false, text: err.message });
+    } finally {
+      setPhoneBusy(false);
+    }
+  };
 
   const save = async (result) => {
     setBusy(true);
@@ -202,7 +220,30 @@ function TaskCard({ task, campaign, prior, open, onToggle, onComplaint }) {
             <a href={`tel:${task.phone}`} className={`${btn.primary}`}><Phone className="w-4 h-4" />{t('callTasks.call')}</a>
             <a href={waLink(task.phone, '')} target="_blank" rel="noreferrer" onClick={() => logAction({ taskId: task.id, action: 'WHATSAPP' })} className={`${btn.ghost}`}><MessageCircle className="w-4 h-4 text-emerald-600" />{t('callTasks.whatsapp')}{task.waCount > 0 && <span className="text-xs text-emerald-700">({task.waCount})</span>}</a>
             <button type="button" onClick={onComplaint} className={btn.ghost}><FileText className="w-4 h-4" />{t('callTasks.toComplaint')}</button>
+            {task.status === 'PENDING' && addPhone === null && <button type="button" onClick={() => { setAddPhone(''); setPhoneMsg(null); }} className={btn.ghost}><PlusCircle className="w-4 h-4" />{t('callTasks.addPhone.button')}</button>}
           </div>
+          {(task.altPhones || []).length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+              <span className="text-xs font-bold text-slate-500">{t('callTasks.addPhone.others')}:</span>
+              {task.altPhones.map((x) => (
+                <span key={x.phone} className="inline-flex items-center gap-2">
+                  <PhoneLink phone={x.phone} numberClassName="font-mono" className="text-sm text-slate-700" />
+                  <a href={waLink(x.phone, '')} target="_blank" rel="noreferrer" onClick={() => logAction({ taskId: task.id, action: 'WHATSAPP' })} title={t('callTasks.whatsapp')} className="text-emerald-600"><MessageCircle className="w-4 h-4" /></a>
+                </span>
+              ))}
+            </div>
+          )}
+          {addPhone !== null && (
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <input value={addPhone} onChange={(e) => setAddPhone(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && addPhone.trim() && !phoneBusy) savePhone(); }} dir="ltr" inputMode="tel" maxLength={14} placeholder="05xxxxxxxx" autoFocus className={`${inputCls} w-44 font-mono`} />
+                <button type="button" disabled={phoneBusy || !addPhone.trim()} onClick={savePhone} className={btn.primary}>{phoneBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}{t('callTasks.addPhone.save')}</button>
+                <button type="button" onClick={() => { setAddPhone(null); setPhoneMsg(null); }} className={btn.ghost}>{t('common.cancel')}</button>
+              </div>
+              <p className="text-xs text-slate-500">{task.lead ? t('callTasks.addPhone.hintLead') : t('callTasks.addPhone.hint')}</p>
+            </div>
+          )}
+          {phoneMsg && <p className={`text-xs ${phoneMsg.ok ? 'text-emerald-700' : 'text-rose-600'}`}>{phoneMsg.text}</p>}
           {campaign?.goal && <p className="text-sm text-slate-600"><b>{t('callTasks.goal')}:</b> {campaign.goal}</p>}
           {campaign?.script && <div className="bg-sky-50 border border-sky-100 rounded-xl p-3 text-sm text-slate-700 whitespace-pre-line"><p className="text-xs font-bold text-sky-800 mb-1">{t('callTasks.script')}</p>{campaign.script}</div>}
           {(task.fileData || []).some((x) => Object.keys(x.data || {}).length) && (

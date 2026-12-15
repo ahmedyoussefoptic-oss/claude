@@ -161,7 +161,7 @@ export default function LeadDetails({ lead, onClose }) {
     <Modal
       title={<span className="flex flex-wrap items-center gap-2">{lead.parentName}<span className="text-xs font-mono font-normal text-slate-400" dir="ltr">{lead.code}</span>{(lead.hasSibling || (lead.students || []).length > 1) && <Pill className="bg-violet-50 text-violet-700 border-violet-200">{t('platform.leads.sibling.badge')}</Pill>}{lead.sideStatus && <Pill className={`${SIDE_STYLES[lead.sideStatus]} border-transparent`}>{t(`platform.leads.side.${lead.sideStatus}`)}</Pill>}</span>}
       subtitle={<span className="flex flex-wrap items-center gap-3">
-        <PhoneLink phone={lead.phone} onCall={() => touch('DIAL')} />{lead.altPhone && <PhoneLink phone={lead.altPhone} onCall={() => touch('DIAL')} />}
+        <PhoneLink phone={lead.phone} onCall={() => touch('DIAL')} />{lead.altPhone && <PhoneLink phone={lead.altPhone} onCall={() => touch('DIAL')} />}{(lead.extraPhones || []).map((x) => <PhoneLink key={x} phone={x} onCall={() => touch('DIAL')} />)}
         <a href={waLink(lead.phone, msg)} target="_blank" rel="noreferrer" onClick={() => touch('WA_OPEN')} className="flex items-center gap-1 text-emerald-700"><MessageCircle className="w-4 h-4" />WhatsApp</a>
         <span>{branchName(lead.branch)} · {t(`platform.leads.sources.${lead.source}`, lead.source)}{lead.assignedToName && ` · ${lead.assignedToName}`}</span>
       </span>}

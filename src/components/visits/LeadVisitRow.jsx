@@ -4,14 +4,14 @@ import { Link } from 'react-router-dom';
 import { httpsCallable } from 'firebase/functions';
 import { format } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
-import { Trash2, UserPlus, Armchair, Handshake, UserX, DoorOpen, Loader2, FolderOpen, MapPin, User, CalendarClock, GraduationCap, Briefcase, Link2, ClipboardList, Star, HeartHandshake, Copy, Send } from 'lucide-react';
+import { Trash2, UserPlus, Armchair, Handshake, UserX, DoorOpen, Loader2, FolderOpen, MapPin, User, CalendarClock, GraduationCap, Briefcase, Calculator, Link2, Hash, Repeat, ClipboardList, Star, HeartHandshake, Copy, Send } from 'lucide-react';
 import { functions } from '../../config/firebase';
 import { formatMinutes } from '../../utils/duration';
 import PhoneLink from '../common/PhoneLink';
 import { ENROLL_FOR_STYLES } from '../../config/platform';
 import VisitFlowDialog from './VisitFlowDialog';
 import TourGuideField from './TourGuideField';
-import { FLOW_TRACKS, trackState } from './visitFlow';
+import { FLOW_TRACKS, TOUR_REASONS, trackState } from './visitFlow';
 
 // A new-registration visit (leadVisits) on «زيارات الفروع», as returned by
 // listBranchLeadVisits: the family's appointment, arrival, who received
@@ -99,7 +99,11 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, s
         <p className="font-bold text-slate-900 flex flex-wrap items-center gap-2">
           {v.parentName}
           <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-600 text-white inline-flex items-center gap-1"><UserPlus className="w-3 h-3" />{t('branchVisits.lead.badge')}</span>
+          {v.queueNo && <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-600 text-white inline-flex items-center gap-1"><Hash className="w-3 h-3" />{t('branchVisits.queue.badge', { n: v.queueNo })}</span>}
           {v.walkIn && <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-white text-emerald-700 border border-emerald-300 inline-flex items-center gap-1"><Link2 className="w-3 h-3" />{t('branchVisits.flow.walkInBadge')}</span>}
+          {v.prior && (v.prior.count > 0
+            ? <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-violet-50 text-violet-700 border border-violet-200 inline-flex items-center gap-1" title={v.prior.lastAt ? format(new Date(v.prior.lastAt), 'yyyy-MM-dd') : ''}><Repeat className="w-3 h-3" />{t('branchVisits.prior.before', { n: v.prior.count })}{v.prior.lastAt ? <> · <span dir="ltr">{format(new Date(v.prior.lastAt), 'dd/MM/yyyy')}</span></> : null}</span>
+            : <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-sky-50 text-sky-700 border border-sky-200">{t('branchVisits.prior.first')}</span>)}
           {v.flow?.reason === 'INQUIRY' && <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-sky-50 text-sky-700 border border-sky-200">{t('branchVisits.flow.reasons.INQUIRY')}</span>}
           {v.enrollFor && <span className={`px-2 py-0.5 rounded-md border text-[11px] font-medium ${ENROLL_FOR_STYLES[v.enrollFor]}`}>{t(`platform.enrollFor.${v.enrollFor}`)}</span>}
           {v.phone && <PhoneLink phone={v.phone} className="text-sm font-normal text-slate-500" />}
@@ -115,13 +119,13 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, s
         {v.status === 'ATTENDED' && v.metByName && <p className="text-sm font-medium text-teal-700 mt-1">{t('branchVisits.lead.receivedBy')}: {v.metByName}</p>}
         {v.academicMet && <p className="text-xs text-indigo-800 mt-0.5">{t('academicMeet.line', { name: v.academicMet.name })}: {v.academicMet.note}</p>}
         {v.academicSkipped && <p className="text-xs text-amber-800 mt-0.5">{t('academicMeet.skippedBy', { name: v.academicSkipped.byName })}</p>}
-        {!['NO_SHOW'].includes(v.status) && <TourGuideField v={v} onChanged={onChanged} />}
+        {!['NO_SHOW'].includes(v.status) && <TourGuideField v={v} onChanged={onChanged} required={waiting && TOUR_REASONS.includes(flow.reason)} />}
         {(flow.reason || FLOW_TRACKS.some((tr) => flow.tracks?.[tr])) && (
           <p className="text-xs flex flex-wrap items-center gap-1.5 pt-1">
             {flow.reason && <span className="px-2 py-0.5 rounded-md bg-white border border-emerald-200 text-emerald-800 inline-flex items-center gap-1"><ClipboardList className="w-3 h-3" />{t(`branchVisits.flow.reasons.${flow.reason}`)}</span>}
             {FLOW_TRACKS.filter((tr) => flow.tracks?.[tr]).map((tr) => {
               const st = trackState(flow.tracks[tr]);
-              const Icon = tr === 'academic' ? GraduationCap : Briefcase;
+              const Icon = tr === 'academic' ? GraduationCap : tr === 'accounting' ? Calculator : Briefcase;
               return <span key={tr} className={`px-2 py-0.5 rounded-md border inline-flex items-center gap-1 ${st === 'DONE' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : st === 'ACK' ? 'bg-sky-50 border-sky-200 text-sky-700' : 'bg-amber-50 border-amber-200 text-amber-700'}`}><Icon className="w-3 h-3" />{flow.tracks[tr].userName} · {t(`branchVisits.flow.state.${st}`)}</span>;
             })}
           </p>

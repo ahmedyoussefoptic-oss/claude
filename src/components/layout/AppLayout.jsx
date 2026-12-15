@@ -1,7 +1,7 @@
 import { Outlet, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import useAuthStore from '../../stores/useAuthStore';
-import { HeartPulse, FileMinus2, ChevronDown, Inbox, BarChart3, BookOpenCheck, ShieldCheck, Presentation, ClipboardCheck, LogOut, LayoutDashboard, FileText, Search, User, Menu, PackageSearch, Map, Settings, Wrench, FileBarChart, Archive, GraduationCap, QrCode, Armchair, Bus, LayoutGrid, GaugeCircle, DoorOpen, UserPlus, Settings2, PhoneCall, MessageSquareText, Activity, PhoneOutgoing, HeartHandshake, Video, Wallet, Hammer, ShoppingCart, Building2 } from 'lucide-react';
+import { HeartPulse, FileMinus2, ChevronDown, Inbox, BarChart3, BookOpenCheck, ShieldCheck, Presentation, ClipboardCheck, LogOut, LayoutDashboard, FileText, Search, User, Menu, PackageSearch, Map, Settings, Wrench, FileBarChart, Archive, GraduationCap, QrCode, Armchair, Bus, LayoutGrid, GaugeCircle, DoorOpen, UserPlus, Settings2, PhoneCall, MessageSquareText, Activity, PhoneOutgoing, HeartHandshake, Calculator, Video, Wallet, Hammer, ShoppingCart, Building2 } from 'lucide-react';
 import AssistantPanel from '../assistant/AssistantPanel';
 import { useEffect, useState, useRef } from 'react';
 import { httpsCallable } from 'firebase/functions';
@@ -157,7 +157,7 @@ export default function AppLayout() {
   }
   // Staff given single platform pages (users.platformPages: leads, students, special education).
   if (!canSeePlatform(userData)) {
-    [['leads', '/platform/leads', 'platform.leads.title', UserPlus], ['students', '/platform/students', 'platform.students.title', GraduationCap], ['sped', '/platform/sped', 'platform.sped.title', HeartHandshake]]
+    [['leads', '/platform/leads', 'platform.leads.title', UserPlus], ['students', '/platform/students', 'platform.students.title', GraduationCap], ['sped', '/platform/sped', 'platform.sped.title', HeartHandshake], ['accounting', '/platform/accounting', 'accounting.title', Calculator]]
       .filter(([page]) => canSeePlatformPage(userData, page))
       .forEach(([, path, label, icon]) => navItems.push({ name: t(label), path, icon }));
   }
@@ -171,6 +171,7 @@ export default function AppLayout() {
       { name: t('platform.leads.title'), path: '/platform/leads', icon: UserPlus },
       { name: t('platform.students.title'), path: '/platform/students', icon: GraduationCap },
       { name: t('platform.sped.title'), path: '/platform/sped', icon: HeartHandshake },
+      { name: t('accounting.title'), path: '/platform/accounting', icon: Calculator },
       { name: t('withdrawals.title'), path: '/platform/withdrawals', icon: FileMinus2 },
       ...(isOwner(userData) ? [{ name: t('platform.settings.title'), path: '/platform/settings', icon: Settings2 }] : []),
     );

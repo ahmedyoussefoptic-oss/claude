@@ -8,7 +8,7 @@ import { db } from '../../config/firebase';
 import { useBranches, useDepartments } from '../../hooks/useOrgData';
 import { schoolStageOf, studentSearchText } from '../../utils/leadStudents';
 import { useSlaSettings } from '../../utils/businessTime';
-import { LEAD_STAGES, LEAD_SOURCES, STAGE_COLORS, SIDE_STYLES, SPECIAL_ED_STYLE, usePlatformSettings, branchLabel, isSpecialLead, ENROLL_FOR, ENROLL_FOR_STYLES } from '../../config/platform';
+import { LEAD_STAGES, LEAD_SOURCES, INTEREST_STYLES, STAGE_COLORS, SIDE_STYLES, SPECIAL_ED_STYLE, usePlatformSettings, branchLabel, isSpecialLead, ENROLL_FOR, ENROLL_FOR_STYLES } from '../../config/platform';
 import { Tile, Pill, btn } from '../../components/platform/ui';
 import LeadForm from '../../components/platform/LeadForm';
 import LeadDetails from '../../components/platform/LeadDetails';
@@ -43,6 +43,7 @@ export default function Leads() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [view, setView] = useState(() => (searchParams.get('view') === 'visits' ? 'visits' : 'board'));
   const [visitsToday, setVisitsToday] = useState([]);
+  const [upcoming, setUpcoming] = useState({}); // leadId → the family's next booked visit (today or later)
   const [track, setTrack] = useState('GENERAL'); // GENERAL | SPECIAL | ALL — special education kept apart from general education
   const [branch, setBranch] = useState('');
   const [source, setSource] = useState('');
@@ -62,7 +63,19 @@ export default function Leads() {
     setVisitsToday(snap.docs.map((d) => d.data()).filter((v) => v.status !== 'CANCELLED'));
   }, () => {}), []);
 
+  // Every booked visit from today on, one (the earliest) per file: the card shows its date (and that it was moved), and «متابعة المواعيد القادمة» lists them.
+  useEffect(() => onSnapshot(query(collection(db, 'leadVisits'), where('dayKey', '>=', dayKeyOf(new Date()))), (snap) => {
+    const next = {};
+    snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((v) => v.leadId && ['REQUESTED', 'SCHEDULED', 'CONFIRMED'].includes(v.status) && v.at?.toMillis).forEach((v) => {
+      if (!next[v.leadId] || v.at.toMillis() < next[v.leadId].at.toMillis()) next[v.leadId] = v;
+    });
+    setUpcoming(next);
+  }, () => {}), []);
+
   const now = Date.now();
+  const dayStart = new Date().setHours(0, 0, 0, 0);
+  // The date of a file's upcoming visit: from its booked visit, else the file's own visit date.
+  const visitMs = (l) => upcoming[l.id]?.at?.toMillis() || (l.visitAt?.toMillis && l.visitAt.toMillis() >= dayStart ? l.visitAt.toMillis() : 0);
   const lateText = (l) => {
     const h = Math.floor((now - tsMs(l.nextFollowUp)) / 3600e3);
     return h < 1 ? '' : h < 48 ? t('platform.leads.lateHours', { n: h }) : t('platform.leads.lateDays', { n: Math.floor(h / 24) });
@@ -87,7 +100,8 @@ export default function Leads() {
   const shown = filtered.filter((l) => ({
     OPEN: leadOpen(l), OVERDUE: leadOpen(l) && isLate(l), FOLLOWUP_TODAY: dueToday(l), CLOSED: !leadOpen(l), ALL: true,
     ENROLLED: l.stage === 'ENROLLED', LOST: l.stage !== 'ENROLLED' && l.sideStatus === 'LOST', WAITLIST: leadOpen(l) && l.sideStatus === 'WAITLIST',
-  }[quick]));
+    UPCOMING: leadOpen(l) && visitMs(l) > 0,
+  }[quick])).sort((a, b) => (quick === 'UPCOMING' ? visitMs(a) - visitMs(b) : 0));
 
   // The overview: every file in the filters (but not the quick filter) in one place.
   // total = open + enrolled + lost + unqualified (waiting list files are open ones).
@@ -121,7 +135,6 @@ export default function Leads() {
     </select>
   );
 
-  const INTEREST_STYLE = { HIGH: 'bg-emerald-50 text-emerald-700 border-emerald-200', MEDIUM: 'bg-amber-50 text-amber-800 border-amber-200', LOW: 'bg-slate-100 text-slate-600 border-slate-200' };
   const card = (l) => {
     const late = isLate(l);
     return (
@@ -131,11 +144,21 @@ export default function Leads() {
         <p className="text-xs text-slate-500 mt-0.5" dir="ltr">{(l.students || []).map((s) => s.grade).filter(Boolean).join(' · ') || '—'}</p>
         {(l.students || []).map((s, i) => { const m = studentMeta(s); return m.length ? <p key={i} className="text-[11px] text-slate-500 mt-0.5">{m.map((x, j) => (/^\d{6,}$/.test(x) ? <span key={j} dir="ltr" className="font-mono">{j ? ' · ' : ''}{x}</span> : `${j ? ' · ' : ''}${x}`))}</p> : null; })}
         <p className="text-[11px] text-slate-400 mt-1">{branchName(l.branch)} · {t(`platform.leads.sources.${l.source}`, l.source)}</p>
-        {l.interest && <Pill className={`${INTEREST_STYLE[l.interest] || ''} mt-1 me-1`}>{t('platform.leads.form.interest')}: {t(`platform.leads.interest.${l.interest}`)}</Pill>}
+        {l.interest && <Pill className={`${INTEREST_STYLES[l.interest] || ''} mt-1 me-1`}>{t('platform.leads.form.interest')}: {t(`platform.leads.interest.${l.interest}`)}</Pill>}
         {l.enrollFor && <Pill className={`${ENROLL_FOR_STYLES[l.enrollFor]} mt-1 me-1`}>{t(`platform.enrollFor.${l.enrollFor}`)}</Pill>}
         {isSpecialLead(l) && <Pill className={`${SPECIAL_ED_STYLE} mt-1`}>{t('platform.leads.trackSpecial')}</Pill>}
         {l.sideStatus && <Pill className={`${SIDE_STYLES[l.sideStatus]} border-transparent mt-1`}>{t(`platform.leads.side.${l.sideStatus}`)}</Pill>}
-        {l.visitAt?.toDate && l.visitAt.toMillis() >= new Date().setHours(0, 0, 0, 0) && <p className="text-[11px] mt-1 flex items-center gap-1 text-cyan-700"><CalendarCheck className="w-3 h-3" />{t('platform.visits.upcoming')} <span dir="ltr">{format(l.visitAt.toDate(), 'dd/MM HH:mm')}</span></p>}
+        {visitMs(l) > 0 && leadOpen(l) && (() => {
+          const up = upcoming[l.id];
+          const moved = up && (up.rescheduledCount > 0 || up.previousAt);
+          return (
+            <div className={`mt-1.5 rounded-lg border px-2 py-1 text-[11px] ${moved ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-cyan-50 border-cyan-200 text-cyan-800'}`}>
+              <p className="flex items-center gap-1 font-semibold"><CalendarCheck className="w-3 h-3" />{t(moved ? 'platform.visits.cardNew' : 'platform.visits.upcoming')} <span dir="ltr">{format(new Date(visitMs(l)), 'dd/MM HH:mm')}</span></p>
+              {moved && up.previousAt?.toMillis && <p className="text-[10px] opacity-80">{t('platform.visits.cardWas')} <span dir="ltr">{format(up.previousAt.toDate(), 'dd/MM HH:mm')}</span></p>}
+              {up && <p className="text-[10px] opacity-80">{t(`platform.visits.statuses.${up.status}`)}</p>}
+            </div>
+          );
+        })()}
         {l.nextFollowUp?.toDate && leadOpen(l) && <p className={`text-[11px] mt-1 flex items-center gap-1 ${followUpOverdue(l, now) ? 'text-rose-600' : 'text-slate-500'}`}><CalendarClock className="w-3 h-3" /><span dir="ltr">{format(l.nextFollowUp.toDate(), 'dd/MM HH:mm')}</span>{followUpOverdue(l, now) && lateText(l) && <b>{lateText(l)}</b>}</p>}
         {l.assignedToName && <p className="text-[11px] text-slate-500 mt-1">{l.assignedToName}</p>}
         <span className="absolute top-2 left-2"><NoAnswerWaButton lead={l} compact /></span>
@@ -192,7 +215,7 @@ export default function Leads() {
           {select(source, setSource, LEAD_SOURCES.map((s) => [s, t(`platform.leads.sources.${s}`)]), t('platform.leads.allSources'))}
           {select(assignee, setAssignee, assignees.map((a) => [a, a]), t('platform.leads.allAssignees'))}
           {select(enrollFor, setEnrollFor, [...ENROLL_FOR, 'NONE'].map((k) => [k, t(`platform.enrollFor.${k}`)]), t('platform.enrollFor.all'))}
-          {!['report', 'visits'].includes(view) && select(quick === 'OPEN' ? '' : quick, (v) => setQuick(v || 'OPEN'), [['OVERDUE', t('platform.leads.statOverdue')], ['FOLLOWUP_TODAY', t('platform.leads.statToday')], ['WAITLIST', t('platform.leads.overview.waitlist')], ['ENROLLED', t('platform.leads.overview.enrolled')], ['LOST', t('platform.leads.overview.lost')], ['CLOSED', t('platform.leads.closed')], ['ALL', t('platform.leads.all')]], t('platform.leads.statOpen'))}
+          {!['report', 'visits'].includes(view) && select(quick === 'OPEN' ? '' : quick, (v) => setQuick(v || 'OPEN'), [['OVERDUE', t('platform.leads.statOverdue')], ['FOLLOWUP_TODAY', t('platform.leads.statToday')], ['UPCOMING', t('platform.leads.upcomingVisits')], ['WAITLIST', t('platform.leads.overview.waitlist')], ['ENROLLED', t('platform.leads.overview.enrolled')], ['LOST', t('platform.leads.overview.lost')], ['CLOSED', t('platform.leads.closed')], ['ALL', t('platform.leads.all')]], t('platform.leads.statOpen'))}
         </div>
 
         {!leads ? <div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-primary" /></div>

@@ -27,7 +27,7 @@ export const canSeeActivity = (userData) => isOwner(userData) || (userData?.acti
 export const canSeePlatform = (userData) => isOwner(userData) || (userData?.platformAccess === true && userData?.active !== false);
 // Per-user pages of the platform for staff who are not platform users (reception,
 // customer service...): granted by the owner only (users.platformPages).
-export const PLATFORM_PAGES = ['leads', 'withdrawals', 'leaves', 'students', 'sped'];
+export const PLATFORM_PAGES = ['leads', 'withdrawals', 'leaves', 'students', 'sped', 'accounting'];
 export const canSeePlatformPage = (userData, page) => canSeePlatform(userData) || (userData?.active !== false && userData?.platformPages?.[page] === true);
 // Leave requests (الاستئذانات): the platform users hold every step; other
 // staff the steps given to them on the Users page (approve / call / exit).

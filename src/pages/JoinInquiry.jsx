@@ -76,6 +76,13 @@ export default function JoinInquiry() {
             <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4"><CheckCircle2 className="w-7 h-7" /></div>
             <h2 className="text-xl font-bold text-slate-900 mb-2">{t('join.doneTitle')}</h2>
             <p className="text-sm text-slate-600">{done.walkIn ? t(inquiry ? 'join.doneInquiry' : 'join.doneWalkIn') : done.existing ? t('join.doneExisting') : t('join.doneBody')}</p>
+            {done.queueNo && (
+              <div className="mt-4 mx-auto w-40 rounded-2xl bg-rose-600 text-white py-3 shadow-lg">
+                <p className="text-xs opacity-90">{t('join.queueLabel')}</p>
+                <p className="text-5xl font-black tabular-nums leading-tight">{done.queueNo}</p>
+              </div>
+            )}
+            {done.queueNo && <p className="text-xs text-slate-500 mt-2">{t('join.queueHint')}</p>}
             <p className="font-mono font-bold text-lg mt-3" dir="ltr">{done.code}</p>
           </div>
         ) : (
