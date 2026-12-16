@@ -5651,7 +5651,7 @@ exports.listBranchLeadVisits = onCall(async (request) => {
   const users = await loadActiveUsers();
   const staff = {};
   for (const b of new Set(seen.map((v) => v.branch))) {
-    staff[b] = Object.fromEntries(TRACK_IDS.map((t) => [t, visitFlowModule.staffPool(users, b, t).map((x) => ({ id: x.id, name: x.name || "", jobTitle: x.jobTitle || "" }))]));
+    staff[b] = Object.fromEntries(TRACK_IDS.map((t) => [t, visitFlowModule.staffPool(users, b, t).map((x) => ({ id: x.id, name: x.name || "", jobTitle: x.jobTitle || "", ...(x.here === false ? { other: true } : {}) }))]));
   }
   // First visit, or has the family been received here before? Counted from the lead's earlier
   // visits that took place (ATTENDED), for the visits still open and today's.
@@ -9146,6 +9146,11 @@ Object.assign(exports, require("./branchReport")({
 }));
 // «التقرير اليومي لمهام الاتصالات» — see functions/callReport.js.
 Object.assign(exports, require("./callReport")({
+  db, Timestamp, HttpsError, onCall, onSchedule, crypto, taqnyatSend, waParam, toIntlNumber,
+  WA_API_ENABLED, WA_SECRETS, PUBLIC_APP_URL, SCHOOL_NAME, riyadhDay: () => riyadhDay(),
+}));
+// «تقرير زيارات الفروع اليومي» (15:00, Saturday–Thursday) — see functions/visitsReport.js.
+Object.assign(exports, require("./visitsReport")({
   db, Timestamp, HttpsError, onCall, onSchedule, crypto, taqnyatSend, waParam, toIntlNumber,
   WA_API_ENABLED, WA_SECRETS, PUBLIC_APP_URL, SCHOOL_NAME, riyadhDay: () => riyadhDay(),
 }));

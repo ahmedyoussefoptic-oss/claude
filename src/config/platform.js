@@ -28,6 +28,9 @@ export const LOSS_REASONS = ['PRICE', 'DISTANCE', 'OTHER_SCHOOL', 'NO_SEAT', 'BA
 export const LEAD_SOURCES = ['CALL_CENTER', 'WHATSAPP', 'WALK_IN', 'WEBSITE', 'CAMPAIGN', 'META', 'REFERRAL', 'OTHER'];
 // Interest after the visit: high interest, interested, hesitant (needs follow-up), does not wish to register.
 export const INTEREST_LEVELS = ['HIGH', 'MEDIUM', 'HESITANT', 'LOW'];
+// The levels plus «not recorded», for the filters and the split.
+export const INTEREST_KEYS = [...INTEREST_LEVELS, 'NONE'];
+export const interestOf = (l) => (INTEREST_LEVELS.includes(l.interest) ? l.interest : 'NONE');
 export const INTEREST_STYLES = {
   HIGH: 'bg-emerald-50 text-emerald-700 border-emerald-200', MEDIUM: 'bg-sky-50 text-sky-700 border-sky-200',
   HESITANT: 'bg-amber-50 text-amber-800 border-amber-200', LOW: 'bg-rose-50 text-rose-700 border-rose-200',

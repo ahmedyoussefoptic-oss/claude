@@ -14,7 +14,7 @@ import EnrollReportModal from '../../components/platform/EnrollReportModal';
 import { useBranches, useDepartments } from '../../hooks/useOrgData';
 import { schoolStageOf, SCHOOL_STAGES, topPreviousSchools, leadHeadcount, leadsOfSchool } from '../../utils/leadStudents';
 import { useSlaSettings } from '../../utils/businessTime';
-import { usePlatformSettings, isSpecialLead, isSpecialBranch, ENROLL_FOR, ENROLL_FOR_STYLES, LEAD_STAGES, LOSS_REASONS, LEAD_SOURCES, INTEREST_LEVELS, STAGE_COLORS } from '../../config/platform';
+import { usePlatformSettings, isSpecialLead, isSpecialBranch, ENROLL_FOR, ENROLL_FOR_STYLES, LEAD_STAGES, LOSS_REASONS, LEAD_SOURCES, INTEREST_LEVELS, STAGE_COLORS, interestOf } from '../../config/platform';
 import { callW, W_STATUSES, W_ACTIVE } from '../../config/withdrawals';
 import { W_REASON_AR } from '../../utils/withdrawalForm';
 import { leadOpen, reached, visitedLead, stageOverdue, followUpOverdue, tsMs } from '../../components/platform/leadUtils';
@@ -22,6 +22,7 @@ import PageHero from '../../components/common/PageHero';
 import { btn } from '../../components/platform/ui';
 import { Panel, Collapse, Stat, Ring, Donut, Bars, Stars, Info, num, pct } from '../../components/platform/enrollDash/widgets';
 import { Slab, SlabGhost, SlabDisc, gradientOfTone } from '../../components/common/slab3d';
+import InterestSplit from '../../components/platform/InterestSplit';
 import DrillDrawer from '../../components/platform/enrollDash/DrillDrawer';
 import VisitRatingsPanel from '../../components/platform/enrollDash/VisitRatingsPanel';
 import { summariseRatings } from '../../utils/visitRatings';
@@ -518,6 +519,10 @@ export default function EnrollmentDashboard() {
                 {' '}<button type="button" onClick={() => showLeads(t('enrollDash.lost.unqualified'), L.unq, t('enrollDash.def.unq'))} className="underline decoration-dotted underline-offset-4 hover:text-primary"><b>{num(L.unqualified)}</b> {t('enrollDash.lost.unqualified')}</button>
                 <span className="text-slate-400"> — {t('enrollDash.reconcile')}</span>
               </p>
+
+              <Panel title={t('platform.leads.interestSplit.title')} icon={Target} accent="indigo" hint={t('platform.leads.interestSplit.dashHint', { n: L.open.length })}>
+                <InterestSplit rows={L.open} onPick={(k) => showLeads(`${t('enrollDash.prospects.byInterest')} — ${k === 'NONE' ? t('platform.leads.interestSplit.none') : t(`platform.leads.interest.${k}`)}`, L.open.filter((l) => interestOf(l) === k), t('enrollDash.def.interest'))} />
+              </Panel>
 
               <Panel title={t('enrollDash.enroll.title')} icon={CalendarRange} accent="teal" hint={t('enrollDash.enroll.hint')}>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

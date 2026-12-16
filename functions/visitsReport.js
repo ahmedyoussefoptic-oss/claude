@@ -1,0 +1,329 @@
+// «تقرير زيارات الفروع اليومي» — every branch's visits of the day, sent on
+// WhatsApp at 15:00 from Saturday to Thursday to the system accounts picked in
+// Settings (settings/visitsDailyReport { enabled, users: [uid], lastRun }), the
+// same way as the other daily reports (functions/branchReport.js, callReport.js).
+// The message (template «visitsDailyReport», 5 variables, no button) carries the
+// totals and the ranking; its link opens the full report
+// (visitsReports/{token}, kept two weeks).
+//
+// Two kinds of visit, each branch apart:
+//   - new customers (registration visits: collection leadVisits)
+//   - current students' parents (booked appointments + branch-QR arrivals: complaints
+//     with viaVisitQr, appointments)
+// For each: came / did not come, closed / not closed meetings, the scheduled ones
+// ahead, today's details, and (new customers) the parent's rating after the visit.
+// «Closed» = the meeting was finished (new: visit ATTENDED; current: visitStatus MET).
+// A visit is «not came» when it was booked, its time has passed and the family
+// never arrived.
+//
+// The branches' responsiveness (the ranking) is read over the last 7 days, so one
+// quiet afternoon does not decide it: share of arrived visits that were closed
+// (50%), how fast the family was met (30%: 5 min or less = full, 60 min or more =
+// none) and the parents' rating (20%); a part with no data is left out and the
+// rest re-weighted.
+// Parent names and the students' names are in the details (as in the branches'
+// report); phones and IDs never are. Two functions: visitsReportRun (the schedule)
+// and visitsReport (open a report by its link; preview / send now for admins).
+
+const TZ = 3 * 3600e3;
+const KEEP_DAYS = 14;
+const WINDOW_DAYS = 7; // the ranking: today and the six days before
+const AHEAD_DAYS = 7; // the scheduled visits shown: the next week
+const LIST_MAX = 40;
+const SCHEDULED = ["SCHEDULED", "CONFIRMED"]; // booked and expected (REQUESTED = waiting for the school's confirmation)
+const REASON_AR = { TOUR: "جولة مدرسية", ACADEMIC: "مقابلة أكاديمية", FINANCE: "مقابلة مالية", FULL: "زيارة كاملة", INQUIRY: "استفسار" };
+
+module.exports = function visitsReportModule(d) {
+  const {
+    db, Timestamp, HttpsError, onCall, onSchedule, crypto, taqnyatSend, waParam, toIntlNumber,
+    WA_API_ENABLED, WA_SECRETS = [], PUBLIC_APP_URL, SCHOOL_NAME, riyadhDay,
+  } = d;
+  const out = {};
+  const ms = (t) => (t?.toMillis ? t.toMillis() : 0);
+  const dayOf = (t) => (ms(t) ? new Date(ms(t) + TZ).toISOString().slice(0, 10) : "");
+  const timeOf = (t) => (ms(t) ? new Date(ms(t) + TZ).toISOString().slice(11, 16) : "");
+  const plusDays = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86400e3).toISOString().slice(0, 10);
+  const token = () => Array.from(crypto.randomBytes(24), (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
+  const DAY_AR = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+  const dayLabel = (day) => `${DAY_AR[new Date(`${day}T12:00:00Z`).getUTCDay()]} ⁦${day}⁩`;
+  const cleanPhone = (p) => toIntlNumber(p) || "";
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  const avg = (list, digits = 0) => (list.length ? Math.round((list.reduce((s, v) => s + v, 0) / list.length) * 10 ** digits) / 10 ** digits : null);
+
+  const blank = () => ({ total: 0, came: 0, notCame: 0, closed: 0, open: 0, notMet: 0, later: 0, rows: [] });
+  const sum = (list, f) => list.reduce((n, x) => n + f(x), 0);
+
+  // --- the data of one day ------------------------------------------------------
+  // `now` is the moment of the report: a booked visit later today is «later», one
+  // whose time has passed without the family arriving is «not came».
+  async function build(day, now = Date.now()) {
+    const winFrom = plusDays(day, -(WINDOW_DAYS - 1));
+    const aheadTo = plusDays(day, AHEAD_DAYS);
+    const t0 = (x) => Timestamp.fromMillis(Date.parse(`${x}T00:00:00+03:00`));
+    const t1 = (x) => Timestamp.fromMillis(Date.parse(`${x}T23:59:59+03:00`));
+    const [branchesSnap, leadSnap, arrivedSnap, apptSnap] = await Promise.all([
+      db.collection("branches").get(),
+      db.collection("leadVisits").where("dayKey", ">=", winFrom).where("dayKey", "<=", aheadTo).get(),
+      db.collection("complaints").where("visitArrivedAt", ">=", t0(winFrom)).where("visitArrivedAt", "<=", t1(day)).get(),
+      db.collection("appointments").where("start", ">=", t0(winFrom)).where("start", "<=", t1(aheadTo)).get(),
+    ]);
+    const names = Object.fromEntries(branchesSnap.docs.map((x) => [x.id, String(x.data().name || x.id)]));
+    const per = new Map();
+    const of = (b) => {
+      if (!b || !names[b]) return null;
+      if (!per.has(b)) per.set(b, { branch: b, branchName: names[b], new: blank(), cur: blank(), unclosed: [], upcoming: [], week: { arrived: 0, closed: 0, waits: [] }, rate: { todayN: 0, todayVals: [], weekVals: [], sent: 0 } });
+      return per.get(b);
+    };
+    Object.keys(names).forEach(of);
+    const wait = (a, b) => { const m = Math.round((ms(b) - ms(a)) / 60000); return ms(a) && ms(b) && m >= 0 && m <= 480 ? m : null; };
+    const inWindow = (x) => x >= winFrom && x <= day;
+
+    // New customers: the registration visits.
+    leadSnap.docs.forEach((x) => {
+      const v = x.data();
+      const r = of(v.branch);
+      if (!r || v.status === "CANCELLED" || !v.dayKey) return;
+      const at = ms(v.at);
+      const came = v.status === "ATTENDED" || v.status === "ARRIVED" || !!v.arrivedAt;
+      let state;
+      if (v.status === "ATTENDED") state = "closed";
+      else if (v.status === "ARRIVED" || v.arrivedAt) state = "open";
+      else if (v.status === "NO_SHOW") state = "notCame";
+      else if (SCHEDULED.includes(v.status)) state = v.dayKey < day || (v.dayKey === day && at < now) ? "notCame" : "later";
+      else state = "pending"; // REQUESTED: not confirmed by the school yet
+      const fb = v.flow?.feedback || {};
+      const rated = ms(fb.submittedAt) > 0 && typeof fb.avg === "number";
+      const w = wait(v.arrivedAt, v.metAt);
+
+      if (v.dayKey > day) { // ahead
+        if (state === "later" || state === "pending") r.upcoming.push({ kind: "NEW", day: v.dayKey, time: timeOf(v.at), name: v.parentName || "", students: v.students || "", pending: state === "pending", purpose: REASON_AR[v.flow?.reason] || "" });
+        return;
+      }
+      if (inWindow(v.dayKey)) {
+        if (came) { r.week.arrived++; if (state === "closed") r.week.closed++; if (state === "closed" && w != null) r.week.waits.push(w); }
+        if (rated) r.rate.weekVals.push(fb.avg);
+        if (fb.createdAt && state === "closed") r.rate.sent++;
+      }
+      if (state === "open") r.unclosed.push({ kind: "NEW", day: v.dayKey, time: timeOf(v.arrivedAt || v.at), name: v.parentName || "", students: v.students || "", queueNo: v.queueNo || null });
+      if (v.dayKey !== day || state === "pending") return;
+
+      const t = r.new;
+      t.total++;
+      if (came) t.came++;
+      if (state === "notCame") t.notCame++;
+      if (state === "closed") t.closed++;
+      if (state === "open") t.open++;
+      if (state === "later") t.later++;
+      if (state === "later") r.upcoming.push({ kind: "NEW", day, time: timeOf(v.at), name: v.parentName || "", students: v.students || "", pending: false, purpose: REASON_AR[v.flow?.reason] || "" });
+      if (rated) { r.rate.todayN++; r.rate.todayVals.push(fb.avg); }
+      t.rows.push({
+        time: timeOf(v.arrivedAt || v.at), queueNo: v.queueNo || null, name: v.parentName || "", students: v.students || "", state,
+        walkIn: v.walkIn === true, purpose: REASON_AR[v.flow?.reason] || "", metBy: (v.metByName || v.academicMet?.name || "").slice(0, 80),
+        wait: state === "closed" ? w : null, rating: rated ? fb.avg : null, intent: rated ? fb.intent || "" : "",
+      });
+    });
+
+    // Current students' parents: who arrived (branch QR, with or without a booking).
+    arrivedSnap.docs.forEach((x) => {
+      const c = x.data();
+      const r = of(c.branch);
+      if (!r || c.deletedAt || c.viaVisitQr !== true) return;
+      const arrDay = dayOf(c.visitArrivedAt);
+      if (!inWindow(arrDay)) return;
+      const state = c.visitStatus === "MET" ? "closed" : c.visitStatus === "NOT_MET" ? "notMet" : "open";
+      const w = wait(c.visitArrivedAt, c.visitMetAt);
+      r.week.arrived++;
+      if (state === "closed") { r.week.closed++; if (w != null) r.week.waits.push(w); }
+      if (state === "open") r.unclosed.push({ kind: "CUR", day: arrDay, time: timeOf(c.visitArrivedAt), name: c.parentName || "", students: c.studentName || "", queueNo: null });
+      if (arrDay !== day) return;
+      const t = r.cur;
+      t.total++;
+      t.came++;
+      if (state === "closed") t.closed++;
+      if (state === "open") t.open++;
+      if (state === "notMet") t.notMet++;
+      t.rows.push({
+        time: timeOf(c.visitArrivedAt), queueNo: null, name: c.parentName || "", students: c.studentName || "", state,
+        walkIn: !c.appointment?.id, purpose: c.complaintId ? `ملاحظة ${c.complaintId}` : "", metBy: String(c.visitMetByName || "").slice(0, 80),
+        wait: state === "closed" ? w : null, rating: null, intent: "",
+      });
+    });
+
+    // Current students' parents: booked appointments that did not (yet) turn into an arrival.
+    const booked = apptSnap.docs.map((x) => x.data()).filter((a) => a.complaintDocId && a.kind !== "NEW_STUDENT" && ["REQUESTED", "CONFIRMED"].includes(a.status));
+    const needNames = booked.filter((a) => dayOf(a.start) >= day);
+    const recs = new Map();
+    for (let i = 0; i < needNames.length; i += 300) {
+      const snaps = await db.getAll(...needNames.slice(i, i + 300).map((a) => db.collection("complaints").doc(a.complaintDocId)));
+      snaps.forEach((s) => { if (s.exists) recs.set(s.id, s.data()); });
+    }
+    booked.forEach((a) => {
+      const aday = dayOf(a.start);
+      const c = recs.get(a.complaintDocId) || {};
+      const r = of(a.branch || c.branch);
+      if (!r) return;
+      const confirmed = a.status === "CONFIRMED";
+      const past = aday < day || (aday === day && ms(a.start) < now);
+      const row = { kind: "CUR", day: aday, time: timeOf(a.start), name: c.parentName || "", students: c.studentName || "", pending: !confirmed, purpose: c.complaintId ? `ملاحظة ${c.complaintId}` : "" };
+      if (aday > day || (aday === day && !past)) {
+        if (aday === day && confirmed) r.cur.later++;
+        r.upcoming.push(row);
+        return;
+      }
+      if (!confirmed || !inWindow(aday)) return; // an unconfirmed request that passed is not a missed visit
+      if (aday === day) {
+        r.cur.total++;
+        r.cur.notCame++;
+        r.cur.rows.push({ time: row.time, queueNo: null, name: row.name, students: row.students, state: "notCame", walkIn: false, purpose: row.purpose, metBy: "", wait: null, rating: null, intent: "" });
+      }
+    });
+
+    // Sorted, and long lists cut (the counts stay).
+    const rows = [...per.values()].map((r) => {
+      ["new", "cur"].forEach((k) => {
+        r[k].rows.sort((a, z) => a.time.localeCompare(z.time));
+        r[k].rowsN = r[k].rows.length;
+        r[k].rows = r[k].rows.slice(0, LIST_MAX);
+      });
+      r.unclosedN = r.unclosed.length;
+      r.unclosed = r.unclosed.sort((a, z) => z.day.localeCompare(a.day) || a.time.localeCompare(z.time)).slice(0, LIST_MAX);
+      r.upcomingN = r.upcoming.length;
+      r.upcoming = r.upcoming.sort((a, z) => a.day.localeCompare(z.day) || a.time.localeCompare(z.time)).slice(0, LIST_MAX);
+      const rate = {
+        todayN: r.rate.todayN, todayAvg: avg(r.rate.todayVals, 1),
+        weekN: r.rate.weekVals.length, weekAvg: avg(r.rate.weekVals, 1), weekLow: r.rate.weekVals.filter((x) => x < 3).length,
+        sent: r.rate.sent, answered: pct(r.rate.weekVals.length, r.rate.sent),
+      };
+      // The responsiveness of the week.
+      const closeRate = r.week.arrived ? r.week.closed / r.week.arrived : null;
+      const waitAvg = avg(r.week.waits);
+      const speed = waitAvg == null ? null : Math.max(0, Math.min(1, 1 - (waitAvg - 5) / 55));
+      const stars = rate.weekAvg == null ? null : rate.weekAvg / 5;
+      const parts = [[closeRate, 0.5], [speed, 0.3], [stars, 0.2]].filter(([v]) => v != null);
+      const score = r.week.arrived && parts.length ? Math.round((parts.reduce((s, [v, w]) => s + v * w, 0) / parts.reduce((s, [, w]) => s + w, 0)) * 100) : null;
+      return {
+        branch: r.branch, branchName: r.branchName, new: r.new, cur: r.cur, unclosed: r.unclosed, unclosedN: r.unclosedN, upcoming: r.upcoming, upcomingN: r.upcomingN, rate,
+        perf: { arrived: r.week.arrived, closed: r.week.closed, closeRate: closeRate == null ? null : Math.round(closeRate * 100), waitAvg, score },
+      };
+    });
+    rows.sort((a, z) => a.branchName.localeCompare(z.branchName, "ar"));
+    const ranking = rows.filter((r) => r.perf.score != null)
+      .sort((a, z) => z.perf.score - a.perf.score || z.perf.arrived - a.perf.arrived)
+      .map((r, i) => ({ rank: i + 1, branch: r.branch, branchName: r.branchName, score: r.perf.score, arrived: r.perf.arrived, closed: r.perf.closed, closeRate: r.perf.closeRate, waitAvg: r.perf.waitAvg, ratingAvg: r.rate.weekAvg, ratingN: r.rate.weekN }));
+    const tot = (k, f) => sum(rows, (r) => r[k][f]);
+    const wk = (rows.flatMap((r) => (r.rate.weekN ? Array(r.rate.weekN).fill(r.rate.weekAvg) : [])));
+    return {
+      day, school: SCHOOL_NAME, window: { from: winFrom, to: day, days: WINDOW_DAYS }, aheadDays: AHEAD_DAYS,
+      totals: {
+        new: Object.fromEntries(["total", "came", "notCame", "closed", "open", "later"].map((f) => [f, tot("new", f)])),
+        cur: Object.fromEntries(["total", "came", "notCame", "closed", "open", "notMet", "later"].map((f) => [f, tot("cur", f)])),
+        unclosed: sum(rows, (r) => r.unclosedN), upcoming: sum(rows, (r) => r.upcomingN),
+        rating: { avg: avg(wk, 1), n: sum(rows, (r) => r.rate.weekN), todayN: sum(rows, (r) => r.rate.todayN) },
+      },
+      branches: rows, ranking,
+    };
+  }
+
+  // The message: {{1}} the day, {{2}} new customers, {{3}} current students' parents,
+  // {{4}} the scheduled ones and the rating, {{5}} the full report.
+  const lines = (r) => {
+    const n = r.totals.new;
+    const c = r.totals.cur;
+    const top = r.ranking.slice(0, 3).map((x, i) => `${i + 1}) ${x.branchName} ${x.score}%`).join("، ");
+    const low = r.ranking.length > 3 ? r.ranking[r.ranking.length - 1] : null;
+    const rt = r.totals.rating;
+    return [
+      `عملاء التسجيل الجدد: ${n.total} زيارة — حضر ${n.came}، لم يحضر ${n.notCame}، مقابلات مغلقة ${n.closed}، غير مغلقة ${n.open}`,
+      `العملاء الحاليون: ${c.total} زيارة — حضر ${c.came}، لم يحضر ${c.notCame}، مقابلات مغلقة ${c.closed}، غير مغلقة ${c.open}`,
+      `مجدولة (${AHEAD_DAYS} أيام): ${r.totals.upcoming} | غير مغلقة في الأسبوع: ${r.totals.unclosed} | تقييم ما بعد الزيارة: ${rt.avg == null ? "—" : `${rt.avg}/5 (${rt.n})`} | الأكثر تجاوباً: ${top || "—"}${low ? ` | الأقل: ${low.branchName} ${low.score}%` : ""}`,
+    ];
+  };
+
+  async function waSettings() {
+    if (!WA_API_ENABLED) return null;
+    const s = (await db.collection("settings").doc("whatsappApi").get()).data() || {};
+    const name = (s.templates || {}).visitsDailyReport || "";
+    return s.enabled && name ? { name, language: s.language || "ar" } : null;
+  }
+  async function save(r, extra = {}) {
+    const tk = token();
+    await db.collection("visitsReports").doc(tk).set({ ...r, ...extra, createdAt: Timestamp.now(), expiresAt: Timestamp.fromMillis(Date.now() + KEEP_DAYS * 86400e3) });
+    return tk;
+  }
+  // Saved and sent to every number; returns { sent, failed }.
+  async function sendAll(r, phones, wa) {
+    const tk = await save(r, { sentTo: phones.length });
+    const link = `${PUBLIC_APP_URL}/visits-report/${tk}`;
+    const res = { sent: 0, failed: 0, errors: [], link };
+    if (!wa) return { ...res, noTemplate: true };
+    const [l2, l3, l4] = lines(r);
+    const body = { type: "body", parameters: [dayLabel(r.day), l2, l3, l4, link].map((v) => ({ type: "text", text: waParam(v) })) };
+    for (const to of phones) {
+      try {
+        await taqnyatSend({ to, type: "template", template: { name: wa.name, language: { code: wa.language } }, components: [body] }, { kind: "visitsReport" });
+        res.sent++;
+      } catch (err) {
+        res.failed++;
+        res.errors.push(`${to.slice(0, 5)}…${to.slice(-2)}: ${String(err.message || err).slice(0, 150)}`);
+      }
+    }
+    return res;
+  }
+  async function runNow(day) {
+    const cfg = (await db.collection("settings").doc("visitsDailyReport").get()).data() || {};
+    const wa = await waSettings();
+    const result = { day, sent: 0, failed: 0, noTemplate: !wa, errors: [] };
+    const ids = [...new Set((cfg.users || []).filter((x) => typeof x === "string" && x))];
+    const snaps = ids.length ? await db.getAll(...ids.map((id) => db.collection("users").doc(id))) : [];
+    const people = snaps.filter((x) => x.exists).map((x) => x.data()).filter((u) => u.active !== false);
+    people.filter((u) => !cleanPhone(u.phone)).forEach((u) => result.errors.push(`${u.name || u.email || "—"} — لا يوجد رقم جوال في حسابه`));
+    const phones = [...new Set(people.map((u) => cleanPhone(u.phone)).filter(Boolean))];
+    if (phones.length) {
+      const x = await sendAll(await build(day), phones, wa);
+      result.sent = x.sent;
+      result.failed = x.failed;
+      result.errors.push(...x.errors);
+    }
+    await db.collection("settings").doc("visitsDailyReport").set({ lastRun: { ...result, errors: result.errors.slice(0, 20), at: Timestamp.now() } }, { merge: true });
+    return result;
+  }
+
+  // 15:00 from Saturday to Thursday.
+  out.visitsReportRun = onSchedule({ schedule: "0 15 * * 6,0-4", timeZone: "Asia/Riyadh", secrets: WA_SECRETS, timeoutSeconds: 540, memory: "1GiB" }, async () => {
+    const cfg = (await db.collection("settings").doc("visitsDailyReport").get()).data() || {};
+    if (cfg.enabled !== true) return;
+    const r = await runNow(riyadhDay());
+    console.log("visits daily report", JSON.stringify({ ...r, errors: r.errors.length }));
+    const old = await db.collection("visitsReports").where("expiresAt", "<", Timestamp.now()).limit(400).get();
+    if (!old.empty) { const batch = db.batch(); old.docs.forEach((x) => batch.delete(x.ref)); await batch.commit(); }
+  });
+
+  // { token } → the report (anyone with the link, until it expires).
+  // { action: "preview" } → today's report built now, not sent (its link).
+  // { action: "send" } → today's report sent now to the picked accounts.
+  // Preview and send: admins and the owner.
+  out.visitsReport = onCall({ secrets: WA_SECRETS, timeoutSeconds: 540, memory: "1GiB" }, async (request) => {
+    const dd = request.data || {};
+    if (!dd.action) {
+      const tk = String(dd.token || "");
+      if (!/^[a-z0-9]{20,40}$/.test(tk)) throw new HttpsError("not-found", "الرابط غير صحيح.");
+      const r = (await db.collection("visitsReports").doc(tk).get()).data();
+      if (!r || ms(r.expiresAt) < Date.now()) throw new HttpsError("not-found", "انتهت صلاحية رابط التقرير.");
+      const { createdAt, expiresAt, sentTo, ...data } = r; // eslint-disable-line no-unused-vars
+      return { ...data, createdAt: ms(createdAt) };
+    }
+    if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
+    const u = (await db.collection("users").doc(request.auth.uid).get()).data();
+    if (!u || u.active === false || !(u.role === "ADMIN" || u.isOwner === true)) throw new HttpsError("permission-denied", "للإدارة فقط.");
+    const day = riyadhDay();
+    if (dd.action === "preview") {
+      const r = await build(day);
+      const tk = await save(r, { preview: true });
+      return { link: `${PUBLIC_APP_URL}/visits-report/${tk}`, token: tk, lines: lines(r) };
+    }
+    if (dd.action === "send") return runNow(day);
+    throw new HttpsError("invalid-argument", "طلب غير صالح.");
+  });
+
+  return out;
+};

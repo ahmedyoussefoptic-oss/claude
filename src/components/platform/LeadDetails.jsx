@@ -12,7 +12,7 @@ import { waLink } from '../../utils/whatsapp';
 import { uploadStaffFile } from '../../utils/uploadStaffFile';
 import { useSlaSettings } from '../../utils/businessTime';
 import {
-  LEAD_STAGES, LEAD_SIDE, LOSS_REASONS, INTEREST_LEVELS, ACTIVITY_TYPES, TEST_RESULTS, LEAD_DOCUMENTS, STAGE_COLORS, SIDE_STYLES, usePlatformSettings, branchLabel, ENROLL_FOR_STYLES,
+  LEAD_STAGES, LEAD_SIDE, LOSS_REASONS, INTEREST_LEVELS, INTEREST_STYLES, ACTIVITY_TYPES, TEST_RESULTS, LEAD_DOCUMENTS, STAGE_COLORS, SIDE_STYLES, usePlatformSettings, branchLabel, ENROLL_FOR_STYLES,
 } from '../../config/platform';
 import { Modal, Field, Pill, inputCls, btn } from './ui';
 import LeadForm from './LeadForm';
@@ -99,6 +99,14 @@ export default function LeadDetails({ lead, onClose }) {
     } finally {
       setBusy(false);
     }
+  };
+
+  // The family's interest, changed in one click from the file (kept in the timeline).
+  const changeInterest = async (x) => {
+    if (x === lead.interest) return;
+    const name = (v) => (v ? t(`platform.leads.interest.${v}`) : '—');
+    setAdv((a) => ({ ...a, interest: x }));
+    await write({ interest: x }, { type: 'EDITED', text: `${t('platform.leads.form.interest')}: ${name(lead.interest)} ← ${name(x)}` });
   };
 
   const advance = async () => {
@@ -288,13 +296,21 @@ export default function LeadDetails({ lead, onClose }) {
               {lead.campaign && <span>{t('platform.leads.form.campaign')}: {lead.campaign}</span>}
               {lead.referrer && <span>{t('platform.leads.form.referrer')}: {lead.referrer}</span>}
               {lead.heardFrom && <span>{t('join.heardFrom')}: <b className="text-slate-700">{lead.heardFrom}{lead.heardFromSub && ` — ${lead.heardFromSub}`}</b></span>}
-              {lead.interest && <span>{t('platform.leads.form.interest')}: {t(`platform.leads.interest.${lead.interest}`)}</span>}
               {lead.visitAt && <span>{t('platform.leads.visitAt')}: <b dir="ltr">{format(lead.visitAt.toDate(), 'yyyy-MM-dd HH:mm')}</b></span>}
               {lead.testAt && <span>{t('platform.leads.testAt')}: <b dir="ltr">{format(lead.testAt.toDate(), 'yyyy-MM-dd HH:mm')}</b></span>}
               {lead.testResult && <span>{t('platform.leads.testResult')}: {t(`platform.leads.results.${lead.testResult}`)}</span>}
               {lead.academicNumber && <span>{t('platform.leads.academicNumber')}: <b dir="ltr">{lead.academicNumber}</b></span>}
               {lead.paymentReceipt?.fileUrl && <a href={lead.paymentReceipt.fileUrl} target="_blank" rel="noreferrer" className="text-primary flex items-center gap-1"><Paperclip className="w-3.5 h-3.5" />{t('platform.leads.receipt')}</a>}
               {lead.sideReason && <span className="text-rose-600">{lead.sideStatus === 'LOST' ? t(`platform.leads.loss.${lead.sideReason}`, lead.sideReason) : lead.sideReason}</span>}
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-bold text-slate-700 me-1">{t('platform.leads.form.interest')}:</span>
+              {INTEREST_LEVELS.map((x) => (
+                <button key={x} type="button" disabled={busy} aria-pressed={lead.interest === x} onClick={() => changeInterest(x)}
+                  className={`px-2.5 py-1 rounded-lg text-xs border transition disabled:opacity-60 ${lead.interest === x ? `${INTEREST_STYLES[x]} font-bold shadow-sm` : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'}`}>
+                  {lead.interest === x && '✓ '}{t(`platform.leads.interest.${x}`)}
+                </button>
+              ))}
             </div>
             {lead.meta?.answers?.length > 0 && (
               <div className="mt-3 rounded-xl border border-sky-100 bg-sky-50/50 p-3">

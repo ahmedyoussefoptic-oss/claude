@@ -19,6 +19,7 @@ import PublicDesignSettings from '../components/settings/PublicDesignSettings';
 import AppointmentSettings from '../components/settings/AppointmentSettings';
 import BranchDailyReportSettings from '../components/settings/BranchDailyReportSettings';
 import CallDailyReportSettings from '../components/settings/CallDailyReportSettings';
+import VisitsDailyReportSettings from '../components/settings/VisitsDailyReportSettings';
 import SettingsGate from '../components/settings/SettingsGate';
 import OwnerSettings from '../components/settings/OwnerSettings';
 import useAuthStore from '../stores/useAuthStore';
@@ -719,6 +720,7 @@ export default function Settings() {
       <WhatsAppApiSettings />
       <BranchDailyReportSettings />
       <CallDailyReportSettings />
+      <VisitsDailyReportSettings />
     </div>
     </SettingsGate>
   );

@@ -57,15 +57,19 @@ const checksOf = (track, needsCerts) => [...CHECKS[track], ...(track === "academ
 const requiredTracks = (flow) => [...new Set([...(REASON_TRACKS[flow?.reason] || []), ...TRACKS.filter((t) => flow?.tracks?.[t]?.userId)])];
 
 const inBranch = (u, branch) => u.access === "all" || (u.branches || []).includes(branch) || u.branch === branch;
-// The officers a track can be sent to: academic affairs / administrative staff
-// of the branch (principals count as administrative); every branch's when it has none.
+// The officers a track can be sent to: administrative staff of the branch (principals
+// count as administrative; every branch's when it has none), accounting staff likewise,
+// and for the academic meeting ALL the academic-affairs officers of every branch — the
+// visit's own branch first (`here`), the others after it.
 function staffPool(users, branch, track) {
   const pred = track === "academic" ? (u) => u.department === "ACADEMIC"
     : track === "accounting" ? (u) => u.department === "FINANCE" || u.platformPages?.accounting === true
       : (u) => u.department === "ADMINISTRATIVE" || u.isPrincipal === true;
   const all = users.filter((u) => u.active !== false && pred(u));
+  const byName = (a, b) => (a.name || "").localeCompare(b.name || "", "ar");
   const mine = all.filter((u) => inBranch(u, branch));
-  return (mine.length ? mine : all).sort((a, b) => (a.name || "").localeCompare(b.name || "", "ar"));
+  if (track === "academic") return [...mine.sort(byName).map((u) => ({ ...u, here: true })), ...all.filter((u) => !mine.includes(u)).sort(byName).map((u) => ({ ...u, here: false }))];
+  return (mine.length ? mine : all).sort(byName);
 }
 
 // The parent's rating: stars (1–5) for what applies to the visit, whether they

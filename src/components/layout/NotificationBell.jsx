@@ -82,6 +82,7 @@ const NOTIFICATION_TARGET_PATH = {
   CLINIC_PROFILE: '/clinic',
   WITHDRAWAL_EXEC: '/platform/withdrawals',
   WITHDRAWAL_EXEC_DONE: '/platform/withdrawals',
+  WITHDRAWAL_RETRACTED: '/platform/withdrawals',
   WITHDRAWAL_APPROVED: '/platform/withdrawals',
   WITHDRAWAL_FOLLOWUP: '/platform/withdrawals',
 };

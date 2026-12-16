@@ -51,7 +51,7 @@ function TrackCard({ track, v, staff, onRun, busy, onChanged }) {
           <div className="flex flex-wrap gap-2">
             <select value={pick} onChange={(e) => setPick(e.target.value)} className="flex-1 min-w-[10rem] px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm">
               <option value="">{staff.length ? t('branchVisits.flow.pickStaff') : t('branchVisits.flow.noStaff')}</option>
-              {staff.map((s) => <option key={s.id} value={s.id}>{s.name}{s.jobTitle ? ` — ${s.jobTitle}` : ''}</option>)}
+              {staff.map((s) => <option key={s.id} value={s.id}>{s.name}{s.jobTitle ? ` — ${s.jobTitle}` : ''}{s.other ? ` (${t('branchVisits.flow.otherBranch')})` : ''}</option>)}
             </select>
             <button type="button" disabled={!!busy || !(pick || x?.userId)} onClick={() => onRun({ action: 'notify', track, userId: pick || x?.userId }, `notify-${track}`)} className={`px-4 py-2 rounded-xl text-sm font-medium text-white flex items-center gap-1.5 disabled:opacity-50 ${tone.btn}`}>
               {busy === `notify-${track}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <BellRing className="w-4 h-4" />}{t(x ? (pick && pick !== x.userId ? 'branchVisits.flow.change' : 'branchVisits.flow.renotify') : 'branchVisits.flow.notify')}

@@ -14,6 +14,9 @@
 // academic manager have signed it by hand, with a comment written after the
 // contact with the parent («signoff»): the branch's «APPROVE» decision sends
 // the request, with that sign-off, to upper management (status EXEC).
+// The parent may still change their mind after the decision (even once approved,
+// until the file is handed over): «retract» ends the request as RETAINED, with a
+// written note, and tells the branch, upper management and the files team.
 // An approved request goes to the files team (perms.withdrawFiles),
 // who prepare the file; the parent is told when it is ready, brings the new
 // school's acceptance letter and signs for the file, and the student moves
@@ -33,6 +36,8 @@ const RELATIONS = ["FATHER", "MOTHER", "GUARDIAN"];
 const CONTACT_TIMES = ["MORNING", "EVENING", "ANY"];
 const ACTIVE = ["NEW", "THINKING", "EXEC", "APPROVED", "READY"];
 const DECISIONS = ["APPROVE", "THINK", "EXEC", "RETAIN"];
+// The statuses in which the parent can still withdraw their request (the file is not handed over yet).
+const RETRACTABLE = ["EXEC", "APPROVED", "READY"];
 
 module.exports = function withdrawalsModule(d) {
   const {
@@ -292,6 +297,7 @@ module.exports = function withdrawalsModule(d) {
     file: x.file ? { ...x.file, preparedAt: ms(x.file.preparedAt), readyAt: ms(x.file.readyAt) } : null,
     handover: x.handover ? { ...x.handover, at: ms(x.handover.at) } : null,
     cancel: x.cancel ? { ...x.cancel, at: ms(x.cancel.at) } : null,
+    retract: x.retract ? { ...x.retract, at: ms(x.retract.at) } : null,
     wa: Object.fromEntries(Object.entries(x.wa || {}).map(([k, v]) => [k, { ...v, at: ms(v.at) }])),
     log: (x.log || []).map((l) => ({ ...l, at: ms(l.at) })),
     can: u ? {
@@ -301,6 +307,7 @@ module.exports = function withdrawalsModule(d) {
       signoff: x.status === "EXEC" && !x.signoff && handles(u, x),
       prepare: x.status === "APPROVED" && filesTeam(u),
       handover: x.status === "READY" && filesTeam(u),
+      retract: RETRACTABLE.includes(x.status) && (handles(u, x) || filesTeam(u) || approveTeam(u)),
       cancel: ACTIVE.includes(x.status) && full(u),
       delete: isAdmin(u),
     } : {},
@@ -478,6 +485,15 @@ module.exports = function withdrawalsModule(d) {
         signature, byName: u.name || "", by: u.uid, note: str(dd.note, 500), letterChecked: true,
       };
       logs.push(logEntry(u, "HANDED", { note: receiverName }));
+    } else if (action === "retract") {
+      if (!can.retract) throw new HttpsError("permission-denied", RETRACTABLE.includes(x.status) ? "تسجيل عدول ولي الأمر للمسند إليهم الطلب وقسم الملفات والإدارة العليا." : "لا يمكن تسجيل العدول بعد تسليم الملف أو إغلاق الطلب.");
+      const note = str(dd.note, 1000);
+      if (note.length < 3) throw new HttpsError("invalid-argument", "اكتب كيف أبلغ ولي الأمر برغبته في العدول (اتصال أو مقابلة أو رسالة) وما قاله.");
+      patch.status = "RETAINED";
+      patch.retract = { at: now, note, fromStatus: x.status, byName: u.name || "", by: u.uid };
+      logs.push(logEntry(u, "RETRACTED", { note: note.slice(0, 300) }));
+      const to = [...new Set([...(x.assignedTo || []), ...(await approvers()), ...(x.status !== "EXEC" ? await usersWith("withdrawFiles", x.student.branch) : [])])].filter((id) => id !== u.uid);
+      if (to.length) notifyAfter = { to, title: "ولي الأمر عدل عن طلب السحب", body: `${x.student.name} — ${x.branchName} (${x.code}): تراجع ولي الأمر عن السحب${x.status === "EXEC" ? "" : " بعد اعتماد الطلب"}؛ يستمر الطالب في المدرسة ولا يُجهَّز ملفه. ${note.slice(0, 120)}`, type: "WITHDRAWAL_RETRACTED" };
     } else if (action === "cancel") {
       if (!can.cancel) throw new HttpsError("permission-denied", "الإلغاء لمدير النظام.");
       const reason = str(dd.reason, 500);

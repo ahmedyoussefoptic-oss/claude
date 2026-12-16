@@ -1754,7 +1754,8 @@
       "visitFeedback": "Parent thank-you and rating after the visit",
       "leadNoAnswerInquiry": "No-answer message — new enquiry",
       "leadNoAnswerQualified": "No-answer message — qualified",
-      "enrollReport": "Registration follow-up report"
+      "enrollReport": "Registration follow-up report",
+      "visitsDailyReport": "Branch visits report"
     },
     "guideTitle": "Suggested template texts to submit for approval",
     "guideIntro": "Create these four templates in the Taqnyat portal (Message Templates) with the names above, and wait for WhatsApp approval before enabling.",
@@ -1799,7 +1800,8 @@
     "visitorNoticeVars": "{{1}} the officer — {{2}} the subject (new-customer visit) — {{3}} branch — {{4}} the message (parent, students, reason for the visit and the meeting needed) — {{5}} the branch-visits page. Plus the contact-the-branch button. Sent to the academic or administrative officer when reception notifies them; never uses the parents' templates. If not set, the officer gets the in-system notice only.",
     "visitFeedbackVars": "{{1}} the student(s) — {{2}} the subject (your visit and rating) — {{3}} branch — {{4}} the thank-you text — {{5}} the rating page. Plus the contact-the-branch button. Sent to the parent automatically when a new customer's visit is ended; if not set it goes on the support or meetings notice template.",
     "leadNoAnswerVars": "{{1}} the parent — {{2}} the student(s) — {{3}} the branch. Plus the contact-the-branch button. Sent with one click from a new customer's file when there is no answer: the enquiry template for files not yet qualified, the qualified one after that.",
-    "enrollReportVars": "{{1}} the period — {{2}} new customers and conversion — {{3}} the enrolled by branch — {{4}} customer-service activity — {{5}} link to the full report. No buttons."
+    "enrollReportVars": "{{1}} the period — {{2}} new customers and conversion — {{3}} the enrolled by branch — {{4}} customer-service activity — {{5}} link to the full report. No buttons.",
+    "visitsReportVars": "{{1}} the day and date — {{2}} new registration customers' visits (came, did not come, closed, not closed) — {{3}} current students' parents' visits likewise — {{4}} the scheduled ones, the rating and the most responsive branches — {{5}} the full report link. No buttons."
   },
   "contactBranch": {
     "loading": "Opening the branch chat...",
@@ -2004,7 +2006,8 @@
         "comment": "Parent's comment"
       },
       "checklistOptional": "(optional)",
-      "reasonNeedsNone": "No meeting is required for this reason; notify an academic, administrative or accounting officer when needed. The checklist is a guide, never required."
+      "reasonNeedsNone": "No meeting is required for this reason; notify an academic, administrative or accounting officer when needed. The checklist is a guide, never required.",
+      "otherBranch": "other branch"
     },
     "tourGuide": {
       "label": "School tour guide",
@@ -3317,7 +3320,13 @@
         "forHint": "Files by «Registering for»",
         "reconcile": "Total {{total}} = open {{open}} + enrolled {{enrolled}} + lost {{lost}} + unqualified {{unq}}. Files with no «Registering for»: {{none}}."
       },
-      "upcomingVisits": "Upcoming visits follow-up"
+      "upcomingVisits": "Upcoming visits follow-up",
+      "interestSplit": {
+        "title": "Customers by interest level",
+        "none": "Not set",
+        "all": "All interest levels",
+        "dashHint": "Prospects (open files): {{n}}. Press a level to list them."
+      }
     },
     "students": {
       "title": "Current students",
@@ -7694,7 +7703,8 @@
       "FILE_READY": "File ready",
       "HANDED": "File handed over",
       "CANCELLED": "Cancelled",
-      "SIGNOFF": "Managers' signatures; upper management notified"
+      "SIGNOFF": "Managers' signatures; upper management notified",
+      "RETRACTED": "Parent withdrew the withdrawal request"
     },
     "record": {
       "title": "Withdrawal requests",
@@ -7723,7 +7733,16 @@
     "clearanceReceived": "I received the financial clearance from the branch",
     "deleteRequest": "Delete request",
     "deleteConfirm": "Delete the withdrawal request for {{name}} for good? A copy is kept.",
-    "deleteConfirmHanded": "Delete the withdrawal request for {{name}}, whose file was already handed over? The student returns to the current students and a copy of the request is kept."
+    "deleteConfirmHanded": "Delete the withdrawal request for {{name}}, whose file was already handed over? The student returns to the current students and a copy of the request is kept.",
+    "retract": {
+      "title": "Parent changed their mind",
+      "hint": "If the parent backs out after the request was approved, record it here: the request closes as «Withdrawal dropped — student stays», the file is not prepared, and the assignees, upper management and the files team are told. Available until the file is handed over.",
+      "hintExec": "If the parent backs out before upper management decides, record it here to close the request and keep the student.",
+      "ph": "How the parent told you (call, meeting, message) and what they said",
+      "btn": "Record the parent's change of mind",
+      "confirm": "Record that the parent of {{name}} dropped the withdrawal and close the request?",
+      "done": "The parent dropped the withdrawal:"
+    }
   },
   "signature": {
     "hint": "Sign here with your finger or mouse",
@@ -8584,5 +8603,96 @@
     "notePh": "Accountant’s notes (optional)",
     "save": "Save outcome",
     "update": "Update outcome"
+  },
+  "visitsDailySettings": {
+    "title": "Branch visits daily report (WhatsApp)",
+    "subtitle": "Sent Saturday to Thursday at 3:00 pm to the chosen accounts: each branch's visits from current students' parents and new registration customers (who came and who did not, closed and not-closed meetings, the scheduled ones, the rating after the visit) with the ranking of the most responsive branches — and the link to the full report.",
+    "enabled": "Send every day",
+    "addUser": "+ Add a system user…",
+    "managers": "Management",
+    "otherStaff": "Other users",
+    "noUsers": "No accounts picked",
+    "noPhone": "no mobile number",
+    "inactive": "inactive",
+    "deletedUser": "deleted account",
+    "hint": "Sent to the mobile number on each user's profile (Users page). Save before «Send now». Needs the «Branch visits report» template in the WhatsApp settings (no buttons). The link is valid for two weeks.",
+    "preview": "Preview today",
+    "sendNow": "Send now",
+    "sendConfirm": "Send the branch visits report now on WhatsApp to the chosen accounts?",
+    "sentResult": "Sent: {{sent}} messages, {{failed}} failed.",
+    "noTemplate": "No «Branch visits report» template is set in the WhatsApp settings (or sending is off) — the report was saved, not sent.",
+    "lastRun": "Last send: {{day}} — {{sent}} messages, {{failed}} failed",
+    "save": "Save",
+    "saved": "Saved"
+  },
+  "visitsDaily": {
+    "title": "Branch visits report",
+    "preview": "preview",
+    "print": "Print",
+    "f": {
+      "total": "Total visits",
+      "came": "Came",
+      "notCame": "Did not come",
+      "closed": "Closed meetings",
+      "open": "Not closed",
+      "notMet": "Not met",
+      "later": "Scheduled later today",
+      "upcoming": "Scheduled (next {{n}} days)"
+    },
+    "rank": {
+      "title": "The branches most responsive to customers",
+      "subtitle": "Branches ranked by how fast and how completely they closed customer meetings in the last {{n}} days",
+      "best": "Most responsive: {{name}} ({{score}}%)",
+      "score": "Responsiveness",
+      "closeRate": "Meetings closed",
+      "wait": "Average wait",
+      "rating": "Rating",
+      "arrived": "Arrived visits",
+      "none": "Not enough arrived visits to rank.",
+      "how": "Score = meetings closed (50%) + how fast the family was received after arriving (30%: 5 min or less = full, 60 min or more = none) + parents' rating (20%). A part with no data is left out and the rest re-weighted."
+    },
+    "rating": {
+      "title": "Rating after the visit",
+      "avg": "Average rating (last {{n}} days)",
+      "count": "Ratings (last {{n}} days)",
+      "today": "Ratings of today's visits",
+      "low": "Low ratings (below 3)",
+      "note": "The parent gets a rating link after the visit is finished; it covers new registration customers only.",
+      "week": "Week's rating"
+    },
+    "new": "New registration customers",
+    "cur": "Current students' parents",
+    "col": {
+      "time": "Time",
+      "parent": "Parent",
+      "students": "Students",
+      "state": "Status",
+      "detail": "Details",
+      "wait": "Wait",
+      "rating": "Rating",
+      "branch": "Branch"
+    },
+    "state": {
+      "closed": "Closed",
+      "open": "Not closed",
+      "notCame": "Did not come",
+      "notMet": "Not met",
+      "later": "Scheduled"
+    },
+    "kind": {
+      "NEW": "New",
+      "CUR": "Current"
+    },
+    "walkIn": "(no booking)",
+    "queue": "Queue number",
+    "metBy": "met by {{name}}",
+    "minutes": "{{n}} min",
+    "pending": "awaiting confirmation",
+    "unclosed": "Meetings not closed (last {{n}} days)",
+    "upcoming": "Scheduled meetings (next {{n}} days)",
+    "noneToday": "No visits today.",
+    "noneHere": "None.",
+    "quiet": "No visits, and no open or scheduled meetings.",
+    "more": "Showing {{shown}} of {{total}}."
   }
 }

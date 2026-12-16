@@ -62,6 +62,7 @@ export default function WithdrawalDetails({ request: r, all = [], onClose, onCha
   const [hand, setHand] = useState({ receiverName: r.parent?.name || '', relation: r.parent?.relation || 'FATHER', receiverId: '', hasLetter: !!r.letter, note: '' });
   const [handLetter, setHandLetter] = useState(null);
   const [cancelReason, setCancelReason] = useState('');
+  const [retractNote, setRetractNote] = useState('');
   const pad = useRef(null);
   const siblings = all.filter((x) => x.id !== r.id && (r.siblings || []).some((s) => s.id === x.id));
 
@@ -154,6 +155,7 @@ export default function WithdrawalDetails({ request: r, all = [], onClose, onCha
         {r.exec && <p className="text-sm text-violet-800"><b>{t('withdrawals.exec.title')}:</b> {t(`withdrawals.exec.decisions.${r.exec.decision}`)} — {r.exec.note} <span className="text-slate-400">({r.exec.byName})</span></p>}
         {r.file && <p className="text-sm text-teal-700"><b>{t('withdrawals.fileReady')}</b> <span dir="ltr">{dt(r.file.readyAt)}</span> — {r.file.preparedByName}{r.file.note ? ` · ${r.file.note}` : ''}</p>}
         {r.handover && <p className="text-sm text-slate-700"><b>{t('withdrawals.handedTo')}</b> {r.handover.receiverName} · <span dir="ltr">{dt(r.handover.at)}</span> · {r.handover.byName}{r.handover.signature?.fileUrl && <a href={r.handover.signature.fileUrl} target="_blank" rel="noreferrer" className="text-primary ms-2">{t('withdrawals.signature')}</a>}</p>}
+        {r.retract && <p className="text-sm text-emerald-700"><b>{t('withdrawals.retract.done')}</b> <span dir="ltr">{dt(r.retract.at)}</span> — {r.retract.note} <span className="text-slate-400">({r.retract.byName})</span></p>}
         {r.cancel && <p className="text-sm text-slate-500">{t('withdrawals.cancelled')}: {r.cancel.reason} ({r.cancel.byName})</p>}
         {Object.entries(r.wa || {}).length > 0 && <p className="text-[11px] text-slate-400">{Object.entries(r.wa).map(([k, v]) => `${t(`withdrawals.wa.${k}`)}: ${t(`withdrawals.waState.${v.status}`, v.status)}`).join(' · ')}</p>}
       </div>
@@ -254,6 +256,15 @@ export default function WithdrawalDetails({ request: r, all = [], onClose, onCha
             if (pad.current?.isEmpty()) { setError(t('withdraw.signRequired')); return; }
             await act('handover', { action: 'handover', ...hand, hasLetter: hand.hasLetter || !!r.letter, letter: await fileOf(handLetter), signature: { mimeType: 'image/png', base64Data: pad.current.toPng() } })();
           }} className={btn.primary}>{spin('handover')}{t('withdrawals.handoverSave')}</button>
+        </div>
+      )}
+
+      {can.retract && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 space-y-2">
+          <p className="text-sm font-bold text-emerald-800 flex items-center gap-1.5"><UserCheck className="w-4 h-4" />{t('withdrawals.retract.title')}</p>
+          <p className="text-xs text-slate-600">{t(r.status === 'EXEC' ? 'withdrawals.retract.hintExec' : 'withdrawals.retract.hint')}</p>
+          <textarea value={retractNote} onChange={(e) => setRetractNote(e.target.value)} rows={2} placeholder={t('withdrawals.retract.ph')} className={inputCls} />
+          <button type="button" disabled={!!busy || retractNote.trim().length < 3} onClick={() => { if (window.confirm(t('withdrawals.retract.confirm', { name: r.student.name }))) act('retract', { action: 'retract', note: retractNote })(); }} className={btn.primary}>{spin('retract')}<UserCheck className="w-4 h-4" />{t('withdrawals.retract.btn')}</button>
         </div>
       )}
 
