@@ -15,6 +15,7 @@ import { readCallSheet, callRows } from '../../utils/callExcel';
 import PhoneLink from '../common/PhoneLink';
 import { CallSearch, ReopenCall } from './callSearch';
 import { callMatches } from '../../utils/callSearch';
+import { CALL_CATEGORIES } from '../../utils/callGroups';
 
 const call = (name, data) => httpsCallable(functions, name)(data).then((r) => r.data);
 const riyadhDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(d);
@@ -102,7 +103,7 @@ function CampaignForm({ onClose, onSaved }) {
   const myBranches = userData?.role === 'ADMIN' || userData?.isOwner || userData?.access === 'all' ? null : [...(userData?.branches || []), ...(userData?.branch ? [userData.branch] : [])];
   const scopeBranches = branches.filter((b) => !myBranches || myBranches.includes(b.id));
   const agents = users.filter((u) => u.active !== false && u.callRoles?.agent === true);
-  const [f, setF] = useState({ title: '', goal: '', script: '', outcomes: '', priority: 'NORMAL', startDay: riyadhDay(), endDay: riyadhDay(), dailyQuota: 30, distribution: 'AUTO', agents: [] });
+  const [f, setF] = useState({ category: '', title: '', goal: '', script: '', outcomes: '', priority: 'NORMAL', startDay: riyadhDay(), endDay: riyadhDay(), dailyQuota: 30, distribution: 'AUTO', agents: [] });
   const [mode, setMode] = useState('ROSTER');
   const [rb, setRb] = useState([]);
   const [stages, setStages] = useState([]);
@@ -173,6 +174,9 @@ function CampaignForm({ onClose, onSaved }) {
           <div className="flex gap-2">{['NORMAL', 'URGENT'].map((p) => <button type="button" key={p} onClick={() => setF((x) => ({ ...x, priority: p }))} className={chip(f.priority === p)}>{t(`callTasks.priority.${p}`)}</button>)}</div>
         </Field>
       </div>
+      <Field label={t('callTasks.groups.category')} hint={t('callTasks.groups.categoryHint')}>
+        <div className="flex flex-wrap gap-1.5">{['', ...CALL_CATEGORIES].map((k) => <button type="button" key={k || 'own'} onClick={() => setF((x) => ({ ...x, category: k }))} className={chip(f.category === k)}>{t(`callTasks.groups.${k ? k.toLowerCase() : 'own'}`)}</button>)}</div>
+      </Field>
       <Field label={t('callTasks.goal')}><input value={f.goal} onChange={set('goal')} className={inputCls} /></Field>
       <Field label={t('callTasks.script')} hint={t('callTasks.form.scriptHint')}><textarea rows={4} value={f.script} onChange={set('script')} className={inputCls} /></Field>
       <Field label={t('callTasks.form.outcomes')} hint={t('callTasks.form.outcomesHint')}><textarea rows={2} value={f.outcomes} onChange={set('outcomes')} className={inputCls} placeholder={t('callTasks.form.outcomesPlaceholder')} /></Field>
@@ -230,7 +234,7 @@ function CampaignForm({ onClose, onSaved }) {
 // Editing a campaign's details (its targets and calls stay as they are).
 function EditCampaign({ campaign: c, onClose, onSaved }) {
   const { t } = useTranslation();
-  const [f, setF] = useState({ title: c.title, goal: c.goal || '', script: c.script || '', outcomes: (c.outcomes || []).join('\n'), priority: c.priority, endDay: c.endDay, dailyQuota: c.dailyQuota });
+  const [f, setF] = useState({ category: c.category || '', title: c.title, goal: c.goal || '', script: c.script || '', outcomes: (c.outcomes || []).join('\n'), priority: c.priority, endDay: c.endDay, dailyQuota: c.dailyQuota });
   const [reschedule, setReschedule] = useState(false);
   const users = useUsers();
   const allAgents = users.filter((u) => u.active !== false && u.callRoles?.agent === true);
@@ -264,6 +268,9 @@ function EditCampaign({ campaign: c, onClose, onSaved }) {
           <div className="flex gap-2">{['NORMAL', 'URGENT'].map((p) => <button type="button" key={p} onClick={() => setF((x) => ({ ...x, priority: p }))} className={chip(f.priority === p)}>{t(`callTasks.priority.${p}`)}</button>)}</div>
         </Field>
       </div>
+      <Field label={t('callTasks.groups.category')} hint={t('callTasks.groups.categoryHint')}>
+        <div className="flex flex-wrap gap-1.5">{['', ...CALL_CATEGORIES].map((k) => <button type="button" key={k || 'own'} onClick={() => setF((x) => ({ ...x, category: k }))} className={chip(f.category === k)}>{t(`callTasks.groups.${k ? k.toLowerCase() : 'own'}`)}</button>)}</div>
+      </Field>
       <Field label={t('callTasks.goal')}><input value={f.goal} onChange={set('goal')} className={inputCls} /></Field>
       <Field label={t('callTasks.script')} hint={t('callTasks.form.scriptHint')}><textarea rows={4} value={f.script} onChange={set('script')} className={inputCls} /></Field>
       <Field label={t('callTasks.form.outcomes')} hint={t('callTasks.form.outcomesHint')}><textarea rows={3} value={f.outcomes} onChange={set('outcomes')} className={inputCls} placeholder={t('callTasks.form.outcomesPlaceholder')} /></Field>

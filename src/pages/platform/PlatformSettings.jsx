@@ -66,6 +66,21 @@ export default function PlatformSettings() {
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   };
+  const [guides, setGuides] = useState([]);
+  const [guidesState, setGuidesState] = useState(''); // '' | saving | saved
+  useEffect(() => { setGuides(settings.tourGuides || []); }, [settings.tourGuides]);
+  const setGuide = (i, k, v) => setGuides((l) => l.map((g, j) => (j === i ? { ...g, [k]: v } : g)));
+  const saveGuides = async () => {
+    setGuidesState('saving');
+    try {
+      await setDoc(doc(db, 'platformSettings', 'main'), { tourGuides: guides.map((g) => ({ name: g.name.trim(), branch: g.branch || '' })).filter((g) => g.name) }, { merge: true });
+      setGuidesState('saved');
+      setTimeout(() => setGuidesState(''), 2000);
+    } catch (err) {
+      setGuidesState('');
+      window.alert(err.message);
+    }
+  };
   const [heardSaving, setHeardSaving] = useState(false);
   const [heardSaved, setHeardSaved] = useState(false);
   const saveHeard = async () => {
@@ -116,6 +131,24 @@ export default function PlatformSettings() {
       </section>
 
       {isOwner && <MetaLeadsCard />}
+
+      <section className={card}>
+        <h3 className="font-bold text-slate-900">{t('platform.settings.tourGuides')}</h3>
+        <p className="text-xs text-slate-500">{t('platform.settings.tourGuidesHint')}</p>
+        <div className="space-y-2">
+          {guides.map((g, i) => (
+            <div key={i} className="flex flex-wrap gap-2">
+              <input value={g.name} maxLength={80} onChange={(e) => setGuide(i, 'name', e.target.value)} placeholder={t('platform.settings.tourGuideName')} className={`${inputCls} flex-1 min-w-[12rem]`} />
+              <select value={g.branch || ''} onChange={(e) => setGuide(i, 'branch', e.target.value)} className="px-3 py-1.5 border border-slate-200 rounded-lg text-sm bg-white"><option value="">{t('common.allBranches')}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+              <button type="button" onClick={() => setGuides((l) => l.filter((_, j) => j !== i))} className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg"><Trash2 className="w-4 h-4" /></button>
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button type="button" onClick={() => setGuides((l) => [...l, { name: '', branch: l[l.length - 1]?.branch || '' }])} className="text-sm text-primary flex items-center gap-1"><Plus className="w-4 h-4" />{t('platform.settings.tourGuideAdd')}</button>
+          {isOwner && <button type="button" onClick={saveGuides} disabled={guidesState === 'saving'} className={btn.primary}>{guidesState === 'saving' ? <Loader2 className="w-4 h-4 animate-spin" /> : guidesState === 'saved' ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />}{guidesState === 'saved' ? t('platform.settings.saved') : t('platform.settings.tourGuideSave')}</button>}
+        </div>
+      </section>
 
       <section className={card}>
         <h3 className="font-bold text-slate-900">{t('platform.settings.heardFrom')}</h3>

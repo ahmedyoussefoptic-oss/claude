@@ -12,6 +12,7 @@ import { FLOW_REASONS, FLOW_TRACKS, REASON_TRACKS, TOUR_REASONS, checksOf, requi
 const call = (data) => httpsCallable(functions, 'leadVisitFlow')(data).then((r) => r.data);
 // Isolated (LRI … PDI) so the time keeps its order inside Arabic text.
 const time = (ms) => (ms ? `\u2066${format(new Date(ms), 'h:mm a')}\u2069` : '');
+const RATINGS = ['EXCELLENT', 'GOOD', 'FAIR', 'WEAK', 'ABSENT']; // functions/visitFlow.js
 const TRACK_ICON = { academic: GraduationCap, admin: Briefcase, accounting: Calculator };
 const TRACK_TONE = {
   academic: { box: 'border-indigo-200 bg-indigo-50/40', head: 'text-indigo-900', btn: 'bg-indigo-600' },
@@ -37,6 +38,11 @@ function TrackCard({ track, v, staff, onRun, busy, onChanged }) {
   const doneCount = list.filter((k) => x?.checks?.[k]).length;
   const mine = v.can[track];
   const waText = x?.wa ? t(`branchVisits.flow.wa.${x.wa}`, x.wa) : '';
+  const kids = track === 'academic' ? v.kids || [] : [];
+  const unrated = kids.filter((k) => !x?.evals?.[k.key]?.rating).length;
+  const [kidNotes, setKidNotes] = useState({});
+  const kidNote = (k) => kidNotes[k.key] ?? x?.evals?.[k.key]?.note ?? '';
+  const evaluate = (k, patch) => onRun({ action: 'evaluate', track, key: k.key, rating: x?.evals?.[k.key]?.rating || '', note: kidNote(k), ...patch }, `eval-${k.key}`);
 
   return (
     <div className={`rounded-2xl border p-3.5 space-y-2.5 ${tone.box}`}>
@@ -93,6 +99,32 @@ function TrackCard({ track, v, staff, onRun, busy, onChanged }) {
               <span>{t(`branchVisits.flow.checks.${track}.${k}`)}</span>
             </label>
           ))}
+          {kids.length > 0 && (
+            <div className="space-y-1.5 border-t border-indigo-100 pt-2">
+              <p className="text-xs font-bold text-indigo-900 flex items-center gap-1.5"><GraduationCap className="w-4 h-4" />{t('branchVisits.flow.eval.title')}<span className="text-red-500">*</span></p>
+              {kids.map((k) => (
+                <div key={k.key} className="rounded-xl border border-indigo-100 bg-white p-2 space-y-1.5">
+                  <p className="text-sm font-medium text-slate-900">{k.name || t('branchVisits.flow.eval.noName')}{k.grade && <span dir="ltr" className="mx-2 text-xs text-slate-500">{k.grade}</span>}</p>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {RATINGS.map((r) => (
+                      <button key={r} type="button" disabled={!mine || state === 'DONE' || !!busy} aria-pressed={x.evals?.[k.key]?.rating === r} onClick={() => evaluate(k, { rating: r })}
+                        className={`px-2.5 py-1 rounded-lg text-xs border disabled:cursor-default ${x.evals?.[k.key]?.rating === r ? 'bg-indigo-600 text-white border-indigo-600 font-medium' : 'bg-white text-slate-600 border-slate-200 disabled:opacity-60'}`}>
+                        {t(`branchVisits.flow.eval.ratings.${r}`)}
+                      </button>
+                    ))}
+                    {busy === `eval-${k.key}` && <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600" />}
+                  </div>
+                  {(mine || x.evals?.[k.key]?.note) && (
+                    <input value={kidNote(k)} maxLength={300} readOnly={!mine || state === 'DONE'} placeholder={t('branchVisits.flow.eval.notePh')}
+                      onChange={(e) => setKidNotes((m) => ({ ...m, [k.key]: e.target.value }))}
+                      onBlur={() => { if (mine && state !== 'DONE' && kidNote(k) !== (x.evals?.[k.key]?.note || '')) evaluate(k, { note: kidNote(k) }); }}
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs read-only:bg-slate-50" />
+                  )}
+                </div>
+              ))}
+              {mine && state !== 'DONE' && unrated > 0 && <p className="text-[11px] text-amber-700">{t('branchVisits.flow.eval.left', { n: unrated })}</p>}
+            </div>
+          )}
           {track === 'academic' && (
             <p className={`text-xs flex items-start gap-1.5 rounded-lg px-2.5 py-1.5 ${v.flow.needsCerts ? 'bg-amber-50 border border-amber-200 text-amber-800' : 'text-slate-500'}`}>
               {v.flow.needsCerts && <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />}{t('branchVisits.flow.certsNote')}
@@ -105,7 +137,7 @@ function TrackCard({ track, v, staff, onRun, busy, onChanged }) {
               placeholder={t('branchVisits.flow.commentPh')} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm read-only:bg-slate-50" />
           </div>
           {mine && state !== 'DONE' && (
-            <button type="button" disabled={!!busy || (track === 'academic' && comment.trim().length < 3)} onClick={() => onRun({ action: 'done', track, text: comment }, `done-${track}`)} className={`w-full py-2.5 rounded-xl text-sm font-medium text-white flex items-center justify-center gap-1.5 disabled:opacity-50 ${tone.btn}`}>
+            <button type="button" disabled={!!busy || (track === 'academic' && (comment.trim().length < 3 || unrated > 0))} onClick={() => onRun({ action: 'done', track, text: comment }, `done-${track}`)} className={`w-full py-2.5 rounded-xl text-sm font-medium text-white flex items-center justify-center gap-1.5 disabled:opacity-50 ${tone.btn}`}>
               {busy === `done-${track}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Flag className="w-4 h-4" />}{t('branchVisits.flow.done')}
             </button>
           )}
@@ -177,9 +209,11 @@ export default function VisitFlowDialog({ v, staff, onClose, onChanged }) {
           {flow.reason && <p className="text-[11px] text-slate-500">{REASON_TRACKS[flow.reason].length ? t('branchVisits.flow.reasonNeeds', { tracks: REASON_TRACKS[flow.reason].map((tr) => t(`branchVisits.flow.tracks.${tr}`)).join(' + ') }) : t('branchVisits.flow.reasonNeedsNone')}</p>}
         </section>
 
-        <section className="rounded-2xl border border-slate-200 p-3.5">
-          <TourGuideField v={v} onChanged={onChanged} required={TOUR_REASONS.includes(flow.reason)} />
-        </section>
+        {(v.can.manage || v.tourGuide || v.tourGuideSkip) && (
+          <section className="rounded-2xl border border-slate-200 p-3.5">
+            <TourGuideField v={v} onChanged={onChanged} required={TOUR_REASONS.includes(flow.reason)} />
+          </section>
+        )}
 
         <section className="space-y-3">
           {FLOW_TRACKS.map((track) => <TrackCard key={`${track}-${flow.tracks[track]?.userId || ''}`} track={track} v={v} staff={staff?.[track] || []} onRun={run} busy={busy} onChanged={onChanged} />)}

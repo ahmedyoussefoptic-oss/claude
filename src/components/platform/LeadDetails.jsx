@@ -21,6 +21,7 @@ import { leadOpen, stageOverdue, followUpOverdue, tsMs } from './leadUtils';
 import PhoneLink from '../common/PhoneLink';
 import NoAnswerWaButton from './NoAnswerWaButton';
 import { schoolStageOf } from '../../utils/leadStudents';
+import { contactCounts } from '../../utils/contactCounts';
 import { logLeadTouch } from '../../utils/leadContact';
 import { canOverrideVisit } from '../../config/adminPermissions';
 import AcademicMeeting, { academicReady, useAcademicStaff } from '../visits/AcademicMeeting';
@@ -146,20 +147,21 @@ export default function LeadDetails({ lead, onClose }) {
   };
 
   const addLog = async () => {
-    if (!log.text.trim() && log.type !== 'NO_ANSWER') { setError(t('platform.leads.logMissing')); return; }
+    if (!log.text.trim() && !['NO_ANSWER', 'CALLBACK'].includes(log.type)) { setError(t('platform.leads.logMissing')); return; }
     if (open && !log.followUp) { setError(t('platform.leads.followUpRequired')); return; }
-    const first = !lead.firstResponseAt && ['CALL', 'WHATSAPP', 'VISIT'].includes(log.type);
+    const first = !lead.firstResponseAt && ['CALL', 'CALLBACK', 'WHATSAPP', 'VISIT'].includes(log.type);
     await write({
       ...(open ? { nextFollowUp: Timestamp.fromDate(new Date(log.followUp)) } : {}),
       ...(first ? { firstResponseAt: Timestamp.now() } : {}),
       ...(log.type === 'NO_ANSWER' ? { noAnswerCount: increment(1) } : {}),
       lastContactAt: Timestamp.now(),
       callActivityAt: Timestamp.now(),
-    }, { type: log.type, text: log.text.trim() || t('platform.leads.activityTypes.NO_ANSWER') });
+    }, { type: log.type, text: log.text.trim() || t(`platform.leads.activityTypes.${log.type}`) });
     setLog((l) => ({ ...l, text: '' }));
   };
 
   const toggleDoc = (k) => write({ [`documents.${k}`]: !(lead.documents || {})[k] });
+  const contacts = contactCounts(activity);
   const stageIdx = LEAD_STAGES.indexOf(lead.stage);
   const overdue = stageOverdue(lead, settings, slaCfg);
   const followLate = followUpOverdue(lead);
@@ -286,6 +288,7 @@ export default function LeadDetails({ lead, onClose }) {
                   {s.gender && <span className="text-slate-500">{t(`platform.gender.${s.gender}`)}</span>}
                   {s.birthDate && <span className="text-slate-400" dir="ltr">{s.birthDate}</span>}
                   {s.currentSchool && <span className="text-slate-400">{t('platform.leads.from')} {s.currentSchool}</span>}
+                  {s.evaluation?.rating && <span className="text-indigo-800 bg-indigo-50 border border-indigo-100 rounded-md px-2 text-xs leading-5">{t('branchVisits.flow.eval.label')}: <b>{t(`branchVisits.flow.eval.ratings.${s.evaluation.rating}`)}</b>{s.evaluation.note && ` — ${s.evaluation.note}`}{s.evaluation.byName && ` (${s.evaluation.byName})`}</span>}
                 </li>
               ))}
             </ul>
@@ -352,6 +355,11 @@ export default function LeadDetails({ lead, onClose }) {
           )}
           <div className="border border-slate-100 rounded-2xl p-4">
             <p className="text-sm font-bold text-slate-800 mb-2">{t('platform.leads.timeline')}</p>
+            <div className="grid grid-cols-2 gap-2 mb-3 text-center">
+              <div className="rounded-xl bg-sky-50 border border-sky-100 py-1.5"><p className="text-xl font-bold text-sky-800 tabular-nums">{contacts.calls}</p><p className="text-[11px] text-slate-500">{t('platform.leads.contacts.calls')}</p></div>
+              <div className="rounded-xl bg-emerald-50 border border-emerald-100 py-1.5"><p className="text-xl font-bold text-emerald-800 tabular-nums">{contacts.messages}</p><p className="text-[11px] text-slate-500">{t('platform.leads.contacts.messages')}</p></div>
+              <p className="col-span-2 text-[11px] text-slate-500">{t('platform.leads.contacts.split', { answered: contacts.answered, noAnswer: contacts.noAnswer, callback: contacts.callback })}</p>
+            </div>
             <ul className="space-y-2 text-xs max-h-96 overflow-y-auto">
               {activity.map((a) => (
                 <li key={a.id} className="border-r-2 border-slate-200 pr-2">

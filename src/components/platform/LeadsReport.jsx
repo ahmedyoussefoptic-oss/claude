@@ -1,5 +1,8 @@
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FileDown } from 'lucide-react';
+import { httpsCallable } from 'firebase/functions';
+import { FileDown, Loader2 } from 'lucide-react';
+import { functions } from '../../config/firebase';
 import { LEAD_STAGES, LOSS_REASONS, STAGE_COLORS, ENROLL_FOR } from '../../config/platform';
 import { reached, leadOpen, stageOverdue, followUpOverdue, tsMs } from './leadUtils';
 import { btn } from './ui';
@@ -53,6 +56,21 @@ export default function LeadsReport({ leads, settings, slaCfg, branchName }) {
   }));
   const capRows = Object.entries(settings.capacity || {}).flatMap(([b, grades]) => Object.entries(grades || {}).filter(([, c]) => Number(c) > 0).map(([g, c]) => [b, g, Number(c), seats[`${b}|${g}`] || 0]));
 
+  // Calls and messages of each customer (counted on the server from the files' timelines).
+  const [counts, setCounts] = useState(null);
+  const [countsError, setCountsError] = useState(null);
+  const [showAll, setShowAll] = useState(false);
+  useEffect(() => {
+    let live = true;
+    httpsCallable(functions, 'leadContactCounts')().then(({ data }) => { if (live) setCounts(data.counts || {}); }).catch((err) => { if (live) setCountsError(err.message); });
+    return () => { live = false; };
+  }, []);
+  const none = { calls: 0, answered: 0, noAnswer: 0, callback: 0, messages: 0, lastAt: 0 };
+  const COLS = ['calls', 'answered', 'noAnswer', 'callback', 'messages'];
+  const contactRows = leads.map((l) => ({ l, c: counts?.[l.id] || none })).sort((a, b) => (b.c.calls + b.c.messages) - (a.c.calls + a.c.messages));
+  const contactTotals = contactRows.reduce((m, { c }) => Object.fromEntries(COLS.map((k) => [k, m[k] + c[k]])), none);
+  const contacted = contactRows.filter(({ c }) => c.calls + c.messages > 0).length;
+
   const exportExcel = async () => {
     const XLSX = await import('xlsx');
     const wb = XLSX.utils.book_new();
@@ -63,6 +81,7 @@ export default function LeadsReport({ leads, settings, slaCfg, branchName }) {
       [t('platform.leads.sideTitle')]: l.sideStatus ? t(`platform.leads.side.${l.sideStatus}`) : '', [t('platform.leads.form.assignedTo')]: l.assignedToName || '',
       [t('platform.leads.nextFollowUp')]: l.nextFollowUp?.toDate ? l.nextFollowUp.toDate().toISOString().slice(0, 16).replace('T', ' ') : '',
       [t('platform.createdAt')]: l.createdAt?.toDate ? l.createdAt.toDate().toISOString().slice(0, 10) : '',
+      ...(counts ? Object.fromEntries(COLS.map((k) => [t(`platform.leads.contacts.${k}`), (counts[l.id] || none)[k]])) : {}),
     }))), 'Leads');
     XLSX.writeFile(wb, 'leads.xlsx');
   };
@@ -96,6 +115,32 @@ export default function LeadsReport({ leads, settings, slaCfg, branchName }) {
           <div key={label} className="bg-white border border-slate-100 rounded-2xl p-4"><p className="text-xs text-slate-500">{label}</p><p className={`text-2xl font-bold mt-1 ${tone}`}>{value}</p></div>
         ))}
       </div>
+
+      <section className="border border-slate-100 rounded-2xl p-4 overflow-x-auto">
+        <h3 className="font-bold text-slate-800">{t('platform.leads.contacts.title')}</h3>
+        <p className="text-xs text-slate-400 mb-3">{t('platform.leads.contacts.hint')}</p>
+        {countsError ? <p className="text-sm text-rose-600">{countsError}</p> : !counts ? <Loader2 className="w-5 h-5 animate-spin text-primary" /> : (
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 mb-3">
+              {[['contacted', `${contacted} / ${leads.length}`], ...COLS.map((k) => [k, contactTotals[k]])].map(([k, value]) => (
+                <div key={k} className="rounded-xl border border-slate-100 bg-slate-50 p-2 text-center"><p className="text-xl font-bold text-slate-900 tabular-nums">{value}</p><p className="text-[11px] text-slate-500">{t(`platform.leads.contacts.${k}`)}</p></div>
+              ))}
+            </div>
+            <table className="w-full text-sm">
+              <thead><tr className="border-b border-slate-100"><th className={th}>{t('platform.leads.form.parentName')}</th><th className={th}>{t('common.branch')}</th>{COLS.map((k) => <th key={k} className={th}>{t(`platform.leads.contacts.${k}`)}</th>)}<th className={th}>{t('platform.leads.contacts.last')}</th></tr></thead>
+              <tbody>{contactRows.slice(0, showAll ? undefined : 20).map(({ l, c }) => (
+                <tr key={l.id} className="border-b border-slate-50">
+                  <td className="py-2 px-2"><a href={`/platform/leads?openId=${l.id}`} className="text-slate-800 hover:underline">{l.parentName}</a> <span className="text-[11px] text-slate-400 font-mono" dir="ltr">{l.code}</span></td>
+                  <td className={td}>{branchName(l.branch)}</td>
+                  {COLS.map((k) => <td key={k} className={td}>{c[k]}</td>)}
+                  <td className={td} dir="ltr">{c.lastAt ? new Date(c.lastAt).toISOString().slice(0, 10) : '—'}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+            {contactRows.length > 20 && <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-2 text-sm text-primary">{showAll ? t('platform.leads.contacts.less') : t('platform.leads.contacts.all', { n: contactRows.length })}</button>}
+          </>
+        )}
+      </section>
 
       <section className="border border-slate-100 rounded-2xl p-4">
         <h3 className="font-bold text-slate-800">{t('platform.leads.report.funnel')}</h3>

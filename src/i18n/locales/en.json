@@ -2007,7 +2007,21 @@
       },
       "checklistOptional": "(optional)",
       "reasonNeedsNone": "No meeting is required for this reason; notify an academic, administrative or accounting officer when needed. The checklist is a guide, never required.",
-      "otherBranch": "other branch"
+      "otherBranch": "other branch",
+      "eval": {
+        "title": "Student evaluation",
+        "label": "Meeting evaluation",
+        "noName": "Student with no name",
+        "notePh": "Note on the student (optional)",
+        "left": "{{n}} student(s) not rated yet — required before finishing the meeting.",
+        "ratings": {
+          "EXCELLENT": "Excellent",
+          "GOOD": "Good",
+          "FAIR": "Fair",
+          "WEAK": "Needs support",
+          "ABSENT": "Did not attend"
+        }
+      }
     },
     "tourGuide": {
       "label": "School tour guide",
@@ -2019,7 +2033,9 @@
       "reasonPh": "Write the reason (required)",
       "skipped": "No tour guide — reason: {{reason}}",
       "required": "The school tour guide’s name is required (or write why there is none)",
-      "finishNeeds": "Write the school tour guide’s name (or why there is none) before ending the visit."
+      "finishNeeds": "Write the school tour guide’s name (or why there is none) before ending the visit.",
+      "pick": "Choose the tour guide",
+      "other": "Another name…"
     },
     "deleteVisit": {
       "button": "Delete visit",
@@ -3145,7 +3161,8 @@
         "DIAL": "Call button",
         "WA_OPEN": "WhatsApp button",
         "ASSIGN": "Assigned",
-        "REASSIGN": "Auto re-assigned"
+        "REASSIGN": "Auto re-assigned",
+        "CALLBACK": "Call again"
       },
       "activity": {
         "created": "File opened",
@@ -3326,6 +3343,20 @@
         "none": "Not set",
         "all": "All interest levels",
         "dashHint": "Prospects (open files): {{n}}. Press a level to list them."
+      },
+      "contacts": {
+        "title": "Calls and messages per customer",
+        "hint": "From each file’s contact log: a written result, or a press on the call / WhatsApp button with no result.",
+        "calls": "Calls",
+        "answered": "Answered",
+        "noAnswer": "No answer",
+        "callback": "Call again",
+        "messages": "Messages",
+        "contacted": "Customers contacted",
+        "last": "Last contact",
+        "all": "Show all ({{n}})",
+        "less": "Show less",
+        "split": "Answered {{answered}} · no answer {{noAnswer}} · call again {{callback}}"
       }
     },
     "students": {
@@ -3416,7 +3447,12 @@
       "reassignHint": "If the customer-service employee who owns a file has not contacted the family after the next follow-up date passed, the file moves to another customer-service employee chosen at random and both are notified. The delay counts from the end of the follow-up date (or from the hand-over, if later). Checked every 30 minutes.",
       "reassignOn": "Turn automatic re-assignment on",
       "reassignHours": "Delay before moving (hours)",
-      "reassignHoursHint": "Counted in working hours if «business hours only» is on in the system settings."
+      "reassignHoursHint": "Counted in working hours if «business hours only» is on in the system settings.",
+      "tourGuides": "School tour guides",
+      "tourGuidesHint": "Reception picks the tour guide of a new-customer visit from these names (by branch).",
+      "tourGuideName": "Name",
+      "tourGuideAdd": "Add a name",
+      "tourGuideSave": "Save the list"
     },
     "visits": {
       "title": "Visits & school tours",
@@ -4194,7 +4230,8 @@
       "mine": "My calls today",
       "campaigns": "Campaigns",
       "performance": "Agent performance",
-      "staff": "Full report"
+      "staff": "Full report",
+      "meetings": "Meetings & tour"
     },
     "urgent": "Urgent",
     "attempt": "Attempt {{n}}",
@@ -4610,6 +4647,22 @@
       "saved": "The number was added and saved to the student's record.",
       "hint": "The number is saved to the student's record automatically and shows in every list.",
       "hintLead": "The number is saved to the new customer's file automatically."
+    },
+    "groups": {
+      "title": "Call groups — press a group to see it alone",
+      "all": "All groups",
+      "count": "due now · {{open}} open",
+      "absence": "Absence calls",
+      "collection": "Fee collection calls",
+      "noshow": "New customers who missed the visit",
+      "visited": "New customers who visited, not registered",
+      "meeting": "Missed parents’ meetings",
+      "support": "Support programmes (consent & pledge)",
+      "registration": "Registration calls",
+      "followup": "General follow-up",
+      "own": "Group of its own",
+      "category": "Call type (the agent’s group)",
+      "categoryHint": "Campaigns of one type are shown together. “Group of its own” is shown alone (collection and absence are also recognised from the campaign title)."
     }
   },
   "spedForm": {
@@ -8723,5 +8776,31 @@
     "noneHere": "None.",
     "quiet": "No visits, and no open or scheduled meetings.",
     "more": "Showing {{shown}} of {{total}}."
+  },
+  "visitMeetings": {
+    "title": "Academic, admin meetings and school tour",
+    "kind": "Type",
+    "kinds": {
+      "academic": "Academic meeting",
+      "admin": "Admin meeting",
+      "tour": "School tour"
+    },
+    "person": "Done by",
+    "met": "Met",
+    "registered": "Registered",
+    "notRegistered": "Not registered",
+    "rate": "Registration rate",
+    "visits": "Completed visits",
+    "noTour": "Visits without a tour",
+    "date": "Visit date",
+    "parent": "Parent",
+    "students": "Students",
+    "phone": "Mobile",
+    "result": "Result",
+    "enrolledStudents": "Registered students",
+    "sheetPeople": "Staff",
+    "sheetVisits": "Visit details",
+    "empty": "No meetings in this period.",
+    "note": "Completed new-customer visits in the period. “Registered” = any child of the family has a registered file by now. Press a name to see the customers."
   }
 }

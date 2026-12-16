@@ -16,6 +16,7 @@ import { inputCls, btn, Pill } from '../platform/ui';
 import PhoneLink from '../common/PhoneLink';
 import { CallSearch, ReopenCall } from './callSearch';
 import { callMatches } from '../../utils/callSearch';
+import { callGroups, callGroupOf, CALL_GROUP_STYLES } from '../../utils/callGroups';
 
 const riyadhDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(d);
 const ms = (ts) => ts?.toMillis?.() || 0;
@@ -348,6 +349,7 @@ export default function MyCallTasks() {
   const [tab, setTab] = useState('DUE');
   const [team, setTeam] = useState(null);
   const [q, setQ] = useState('');
+  const [group, setGroup] = useState(''); // '' = every group, each in its own section
   const today = riyadhDay();
 
   useEffect(() => {
@@ -406,7 +408,12 @@ export default function MyCallTasks() {
   // The search narrows every tab; finished calls are then searched in full, not only the period's.
   const searched = (list) => (q.trim() ? list.filter((x) => callMatches(x, q)) : list);
   const allFinished = q.trim() ? mine.filter((x) => x.status !== 'PENDING').sort((a, b) => ms(b.completedAt) - ms(a.completedAt)) : finished;
-  const lists = { DUE: searched(due), RETRY: searched(retry), UPCOMING: searched(upcoming), FINISHED: searched(allFinished), NOTES: searched(noted) };
+  // The groups of the open calls (and of those finished in the period, so a group done for today stays visible).
+  const groups = callGroups([...live, ...finished], campaigns);
+  const groupName = (g) => g.label || t(`callTasks.groups.${g.type}`);
+  const current = groups.find((g) => g.key === group);
+  const inGroup = (list) => (current ? list.filter((x) => callGroupOf(x, campaigns[x.campaignId]).key === current.key) : list);
+  const lists = Object.fromEntries(Object.entries({ DUE: due, RETRY: retry, UPCOMING: upcoming, FINISHED: allFinished, NOTES: noted }).map(([k, list]) => [k, inGroup(searched(list))]));
   // My indicators, the team's and my finished calls as a printable page (PDF).
   const printReport = () => {
     const e = escapeHtml;
@@ -464,6 +471,27 @@ export default function MyCallTasks() {
         <Kpi icon={AlertTriangle} label={t('callTasks.my.k.late')} value={late} tone={late ? 'text-rose-700' : 'text-slate-900'} />
       </div>
 
+      {groups.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-sm font-bold text-slate-800">{t('callTasks.groups.title')}</p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+            {[null, ...groups].map((g) => {
+              const open = (g ? g.tasks : live).filter((x) => x.status === 'PENDING');
+              const dueNow = due.filter((x) => !g || g.tasks.includes(x)).length;
+              const on = (current?.key || '') === (g?.key || '');
+              return (
+                <button key={g?.key || 'all'} type="button" aria-pressed={on} onClick={() => { setGroup(g?.key || ''); setTab('DUE'); }}
+                  className={`text-start rounded-2xl border-2 p-3 transition ${g ? CALL_GROUP_STYLES[g.type] : 'border-slate-300 bg-white text-slate-800'} ${on ? 'ring-2 ring-offset-1 ring-slate-700 shadow' : 'opacity-85 hover:opacity-100'}`}>
+                  <p className="text-sm font-bold leading-5 line-clamp-2">{g ? groupName(g) : t('callTasks.groups.all')}</p>
+                  <p className="text-2xl font-bold tabular-nums mt-1">{dueNow}</p>
+                  <p className="text-[11px] opacity-70">{t('callTasks.groups.count', { open: open.length })}</p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm">
         <div className="p-2 border-b border-slate-100 space-y-2">
           <CallSearch value={q} onChange={setQ} />
@@ -477,8 +505,20 @@ export default function MyCallTasks() {
             <div className="p-8 text-center text-slate-500 text-sm"><ListChecks className="w-7 h-7 mx-auto mb-2 text-emerald-500" />{tab === 'DUE' && !q.trim() ? t('callTasks.allDone') : t('callTasks.my.empty')}</div>
           ) : tab === 'FINISHED' || tab === 'NOTES' ? (
             <ul className="space-y-2">{lists[tab].slice(0, 300).map((x) => (x.status === 'PENDING' ? card(x) : <DoneRow key={x.id} task={x} campaign={campaigns[x.campaignId]} />))}</ul>
-          ) : (
+          ) : current ? (
             <ul className="space-y-2">{lists[tab].slice(0, 300).map(card)}</ul>
+          ) : (
+            // Every group in its own section.
+            <div className="space-y-4">
+              {callGroups(lists[tab].slice(0, 300), campaigns).map((g) => (
+                <section key={g.key} className="space-y-2">
+                  <p className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm font-bold ${CALL_GROUP_STYLES[g.type]}`}>
+                    <span>{groupName(g)}</span><span className="tabular-nums">{g.tasks.length}</span>
+                  </p>
+                  <ul className="space-y-2">{g.tasks.map(card)}</ul>
+                </section>
+              ))}
+            </div>
           )}
           <PriorNotesLoader ids={lists[tab].slice(0, 300).filter((x) => x.status === 'PENDING').map((x) => x.id)} onLoad={mergePrior} />
         </div>

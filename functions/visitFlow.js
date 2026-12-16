@@ -53,6 +53,27 @@ const TOUR_REASONS = ["TOUR", "FULL"];
 const CERT_STAGES = ["G10", "G11", "G12"]; // their previous certificates must be seen (check «certs»)
 
 // The checks a track needs before it can finish.
+// The academic officer's evaluation of each child met.
+const RATINGS = ["EXCELLENT", "GOOD", "FAIR", "WEAK", "ABSENT"];
+const RATING_AR = { EXCELLENT: "ممتاز", GOOD: "جيد", FAIR: "مقبول", WEAK: "يحتاج دعماً", ABSENT: "لم يحضر" };
+// The page gets this key instead of the ID number.
+const kidKey = (s) => crypto.createHash("sha1").update(String(s.nationalId || `${s.name || ""}|${s.grade || ""}`)).digest("hex").slice(0, 12);
+// The family's files of a visit, and the children the visit is about.
+async function familyFiles(db, visit) {
+  const ids = [...new Set([visit.leadId, ...(visit.relatedLeadIds || [])].filter(Boolean))];
+  const snaps = await Promise.all(ids.map((id) => db.collection("leads").doc(id).get()));
+  return snaps.filter((x) => x.exists);
+}
+async function visitKids(db, visit, files) {
+  const seen = new Map();
+  (files || await familyFiles(db, visit)).forEach((f) => (f.data().students || []).forEach((s) => {
+    const key = kidKey(s);
+    if ((!s.name && !s.grade) || seen.has(key) || (visit.kidKeys?.length && !visit.kidKeys.includes(key))) return;
+    seen.set(key, { key, name: s.name || "", grade: s.grade || "" });
+  }));
+  return [...seen.values()];
+}
+
 const checksOf = (track, needsCerts) => [...CHECKS[track], ...(track === "academic" && needsCerts ? ["certs"] : [])];
 const requiredTracks = (flow) => [...new Set([...(REASON_TRACKS[flow?.reason] || []), ...TRACKS.filter((t) => flow?.tracks?.[t]?.userId)])];
 
@@ -98,6 +119,7 @@ function flowOut(v) {
       return [t, {
         userId: x.userId, userName: x.userName || "", notifiedAt: ms(x.notifiedAt), notifiedByName: x.notifiedByName || "", notifyCount: x.notifyCount || 0, wa: x.wa?.status || "",
         ackAt: ms(x.ackAt), ackByName: x.ackByName || "", checks: x.checks || {}, comment: x.comment || "", doneAt: ms(x.doneAt), doneByName: x.doneByName || "",
+        ...(t === "academic" ? { evals: x.evals || {} } : {}),
         ...(t === "accounting" ? { payReason: x.payReason || "", result: x.result || "" } : {}),
       }];
     })),
@@ -294,7 +316,7 @@ module.exports = function visitFlowModule(d) {
       await visitRef.update({
         [`flow.tracks.${track}`]: {
           ...(same ? prev : {}), userId: target.id, userName: target.name || "", notifiedAt: now, notifiedByName: actor.name, notifyCount: (same ? prev.notifyCount || 0 : 0) + 1,
-          wa: { status: wa.status, at: wa.at, ...(wa.error ? { error: wa.error } : {}) }, ...(same ? {} : { ackAt: null, ackByName: "", checks: {}, comment: "" }),
+          wa: { status: wa.status, at: wa.at, ...(wa.error ? { error: wa.error } : {}) }, ...(same ? {} : { ackAt: null, ackByName: "", checks: {}, comment: "", evals: {} }),
         },
         updatedAt: now,
       });
@@ -313,7 +335,7 @@ module.exports = function visitFlowModule(d) {
       return { ok: true };
     }
 
-    if (action === "check" || action === "comment" || action === "done" || action === "reopen") {
+    if (action === "evaluate" || action === "check" || action === "comment" || action === "done" || action === "reopen") {
       const x = needTrack();
       if (!canAct(track)) throw new HttpsError("permission-denied", "هذه المقابلة للمسؤول الذي وصله الإشعار.");
       const base = { [`flow.tracks.${track}.ackAt`]: x.ackAt || now, [`flow.tracks.${track}.ackByName`]: x.ackAt ? x.ackByName || "" : actor.name, updatedAt: now };
@@ -324,6 +346,14 @@ module.exports = function visitFlowModule(d) {
       }
       if (x.doneAt) throw new HttpsError("failed-precondition", "أنهيتَ هذه المقابلة — أعد فتحها للتعديل.");
       if (track === "accounting") throw new HttpsError("failed-precondition", "سجّل مقابلة المحاسبة بسببها ونتيجتها.");
+      if (action === "evaluate") {
+        if (track !== "academic") throw new HttpsError("invalid-argument", "تقييم الطلاب للمسؤول الأكاديمي.");
+        const kid = (await visitKids(db, visit)).find((k) => k.key === dd.key);
+        if (!kid) throw new HttpsError("invalid-argument", "الطالب غير موجود في هذه الزيارة (حدّث الصفحة).");
+        if (dd.rating && !RATINGS.includes(dd.rating)) throw new HttpsError("invalid-argument", "تقييم غير صالح.");
+        await visitRef.update({ ...base, [`flow.tracks.academic.evals.${kid.key}`]: { rating: dd.rating || "", note: str(dd.note, 300), name: kid.name, grade: kid.grade } });
+        return { ok: true };
+      }
       if (action === "check") {
         const key = String(dd.key || "");
         if (!checksOf(track, flow.needsCerts).includes(key)) throw new HttpsError("invalid-argument", "بند غير صالح.");
@@ -337,6 +367,10 @@ module.exports = function visitFlowModule(d) {
       // done
       const comment = dd.text != null ? str(dd.text, 1000) : x.comment || "";
       if (track === "academic" && comment.trim().length < 3) throw new HttpsError("invalid-argument", "اكتب تعليق الأكاديمي عن المقابلة.");
+      if (track === "academic") {
+        const left = (await visitKids(db, visit)).filter((k) => !x.evals?.[k.key]?.rating);
+        if (left.length) throw new HttpsError("failed-precondition", `قيّم كل طالب قبل إنهاء المقابلة: ${left.map((k) => k.name || k.grade).join("، ")}`);
+      }
       await visitRef.update({ ...base, [`flow.tracks.${track}.comment`]: comment, [`flow.tracks.${track}.doneAt`]: now, [`flow.tracks.${track}.doneByName`]: actor.name });
       const after = { ...flow, tracks: { ...flow.tracks, [track]: { ...x, doneAt: now } } };
       if (requiredTracks(after).every((t) => after.tracks?.[t]?.doneAt)) {
@@ -367,6 +401,16 @@ module.exports = function visitFlowModule(d) {
       const academic = a ? { id: a.userId, name: a.userName || "", note: a.comment || "", at: a.doneAt, byName: a.doneByName || "", byId: null } : null;
       const metBy = [a, m, c].filter(Boolean).map((x) => ({ id: x.userId, name: x.userName || "" }));
       const academicSkipped = skip ? { byName: actor.name, byId: uid, at: now } : null;
+      // Each child's evaluation is written on the file first: the files are split per child when the visit ends.
+      const evals = a?.evals || {};
+      const rated = Object.values(evals).filter((e) => e.rating);
+      if (rated.length) {
+        for (const f of await familyFiles(db, visit)) {
+          const students = f.data().students || [];
+          if (!students.some((s) => evals[kidKey(s)]?.rating)) continue;
+          await f.ref.update({ students: students.map((s) => { const e = evals[kidKey(s)]; return e?.rating ? { ...s, evaluation: { rating: e.rating, note: e.note || "", byName: a.userName || "", at: now } } : s; }) });
+        }
+      }
       await applyLeadVisitOutcome(visitRef, visit, "ATTENDED", actor, { metBy, academic, academicSkipped, note: "", log: false });
       await visitRef.update({ "flow.doneAt": now, "flow.doneByName": actor.name });
       // The parent's thank-you + rating message; never blocks finishing.
@@ -376,7 +420,9 @@ module.exports = function visitFlowModule(d) {
         const part = (x, track) => `${track === "academic" ? "المقابلة الأكاديمية" : "المقابلة الإدارية"} (${x.userName}): ${x.comment || "تمّت المقابلة"}`;
         const lines = [
           `نتيجة زيارة العميل الجديد — ${REASON_AR[flow.reason]}`,
-          ...(a ? [part(a, "academic")] : []), ...(m ? [part(m, "admin")] : []),
+          ...(a ? [part(a, "academic")] : []),
+          ...rated.map((e) => `تقييم ${e.name || e.grade}${e.name && e.grade ? ` (${e.grade})` : ""}: ${RATING_AR[e.rating]}${e.note ? ` — ${e.note}` : ""}`),
+          ...(m ? [part(m, "admin")] : []),
           ...(c ? [`مقابلة المحاسبة (${c.userName}): ${PAY_REASON_AR[c.payReason] || ""} — ${PAY_RESULT_AR[c.result] || ""}${c.comment ? ` — ${c.comment}` : ""}`] : []),
           ...(visit.tourGuide ? [`القائم بالجولة المدرسية: ${visit.tourGuide}`] : visit.tourGuideSkip?.reason ? [`لا يوجد قائم بالجولة — السبب: ${visit.tourGuideSkip.reason}`] : []),
           ...(skip ? [`تم تخطّي المقابلة الأكاديمية بقرار ${actor.name}`] : []),
@@ -527,3 +573,6 @@ module.exports.CHECKS = CHECKS;
 module.exports.PARENT_LINE = PARENT_LINE;
 module.exports.flowOut = flowOut;
 module.exports.staffPool = staffPool;
+module.exports.kidKey = kidKey;
+module.exports.visitKids = visitKids;
+module.exports.RATINGS = RATINGS;

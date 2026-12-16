@@ -5399,7 +5399,7 @@ exports.submitLeadInquiry = onCall(async (request) => {
         queueNo, queueDay: today,
         type: "VISIT", at: now, dayKey: today, branch, host: "", notes, leadId: lead.ref.id, leadCode: lead.code, parentName: lead.parentName, phone: lead.phone, students, grades,
         assignedToName: lead.lead.assignedToName || "", enrollFor: lead.enrollFor || lead.lead.enrollFor || "", status: "SCHEDULED", appointmentId: null, source: "BRANCH_LINK", walkIn: true, reminderCount: 0,
-        ...(inquiry ? { flow: inquiryFlow(now) } : {}), ...(familyIds.length > 1 ? { relatedLeadIds: familyIds.filter((id) => id !== lead.ref.id) } : {}), createdAt: now, createdByName: "ولي الأمر (رابط الفرع)", updatedAt: now,
+        ...(inquiry ? { flow: inquiryFlow(now) } : {}), ...(familyIds.length > 1 ? { relatedLeadIds: familyIds.filter((id) => id !== lead.ref.id) } : {}), ...(lead.returning ? { kidKeys: lead.students.map(visitFlowModule.kidKey) } : {}), createdAt: now, createdByName: "ولي الأمر (رابط الفرع)", updatedAt: now,
       });
       // A booked appointment stays the file's next visit.
       if (!later) await lead.ref.update({ visitAt: now, nextVisitId: visitRef.id, updatedAt: now });
@@ -5704,11 +5704,19 @@ exports.listBranchLeadVisits = onCall(async (request) => {
     const before = filesOf(v).flatMap((id) => attendedOf[id] || []).filter((a) => a.id !== v.id && (v.status !== "ATTENDED" || a.at < mine));
     prior[v.id] = { count: before.length, lastAt: before.length ? Math.max(...before.map((a) => a.at)) : null };
   }
+  // The children of the visits being met now (and the last two days), for the academic's evaluation.
+  const kidsOf = {};
+  for (const v of seen.filter((x) => x.leadId && (x.status === "ARRIVED" || (x.status === "ATTENDED" && x.dayKey >= riyadhDay(-1))))) {
+    kidsOf[v.id] = await visitFlowModule.visitKids(db, v);
+  }
+  const guides = (await db.collection("platformSettings").doc("main").get()).data()?.tourGuides || [];
+  // «القائمون بالجولة المدرسية» of a branch (platform settings).
+  const guidesOf = (b) => guides.filter((g) => g?.name && (!g.branch || g.branch === b)).map((g) => str(g.name, 80));
   return {
     platform, staff,
     visits: seen
       .map((v) => ({
-        queueNo: v.queueNo || null, prior: prior[v.id] || null,
+        queueNo: v.queueNo || null, prior: prior[v.id] || null, kids: kidsOf[v.id] || [], guides: guidesOf(v.branch),
         tourGuideSkip: v.tourGuideSkip?.reason ? { reason: v.tourGuideSkip.reason, byName: v.tourGuideSkip.byName || "" } : null,
         walkIn: v.walkIn === true, flow: visitFlowModule.flowOut(v), tourGuide: v.tourGuide || "", academicSkipped: v.academicSkipped ? { byName: v.academicSkipped.byName || "" } : null,
         can: { override: canOverrideVisit(u), manage: flowManager(u, v.branch), academic: platform || v.flow?.tracks?.academic?.userId === uid || (u.isPrincipal === true && coversBranch(u, v.branch)), admin: platform || v.flow?.tracks?.admin?.userId === uid || (u.isPrincipal === true && coversBranch(u, v.branch)), accounting: hasPage(u, "accounting") || v.flow?.tracks?.accounting?.userId === uid },
@@ -7243,6 +7251,8 @@ exports.issueTripInvoice = onCall(async (request) => {
 // agent (dueDay). recordCallResult saves each attempt, retries unanswered
 // calls, and every attempt is checked against Bevatel's outbound calls to
 // the parent's number (verifyCallTask, after each Bevatel sync).
+// The campaign types the supervisor may pick (src/utils/callGroups.js).
+const CALL_CATEGORIES = ["COLLECTION", "ABSENCE", "REGISTRATION", "FOLLOWUP"];
 const CALL_RESULTS = ["ANSWERED", "NO_ANSWER", "WRONG_NUMBER", "CALLBACK"];
 // Why a call made by the system was made (a school programmes absence, a
 // missed parents' meeting…): its own `reason`, or (older ones) the file's
@@ -7454,6 +7464,7 @@ exports.saveCallCampaign = onCall({ timeoutSeconds: 300, memory: "1GiB" }, async
   }));
   if (distribution === "AUTO") dealCallTasks(tasks, agents, { startDay, quota });
   await campRef.set({
+    category: CALL_CATEGORIES.includes(d.category) ? d.category : "",
     title, goal: str(d.goal, 500), script: str(d.script, 3000), outcomes, priority, status: "ACTIVE", startDay, endDay, dailyQuota: quota, distribution,
     agents: agents.map((a) => a.id), agentNames: Object.fromEntries(agents.map((a) => [a.id, a.name || ""])), branches,
     targetLabel: str(d.targetLabel, 200), ...(t.columns?.length ? { fileColumns: t.columns } : {}), createdBy: caller.uid, createdByName: caller.name || "", createdAt: now, updatedAt: now,
@@ -7716,6 +7727,7 @@ exports.updateCallCampaign = onCall({ timeoutSeconds: 300, memory: "512MiB" }, a
   const priority = d.priority === "URGENT" ? "URGENT" : "NORMAL";
   const outcomes = [...new Set((Array.isArray(d.outcomes) ? d.outcomes : []).map((o) => str(o, 60)).filter(Boolean))].slice(0, 12);
   const patch = { title, goal: str(d.goal, 500), script: str(d.script, 3000), outcomes, priority, endDay, dailyQuota: quota, updatedAt: Timestamp.now(), updatedBy: caller.uid };
+  if (typeof d.category === "string") patch.category = CALL_CATEGORIES.includes(d.category) ? d.category : "";
   let agents = null;
   if (Array.isArray(d.agents)) {
     const wanted = new Set(d.agents.map(String));
@@ -7878,8 +7890,12 @@ exports.recordCallResult = onCall(async (request) => {
   if (k.support && supportHooks) await supportHooks.onCallResult({ id: ref.id, ...k }, entry, caller).catch((err) => console.error("support call result", err));
   // A new customer who missed the visit: the call's result goes on the lead's file.
   if (k.lead?.leadId) {
-    const label = { ANSWERED: `تم الرد${entry.outcome ? ` — ${entry.outcome}` : ""}`, NO_ANSWER: "لم يرد", WRONG_NUMBER: "رقم غير صحيح", CALLBACK: "طلب معاودة الاتصال" }[result] || result;
-    await db.collection("leads").doc(k.lead.leadId).collection("activity").add({ type: result === "NO_ANSWER" ? "NO_ANSWER" : "CALL", text: `اتصال متابعة بعد عدم حضور الزيارة: ${label}${entry.note ? ` — ${entry.note}` : ""}`, byName: caller.name || "", byId: caller.uid, at: now }).catch((err) => console.error("lead call activity", err.message));
+    const label = { ANSWERED: `تم الرد${entry.outcome ? ` — ${entry.outcome}` : ""}`, NO_ANSWER: "لم يرد", WRONG_NUMBER: "رقم غير صحيح", CALLBACK: "معاودة الاتصال مرة أخرى" }[result] || result;
+    const about = k.lead.kind === "VISITED" ? "اتصال متابعة بعد الزيارة" : "اتصال متابعة بعد عدم حضور الزيارة";
+    const leadRef = db.collection("leads").doc(k.lead.leadId);
+    // viaTask: the daily calls report already counts it from the call task itself.
+    await leadRef.collection("activity").add({ type: ["NO_ANSWER", "CALLBACK"].includes(result) ? result : "CALL", text: `${about}: ${label}${entry.note ? ` — ${entry.note}` : ""}`, byName: caller.name || "", byId: caller.uid, at: now, viaTask: true }).catch((err) => console.error("lead call activity", err.message));
+    if (["ANSWERED", "CALLBACK"].includes(result)) await leadRef.update({ lastContactAt: now }).catch(() => {});
   }
   return { ok: true, status: update.status || "PENDING" };
 });
@@ -7974,24 +7990,41 @@ async function addLeadNoShowCallTasks(visits) {
     return true;
   });
   if (!fresh.length) return [];
-  const campRef = db.collection("callCampaigns").doc(NOSHOW_CAMPAIGN);
+  const today = riyadhDay();
+  const now = Timestamp.now();
+  return putLeadCallTasks({
+    campaignId: NOSHOW_CAMPAIGN, title: "عملاء جدد لم يحضروا الزيارة",
+    goal: "التواصل مع أولياء أمور العملاء الجدد الذين حجزوا موعد زيارة للمدرسة ولم يحضروا، ومعرفة السبب وإعادة حجز موعد مناسب.",
+    script: "السلام عليكم، معكم مدارس المكتشف العالمية. كان لكم موعد لزيارة المدرسة ولم نتشرف بحضوركم؛ أردنا الاطمئنان وسؤالكم إن كان يناسبكم موعد آخر. موعد الزيارة السابق موضّح في بيانات الاتصال.",
+    outcomes: NOSHOW_CALL_OUTCOMES, targetLabel: "العملاء الجدد — لم يحضروا (تلقائي)", fileColumns: ["سبب الاتصال", "موعد الزيارة", "الطلاب", "رقم الملف"], kind: "leadNoShow",
+    notice: "اتصالات عملاء جدد لم يحضروا",
+    tasks: fresh.map((v) => ({
+      id: `noshow_${v.id}`, reason: "حجز زيارة ولم يحضر", priority: "NORMAL", phone: callPhone(v.phone), branch: v.branch || "",
+      studentId: "", studentIds: [], studentName: v.parentName || "ولي أمر", grade: v.students || "",
+      fileData: [{ name: v.parentName || "ولي أمر", data: { "سبب الاتصال": "حجز زيارة ولم يحضر", "موعد الزيارة": v.at?.toMillis ? formatRiyadh(v.at.toMillis()) : "", "الطلاب": v.students || "", "رقم الملف": v.leadCode || "" } }],
+      lead: { leadId: v.leadId, visitId: v.id },
+      status: "PENDING", assignedTo: null, assignedName: "", dueDay: today, dueAt: null, attempts: 0, noAnswerCount: 0, history: [], verifyPending: false, createdAt: now,
+    })),
+  });
+}
+
+// The calls of a standing new-customers campaign: dealt to the campaign's agents
+// (those the owner set up as call agents) covering the branch, due today; with
+// none they wait unassigned for the call supervisor.
+async function putLeadCallTasks({ campaignId, title: defaultTitle, goal, script, outcomes, targetLabel, fileColumns, kind, notice, tasks }) {
+  if (!tasks.length) return [];
+  const campRef = db.collection("callCampaigns").doc(campaignId);
   const camp = (await campRef.get()).data();
   const wanted = camp?.agents || [];
   const users = await loadActiveUsers();
   const agents = users.filter((u) => (wanted.length ? wanted.includes(u.id) : u.callRoles?.agent === true) && callRoleOf(u, "agent"));
   const today = riyadhDay();
   const now = Timestamp.now();
-  const title = camp?.title || "عملاء جدد لم يحضروا الزيارة";
-  const noShowEnd = `${Number(today.slice(0, 4)) + 1}-12-31`;
-  const tasks = fresh.map((v) => ({
-    id: `noshow_${v.id}`, campaignId: NOSHOW_CAMPAIGN, campaignTitle: title, reason: "حجز زيارة ولم يحضر", priority: "NORMAL", phone: callPhone(v.phone), branch: v.branch || "",
-    studentId: "", studentIds: [], studentName: v.parentName || "ولي أمر", grade: v.students || "",
-    fileData: [{ name: v.parentName || "ولي أمر", data: { "سبب الاتصال": "حجز زيارة ولم يحضر", "موعد الزيارة": v.at?.toMillis ? formatRiyadh(v.at.toMillis()) : "", "الطلاب": v.students || "", "رقم الملف": v.leadCode || "" } }],
-    lead: { leadId: v.leadId, visitId: v.id },
-    status: "PENDING", assignedTo: null, assignedName: "", dueDay: today, dueAt: null, attempts: 0, noAnswerCount: 0, history: [], verifyPending: false, createdAt: now,
-  }));
+  const title = camp?.title || defaultTitle;
+  const endDay = `${Number(today.slice(0, 4)) + 1}-12-31`;
+  tasks.forEach((x) => Object.assign(x, { campaignId, campaignTitle: title }));
   if (agents.length) {
-    const pending = await db.collection("callTasks").where("campaignId", "==", NOSHOW_CAMPAIGN).where("status", "==", "PENDING").get();
+    const pending = await db.collection("callTasks").where("campaignId", "==", campaignId).where("status", "==", "PENDING").get();
     const load = {};
     pending.docs.forEach((x) => { const a = x.data().assignedTo; if (a) load[a] = (load[a] || 0) + 1; });
     dealCallTasks(tasks, agents, { startDay: today, quota: 100000, existing: load });
@@ -8000,18 +8033,16 @@ async function addLeadNoShowCallTasks(visits) {
   const unassigned = tasks.filter((x) => !x.assignedTo).length;
   if (!camp) {
     await campRef.set({
-      title, goal: "التواصل مع أولياء أمور العملاء الجدد الذين حجزوا موعد زيارة للمدرسة ولم يحضروا، ومعرفة السبب وإعادة حجز موعد مناسب.",
-      script: "السلام عليكم، معكم مدارس المكتشف العالمية. كان لكم موعد لزيارة المدرسة ولم نتشرف بحضوركم؛ أردنا الاطمئنان وسؤالكم إن كان يناسبكم موعد آخر. موعد الزيارة السابق موضّح في بيانات الاتصال.",
-      outcomes: NOSHOW_CALL_OUTCOMES, priority: "NORMAL", status: "ACTIVE", startDay: today, endDay: noShowEnd, dailyQuota: 100,
+      title, goal, script, outcomes, priority: "NORMAL", status: "ACTIVE", startDay: today, endDay, dailyQuota: 100,
       distribution: agents.length ? "AUTO" : "MANUAL", agents: agents.map((a) => a.id), agentNames: Object.fromEntries(agents.map((a) => [a.id, a.name || ""])), branches,
-      targetLabel: "العملاء الجدد — لم يحضروا (تلقائي)", fileColumns: ["سبب الاتصال", "موعد الزيارة", "الطلاب", "رقم الملف"], source: { kind: "leadNoShow" },
+      targetLabel, fileColumns, source: { kind },
       createdBy: "", createdByName: "النظام", createdAt: now, updatedAt: now,
       counts: { total: tasks.length, pending: tasks.length, done: 0, answered: 0, noAnswer: 0, wrong: 0, failed: 0, unassigned }, outcomeCounts: {},
     });
   } else {
     await campRef.set({
       counts: { total: FieldValue.increment(tasks.length), pending: FieldValue.increment(tasks.length), unassigned: FieldValue.increment(unassigned) },
-      ...(branches.length ? { branches: FieldValue.arrayUnion(...branches) } : {}), ...((camp.endDay || "") < noShowEnd ? { endDay: noShowEnd } : {}), status: "ACTIVE", updatedAt: now,
+      ...(branches.length ? { branches: FieldValue.arrayUnion(...branches) } : {}), ...((camp.endDay || "") < endDay ? { endDay } : {}), status: "ACTIVE", updatedAt: now,
     }, { merge: true });
   }
   const batch = db.batch();
@@ -8020,9 +8051,77 @@ async function addLeadNoShowCallTasks(visits) {
   const perAgent = {};
   tasks.forEach((x) => { if (x.assignedTo) perAgent[x.assignedTo] = (perAgent[x.assignedTo] || 0) + 1; });
   for (const [uid, n] of Object.entries(perAgent)) {
-    await notifyUsers([uid], { title: "اتصالات عملاء جدد لم يحضروا", body: `أُسند إليك ${n} اتصالاً لليوم.`, complaintId: campRef.id, type: "CALL_ASSIGNED" }).catch(() => {});
+    await notifyUsers([uid], { title: notice, body: `أُسند إليك ${n} اتصالاً لليوم.`, complaintId: campRef.id, type: "CALL_ASSIGNED" }).catch(() => {});
   }
   return tasks.map((x) => x.id);
+}
+
+// New customers who visited and have not registered: one call for the visit, the
+// morning after it (visits of the last two weeks), in callCampaigns/leads_visited.
+// A family is skipped when every child's file is closed (enrolled / lost / not
+// qualified) or a call to the same mobile is still open. An untried call whose
+// family has since registered is taken off the list.
+const VISITED_CAMPAIGN = "leads_visited";
+const VISITED_CALL_OUTCOMES = ["سيكمل التسجيل", "يحتاج معلومات عن الرسوم", "ما زال يفكر", "غير مهتم", "سجّل في مدرسة أخرى", "أخرى"];
+async function addLeadVisitedCallTasks() {
+  const today = riyadhDay();
+  const [snap, campaignTasks] = await Promise.all([
+    db.collection("leadVisits").where("dayKey", ">=", riyadhDay(-14)).get(),
+    db.collection("callTasks").where("campaignId", "==", VISITED_CAMPAIGN).get(),
+  ]);
+  const leadCache = new Map();
+  const leadOf = async (id) => {
+    if (!leadCache.has(id)) leadCache.set(id, (await db.collection("leads").doc(id).get()).data() || null);
+    return leadCache.get(id);
+  };
+  // Is any child of the family still to be registered?
+  const stillOpen = async (ids) => {
+    const all = new Set(ids.filter(Boolean));
+    for (const id of [...all]) ((await leadOf(id))?.siblings || []).forEach((x) => all.add(x.id));
+    for (const id of all) { const l = await leadOf(id); if (l && leadIsOpen(l)) return true; }
+    return false;
+  };
+
+  let removed = 0;
+  let removedUnassigned = 0;
+  const openPhones = new Set();
+  for (const x of campaignTasks.docs) {
+    const k = x.data();
+    if (k.status !== "PENDING") continue;
+    if (!k.attempts && !(k.history || []).length && !(await stillOpen([k.lead?.leadId, ...(k.lead?.relatedLeadIds || [])]))) {
+      await x.ref.delete();
+      removed++;
+      if (!k.assignedTo) removedUnassigned++;
+    } else openPhones.add(k.phone);
+  }
+  if (removed) await db.collection("callCampaigns").doc(VISITED_CAMPAIGN).set({ counts: { total: FieldValue.increment(-removed), pending: FieldValue.increment(-removed), unassigned: FieldValue.increment(-removedUnassigned) }, updatedAt: Timestamp.now() }, { merge: true });
+
+  const had = new Set(campaignTasks.docs.map((x) => x.id));
+  const visits = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+    .filter((v) => v.status === "ATTENDED" && v.leadId && v.dayKey < today && !had.has(`visited_${v.id}`))
+    .sort((a, b) => b.dayKey.localeCompare(a.dayKey));
+  const now = Timestamp.now();
+  const tasks = [];
+  for (const v of visits) {
+    const phone = callPhone(v.phone);
+    if (!/^05\d{8}$/.test(phone) || openPhones.has(phone) || !(await stillOpen([v.leadId, ...(v.relatedLeadIds || [])]))) continue;
+    openPhones.add(phone);
+    const met = v.metByName || v.academicMet?.name || "";
+    tasks.push({
+      id: `visited_${v.id}`, reason: "زار المدرسة ولم يسجل", priority: "NORMAL", phone, branch: v.branch || "",
+      studentId: "", studentIds: [], studentName: v.parentName || "ولي أمر", grade: v.students || "",
+      fileData: [{ name: v.parentName || "ولي أمر", data: { "سبب الاتصال": "زار المدرسة ولم يسجل", "تاريخ الزيارة": v.dayKey, "الطلاب": v.students || "", ...(met ? { "قابلهم": met } : {}), "رقم الملف": v.leadCode || "" } }],
+      lead: { leadId: v.leadId, visitId: v.id, kind: "VISITED", ...(v.relatedLeadIds?.length ? { relatedLeadIds: v.relatedLeadIds } : {}) },
+      status: "PENDING", assignedTo: null, assignedName: "", dueDay: today, dueAt: null, attempts: 0, noAnswerCount: 0, history: [], verifyPending: false, createdAt: now,
+    });
+  }
+  return putLeadCallTasks({
+    campaignId: VISITED_CAMPAIGN, title: "عملاء جدد زاروا ولم يسجلوا",
+    goal: "متابعة أولياء الأمور الذين زاروا المدرسة ولم يكملوا التسجيل، ومعرفة ما يحتاجونه لإتمامه.",
+    script: "السلام عليكم، معكم مدارس المكتشف العالمية. سعدنا بزيارتكم، وأحببنا الاطمئنان: هل لديكم استفسار نساعدكم فيه لاستكمال التسجيل؟ تاريخ الزيارة موضّح في بيانات الاتصال.",
+    outcomes: VISITED_CALL_OUTCOMES, targetLabel: "العملاء الجدد — زاروا ولم يسجلوا (تلقائي)", fileColumns: ["سبب الاتصال", "تاريخ الزيارة", "الطلاب", "قابلهم", "رقم الملف"], kind: "leadVisited",
+    notice: "اتصالات عملاء زاروا ولم يسجلوا", tasks,
+  });
 }
 
 // Every morning (Sunday–Thursday): visits booked in the last week that are
@@ -8039,6 +8138,8 @@ exports.leadNoShowCalls = onSchedule({ schedule: "30 8 * * 0-4", timeZone: "Asia
   const added = [];
   for (let i = 0; i < due.length; i += 100) added.push(...await addLeadNoShowCallTasks(due.slice(i, i + 100)));
   console.log("lead no-show calls", due.length, added.length);
+  // The same morning: those who visited and have not registered.
+  console.log("lead visited calls", (await addLeadVisitedCallTasks()).length);
 });
 
 // Another number for the parent, added by the agent on a call (the registered
@@ -9223,3 +9324,8 @@ const joinAssist = require("./joinAssist")({
   getToken: async () => (await applicationDefault().getAccessToken()).access_token,
 });
 Object.assign(exports, joinAssist.exports);
+
+// Contacts per new customer, and who met / toured the visiting families.
+Object.assign(exports, require("./leadReports")({
+  db, HttpsError, onCall, hasPage, callRoleOf,
+}));

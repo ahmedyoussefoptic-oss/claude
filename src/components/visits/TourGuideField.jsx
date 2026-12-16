@@ -16,6 +16,9 @@ export default function TourGuideField({ v, onChanged, required = false }) {
   const [reason, setReason] = useState(v.tourGuideSkip?.reason || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // The branch's list (platform settings); «another name» keeps typing by hand possible.
+  const guides = v.guides || [];
+  const [other, setOther] = useState(!!v.tourGuide && !guides.includes(v.tourGuide));
   const save = async (e) => {
     e.stopPropagation();
     setBusy(true);
@@ -37,7 +40,14 @@ export default function TourGuideField({ v, onChanged, required = false }) {
       {editing ? (
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
-            {!noGuide && <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus placeholder={t('branchVisits.tourGuide.placeholder')} className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white min-w-[12rem]" />}
+            {!noGuide && guides.length > 0 && (
+              <select value={other ? '__other' : name} autoFocus onChange={(e) => { const x = e.target.value; setOther(x === '__other'); setName(x === '__other' ? '' : x); }} className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white min-w-[12rem]">
+                <option value="">{t('branchVisits.tourGuide.pick')}</option>
+                {guides.map((g) => <option key={g} value={g}>{g}</option>)}
+                <option value="__other">{t('branchVisits.tourGuide.other')}</option>
+              </select>
+            )}
+            {!noGuide && (other || !guides.length) && <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus placeholder={t('branchVisits.tourGuide.placeholder')} className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white min-w-[12rem]" />}
             <label className="flex items-center gap-1.5 text-slate-600 cursor-pointer"><input type="checkbox" checked={noGuide} onChange={(e) => setNoGuide(e.target.checked)} />{t('branchVisits.tourGuide.noGuide')}</label>
           </div>
           {noGuide && <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} autoFocus placeholder={t('branchVisits.tourGuide.reasonPh')} className="w-full px-2.5 py-1.5 border border-amber-300 rounded-lg text-xs bg-amber-50/50" />}

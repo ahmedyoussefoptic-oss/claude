@@ -38,7 +38,7 @@ export const INTEREST_STYLES = {
 // What the family registers for (leads.enrollFor). Mirrored in functions/index.js.
 export const ENROLL_FOR = ['TERM2', 'NEXT_YEAR'];
 export const ENROLL_FOR_STYLES = { TERM2: 'bg-orange-50 text-orange-800 border-orange-200', NEXT_YEAR: 'bg-teal-50 text-teal-800 border-teal-200' };
-export const ACTIVITY_TYPES = ['CALL', 'WHATSAPP', 'VISIT', 'NOTE', 'NO_ANSWER'];
+export const ACTIVITY_TYPES = ['CALL', 'WHATSAPP', 'VISIT', 'NOTE', 'NO_ANSWER', 'CALLBACK'];
 export const TEST_RESULTS = ['ACCEPTED', 'CONDITIONAL', 'REJECTED'];
 export const LEAD_DOCUMENTS = ['nationalId', 'birthCertificate', 'vaccination', 'lastCertificate'];
 export const STAGE_COLORS = {

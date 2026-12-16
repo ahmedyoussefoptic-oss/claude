@@ -106,7 +106,7 @@ module.exports = function leadAssignModule(d) {
   // the files' timelines since `since` (same counting as the daily calls report:
   // a press on the call / WhatsApp button counts once when no result is written),
   // and where their files stand now.
-  const TOUCHES = ["CALL", "NO_ANSWER", "WHATSAPP", "DIAL", "WA_OPEN"];
+  const TOUCHES = ["CALL", "NO_ANSWER", "CALLBACK", "WHATSAPP", "DIAL", "WA_OPEN"];
   const presses = (list) => list.reduce((acc, at) => (at - acc.last >= 120000 ? { n: acc.n + 1, last: at } : acc), { n: 0, last: 0 }).n;
   out.enrollCsPerformance = onCall({ timeoutSeconds: 120 }, async (request) => {
     await ownerCaller(request, "leads");
@@ -146,8 +146,9 @@ module.exports = function leadAssignModule(d) {
           const of = (type) => list.filter((x) => x.type === type);
           const answered = of("CALL").length;
           const noAnswer = of("NO_ANSWER").length;
-          const unlogged = Math.max(0, presses(of("DIAL").map((x) => ms(x.at))) - answered - noAnswer);
-          r.answered += answered; r.noAnswer += noAnswer; r.unlogged += unlogged; r.attempts += answered + noAnswer + unlogged;
+          const callback = of("CALLBACK").length;
+          const unlogged = Math.max(0, presses(of("DIAL").map((x) => ms(x.at))) - answered - noAnswer - callback);
+          r.answered += answered; r.noAnswer += noAnswer; r.unlogged += unlogged; r.attempts += answered + noAnswer + callback + unlogged;
           r.whatsapp += Math.max(of("WHATSAPP").length, presses(of("WA_OPEN").map((x) => ms(x.at))));
           r.apiMessages += of("WHATSAPP").filter((x) => x.api === true).length;
           r.filesTouched++;

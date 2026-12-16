@@ -87,7 +87,7 @@ module.exports = function callReportModule(d) {
   // Staff entries on a file's timeline today: a written result (CALL = they
   // answered, NO_ANSWER), a WhatsApp, or only a press on the call / WhatsApp
   // button (DIAL / WA_OPEN). A press with its result written counts once.
-  const TOUCHES = ["CALL", "NO_ANSWER", "WHATSAPP", "DIAL", "WA_OPEN"];
+  const TOUCHES = ["CALL", "NO_ANSWER", "CALLBACK", "WHATSAPP", "DIAL", "WA_OPEN"];
   const presses = (list) => list.reduce((acc, at) => (at - acc.last >= 120000 ? { n: acc.n + 1, last: at } : acc), { n: 0, last: 0 }).n;
   // The staff entries on the new customers' files between two moments: one row
   // per file and person.
@@ -103,7 +103,7 @@ module.exports = function callReportModule(d) {
     for (let i = 0; i < files.length; i += 20) {
       await Promise.all(files.slice(i, i + 20).map(async (file) => {
         const acts = (await leads.doc(file.id).collection("activity").where("at", ">=", since).get()).docs
-          .map((x) => x.data()).filter((x) => x.byId && TOUCHES.includes(x.type) && ms(x.at) < end).sort((x, y) => ms(x.at) - ms(y.at));
+          .map((x) => x.data()).filter((x) => x.byId && !x.viaTask && TOUCHES.includes(x.type) && ms(x.at) < end).sort((x, y) => ms(x.at) - ms(y.at));
         // One entry per person per day, so a range counts exactly as its days would one by one.
         const people = acts.reduce((m, x) => { (m[`${x.byId}|${dayOf(ms(x.at))}`] ||= []).push(x); return m; }, {});
         Object.entries(people).forEach(([key, list]) => {
@@ -111,9 +111,10 @@ module.exports = function callReportModule(d) {
           const of = (type) => list.filter((x) => x.type === type);
           const answered = of("CALL").length;
           const noAnswer = of("NO_ANSWER").length;
-          const unlogged = Math.max(0, presses(of("DIAL").map((x) => ms(x.at))) - answered - noAnswer);
+          const callback = of("CALLBACK").length;
+          const unlogged = Math.max(0, presses(of("DIAL").map((x) => ms(x.at))) - answered - noAnswer - callback);
           const whatsapp = Math.max(of("WHATSAPP").length, presses(of("WA_OPEN").map((x) => ms(x.at))));
-          rows.push({ leadId: file.id, branch: file.data().branch || "", byId, byName: list[list.length - 1].byName || "", answered, noAnswer, unlogged, whatsapp, attempts: answered + noAnswer + unlogged, day });
+          rows.push({ leadId: file.id, branch: file.data().branch || "", byId, byName: list[list.length - 1].byName || "", answered, noAnswer, unlogged, whatsapp, attempts: answered + noAnswer + callback + unlogged, day });
         });
       }));
     }
