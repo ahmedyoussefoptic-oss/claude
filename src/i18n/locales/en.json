@@ -3689,7 +3689,36 @@
     },
     "doneInquiry": "We received your inquiry. Please take a seat: reception will welcome you and you will meet the administrative officer.",
     "queueLabel": "Your queue number",
-    "queueHint": "Please keep this number; families are received in order of arrival."
+    "queueHint": "Please keep this number; families are received in order of arrival.",
+    "parentId": "Parent ID number",
+    "parentIdHint": "10 digits starting with 1 or 2",
+    "visit": {
+      "title": "Is this your first visit?",
+      "first": "First visit",
+      "before": "Visited before"
+    },
+    "lookup": {
+      "label": "Previously registered mobile or parent ID number",
+      "button": "Show my details",
+      "manual": "Fill in the form myself",
+      "notFound": "No earlier file found with this number. Check it or fill in the form below.",
+      "found": "Your details on file",
+      "lastVisit": "Last visit",
+      "pick": "Choose the children this visit is about",
+      "addChild": "Add another child",
+      "edit": "Not my details / I want to change them",
+      "submit": "Confirm and check in",
+      "pickOne": "Choose at least one student or add a child."
+    },
+    "scan": {
+      "parent": "Scan your ID with the camera",
+      "student": "Scan the student's ID with the camera",
+      "reading": "Reading the card…",
+      "done": "Card read. Check the name and ID number before sending.",
+      "checkNumber": "Check the ID number, it may have been misread.",
+      "partial": "Only part of the details was read. Fill in the rest.",
+      "failed": "Could not read the photo. Please type the details."
+    }
   },
   "ticketConvert": {
     "title": "Convert ticket to feedback",

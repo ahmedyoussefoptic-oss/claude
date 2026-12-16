@@ -2,7 +2,7 @@ const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { onDocumentUpdated, onDocumentCreated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
 const { defineSecret } = require("firebase-functions/params");
-const { initializeApp } = require("firebase-admin/app");
+const { initializeApp, applicationDefault } = require("firebase-admin/app");
 const { getFirestore, Timestamp, FieldValue, FieldPath } = require("firebase-admin/firestore");
 const { getAuth } = require("firebase-admin/auth");
 const { getMessaging } = require("firebase-admin/messaging");
@@ -5281,6 +5281,41 @@ const normalizePhone = (p) => toIntlNumber(p);
 // What the family registers for; mirrored in src/config/platform.js.
 const ENROLL_FOR_LABELS = { TERM2: "تسجيل للترم الثاني", NEXT_YEAR: "تسجيل للعام الدراسي الجديد" };
 
+// The students typed on a public form. The ID number and the previous school are required.
+function publicStudents(raw) {
+  const students = (Array.isArray(raw) ? raw : []).slice(0, 6).map((s) => ({
+    name: str(s.name, 80), nationalId: normalizeDigits(str(s.nationalId, 20)).replace(/\D/g, "").slice(0, 15), gender: s.gender === "F" ? "F" : s.gender === "M" ? "M" : "", birthDate: /^\d{4}-\d{2}-\d{2}$/.test(s.birthDate || "") ? s.birthDate : "",
+    grade: str(s.grade, 10), curriculum: str(s.curriculum, 30), currentSchool: str(s.currentSchool, 80),
+  })).filter((s) => s.name || s.grade);
+  if (students.some((s) => s.nationalId.length < 10)) throw new HttpsError("invalid-argument", "أدخل رقم هوية كل طالب (10 أرقام على الأقل).");
+  if (students.some((s) => !s.currentSchool)) throw new HttpsError("invalid-argument", "أدخل المدرسة السابقة لكل طالب.");
+  return students;
+}
+
+// «تمت الزيارة من قبل» on the branch link: the family picks its children from the
+// file it already has (and may add one). A new child joins the file of the first
+// child picked, and gets a file of its own after the visit (splitLeadSiblings).
+async function returningFamily(d) {
+  const family = await joinAssist.findFamily(d.key);
+  if (!family) throw new HttpsError("not-found", "لم نجد ملفاً سابقاً بهذا الرقم، أكمل البيانات يدوياً.");
+  const refs = Array.isArray(d.studentRefs) ? d.studentRefs : [];
+  const picked = family.students.filter((s) => refs.includes(s.ref));
+  const added = publicStudents(d.students);
+  if (!picked.length && !added.length) throw new HttpsError("invalid-argument", "اختر طالباً واحداً على الأقل.");
+  const main = picked[0]?.lead || family.leads[0];
+  const lead = main.data();
+  const joining = added.filter((a) => !family.students.some((s) => s.student.nationalId === a.nationalId));
+  const students = [...picked.map((s) => s.student), ...joining];
+  const enrollFor = Object.hasOwn(ENROLL_FOR_LABELS, d.enrollFor) ? d.enrollFor : "";
+  const now = Timestamp.now();
+  await main.ref.collection("activity").add({ type: "INQUIRY_AGAIN", text: `سجّل «تمت الزيارة من قبل» عبر رابط الفرع (${students.map((s) => s.name || s.grade).join("، ")})${enrollFor ? ` — ${ENROLL_FOR_LABELS[enrollFor]}` : ""}`, byName: "ولي الأمر (نموذج إلكتروني)", at: now });
+  await main.ref.update({
+    updatedAt: now, lastInboundAt: now, ...(enrollFor && lead.stage !== "ENROLLED" ? { enrollFor } : {}),
+    ...(joining.length ? { students: [...(lead.students || []), ...joining], ...(lead.siblingsSplit === true ? { siblingsSplit: false } : {}) } : {}),
+  });
+  return { ref: main.ref, code: lead.code, existing: true, returning: true, lead, students, parentName: lead.parentName, phone: lead.phone, enrollFor, familyIds: family.leads.map((x) => x.id) };
+}
+
 // Public inquiry form (/join): website, campaigns, branch QR, referral link.
 // One file per parent phone — a repeat inquiry is added to the existing file.
 // Opens (or finds, by phone) a new-customer file from a public form.
@@ -5288,14 +5323,9 @@ async function upsertLeadFromPublic(d, label) {
   const parentName = str(d.parentName, 80);
   const phone = normalizePhone(d.phone);
   if (!parentName || !/^9665\d{8}$/.test(phone)) throw new HttpsError("invalid-argument", "أدخل الاسم ورقم جوال سعودي صحيحاً.");
-  const students = (Array.isArray(d.students) ? d.students : []).slice(0, 6).map((s) => ({
-    name: str(s.name, 80), nationalId: normalizeDigits(str(s.nationalId, 20)).replace(/\D/g, "").slice(0, 15), gender: s.gender === "F" ? "F" : s.gender === "M" ? "M" : "", birthDate: /^\d{4}-\d{2}-\d{2}$/.test(s.birthDate || "") ? s.birthDate : "",
-    grade: str(s.grade, 10), curriculum: str(s.curriculum, 30), currentSchool: str(s.currentSchool, 80),
-  })).filter((s) => s.name || s.grade);
+  const students = publicStudents(d.students);
   if (!students.length) throw new HttpsError("invalid-argument", "أضف بيانات طالب واحد على الأقل.");
-  // رقم هوية الطالب والمدرسة السابقة إلزاميان في روابط التسجيل.
-  if (students.some((s) => s.nationalId.length < 10)) throw new HttpsError("invalid-argument", "أدخل رقم هوية كل طالب (10 أرقام على الأقل).");
-  if (students.some((s) => !s.currentSchool)) throw new HttpsError("invalid-argument", "أدخل المدرسة السابقة لكل طالب.");
+  const parentNationalId = /^[12]\d{9}$/.test(normalizeDigits(str(d.parentNationalId, 20))) ? normalizeDigits(str(d.parentNationalId, 20)) : "";
   const source = LEAD_SOURCES.includes(d.source) ? d.source : "WEBSITE";
   const enrollFor = Object.hasOwn(ENROLL_FOR_LABELS, d.enrollFor) ? d.enrollFor : "";
   const enrollText = enrollFor ? ` — ${ENROLL_FOR_LABELS[enrollFor]}` : "";
@@ -5309,12 +5339,12 @@ async function upsertLeadFromPublic(d, label) {
   if (!existing.empty) {
     const ref = existing.docs[0].ref;
     await ref.collection("activity").add({ type: "INQUIRY_AGAIN", text: `${label} (${students.map((s) => s.name || s.grade).join("، ")})${enrollText}${heardText}`, byName: "ولي الأمر (نموذج إلكتروني)", at: now });
-    await ref.update({ updatedAt: now, lastInboundAt: now, ...(heardFrom && !existing.docs[0].data().heardFrom ? { heardFrom, heardFromSub } : {}), ...(email && !existing.docs[0].data().email ? { email } : {}), ...(enrollFor && existing.docs[0].data().stage !== "ENROLLED" ? { enrollFor } : {}) });
+    await ref.update({ updatedAt: now, lastInboundAt: now, ...(heardFrom && !existing.docs[0].data().heardFrom ? { heardFrom, heardFromSub } : {}), ...(email && !existing.docs[0].data().email ? { email } : {}), ...(parentNationalId && !existing.docs[0].data().parentNationalId ? { parentNationalId } : {}), ...(enrollFor && existing.docs[0].data().stage !== "ENROLLED" ? { enrollFor } : {}) });
     return { ref, code: existing.docs[0].data().code, existing: true, lead: existing.docs[0].data(), students, parentName, phone, enrollFor };
   }
   const code = await newCode("leads", "code", "LD");
   const ref = await db.collection("leads").add({
-    code, parentName, phone, altPhone: normalizePhone(d.altPhone) || "", email, district: str(d.district, 60), preferredContact: str(d.preferredContact, 20),
+    code, parentName, parentNationalId, phone, altPhone: normalizePhone(d.altPhone) || "", email, district: str(d.district, 60), preferredContact: str(d.preferredContact, 20),
     students, branch: str(d.branch, 40), suggestedBranch: "", source, campaign: str(d.campaign, 60), referrer: str(d.ref, 60), heardFrom, heardFromSub, enrollFor,
     stage: "INQUIRY", sideStatus: null, sideReason: "", interest: "", assignedTo: null, assignedToName: "",
     nextFollowUp: Timestamp.fromMillis(Date.now() + 24 * 3600e3), stageEnteredAt: now, noAnswerCount: 0,
@@ -5332,7 +5362,8 @@ async function upsertLeadFromPublic(d, label) {
 // this branch today is the visit; otherwise one is opened (SCHEDULED, no slot).
 exports.submitLeadInquiry = onCall(async (request) => {
   const d = request.data || {};
-  const lead = await upsertLeadFromPublic(d, "استفسار من النموذج الإلكتروني");
+  const lead = d.returning === true ? await returningFamily(d) : await upsertLeadFromPublic(d, "استفسار من النموذج الإلكتروني");
+  const saidBefore = lead.returning === true || d.visitedBefore === true;
   const result = { code: lead.code, ...(lead.existing ? { existing: true } : {}) };
   const branch = str(d.branch, 40);
   if (d.walkIn !== true || d.source !== "WALK_IN" || !branch) return result;
@@ -5347,7 +5378,8 @@ exports.submitLeadInquiry = onCall(async (request) => {
     const students = studentsSummary(lead.students);
     // The grades typed now (a sibling may be new to the file) — see leadVisitFlow «reason».
     const grades = lead.students.map((s) => s.grade).filter(Boolean);
-    const allVisits = lead.existing ? (await db.collection("leadVisits").where("leadId", "==", lead.ref.id).get()).docs : [];
+    const familyIds = lead.familyIds || [lead.ref.id];
+    const allVisits = lead.existing ? (await db.collection("leadVisits").where("leadId", "in", familyIds).get()).docs : [];
     const open = allVisits.filter((x) => LEAD_VISIT_OPEN.includes(x.data().status));
     const visitedBefore = allVisits.filter((x) => x.data().status === "ATTENDED").length;
     const here = open.find((x) => x.data().branch === branch && x.data().dayKey === today);
@@ -5361,13 +5393,13 @@ exports.submitLeadInquiry = onCall(async (request) => {
       await visitRef.update({ walkIn: true, grades, updatedAt: now, ...queue, ...(inquiry && !here.data().flow?.reason ? { flow: inquiryFlow(now) } : {}) });
     } else {
       const later = open.find((x) => x.data().at?.toMillis() > Date.now())?.data();
-      const notes = !lead.existing ? "" : `له ملف سابق${later ? ` — ولديه موعد آخر: ${formatRiyadh(later.at.toMillis())}` : ""}`;
+      const notes = [saidBefore ? "أفاد ولي الأمر أنه زار من قبل" : "", !lead.existing ? "" : `له ملف سابق${later ? ` — ولديه موعد آخر: ${formatRiyadh(later.at.toMillis())}` : ""}`].filter(Boolean).join(" — ");
       queueNo = await nextQueueNo(branch, today);
       visitRef = await db.collection("leadVisits").add({
         queueNo, queueDay: today,
         type: "VISIT", at: now, dayKey: today, branch, host: "", notes, leadId: lead.ref.id, leadCode: lead.code, parentName: lead.parentName, phone: lead.phone, students, grades,
         assignedToName: lead.lead.assignedToName || "", enrollFor: lead.enrollFor || lead.lead.enrollFor || "", status: "SCHEDULED", appointmentId: null, source: "BRANCH_LINK", walkIn: true, reminderCount: 0,
-        ...(inquiry ? { flow: inquiryFlow(now) } : {}), createdAt: now, createdByName: "ولي الأمر (رابط الفرع)", updatedAt: now,
+        ...(inquiry ? { flow: inquiryFlow(now) } : {}), ...(familyIds.length > 1 ? { relatedLeadIds: familyIds.filter((id) => id !== lead.ref.id) } : {}), createdAt: now, createdByName: "ولي الأمر (رابط الفرع)", updatedAt: now,
       });
       // A booked appointment stays the file's next visit.
       if (!later) await lead.ref.update({ visitAt: now, nextVisitId: visitRef.id, updatedAt: now });
@@ -5377,7 +5409,7 @@ exports.submitLeadInquiry = onCall(async (request) => {
     const to = users.filter((u) => u.role === "RECEPTIONIST" && coversBranch(u, branch)).map((u) => u.id);
     await notifyUsers(to.length ? to : users.filter((u) => u.isPrincipal === true && coversBranch(u, branch)).map((u) => u.id), {
       title: lead.existing ? "عميل له ملف سابق سجّل عبر رابط الفرع" : "عميل جديد سجّل بياناته عبر رابط الفرع",
-      body: `${queueNo ? `رقم ${queueNo} — ` : ""}${lead.parentName} — ${students} (${visitedBefore ? "تمت الزيارة من قبل" : "زيارة أول مرة"}). أكّد وصوله من «زيارات الفروع».`, complaintId: visitRef.id, type: "LEAD_VISIT_WALKIN",
+      body: `${queueNo ? `رقم ${queueNo} — ` : ""}${lead.parentName} — ${students} (${visitedBefore || saidBefore ? "تمت الزيارة من قبل" : "زيارة أول مرة"}). أكّد وصوله من «زيارات الفروع».`, complaintId: visitRef.id, type: "LEAD_VISIT_WALKIN",
     });
     return { ...result, walkIn: true, ...(queueNo ? { queueNo } : {}) };
   } catch (err) {
@@ -5387,6 +5419,7 @@ exports.submitLeadInquiry = onCall(async (request) => {
 });
 
 // --- School visit request link (/school-visit) -------------------------------
+// (The returning-family lookup and the ID card reader of /join are wired at the end of this file.)
 // A prospective family asks to visit for a new registration: the new-customer
 // file is opened (or found by phone), a visit slot is reserved in the same
 // pool as the parents' visit appointments, and a pending leadVisits entry is
@@ -5613,7 +5646,9 @@ async function splitLeadSiblings(leadRef) {
     const ref = await db.collection("leads").add(copy);
     made.push({ id: ref.id, code, name: st.name || st.grade || "", ref });
   }
-  const group = [{ id: leadRef.id, code: lead.code, name: first.name || first.grade || "" }, ...made.map(({ ref, ...x }) => x)];
+  const prior = lead.siblings || [];
+  const group = [{ id: leadRef.id, code: lead.code, name: first.name || first.grade || "" }, ...made.map(({ ref, ...x }) => x), ...prior];
+  for (const p of prior) await db.collection("leads").doc(p.id).update({ hasSibling: true, siblings: group.filter((g) => g.id !== p.id) }).catch((err) => console.error("sibling link", err.message));
   for (const m of [{ ref: leadRef, id: leadRef.id }, ...made]) {
     const siblings = group.filter((g) => g.id !== m.id);
     await m.ref.update({ hasSibling: true, siblings });
@@ -5656,16 +5691,17 @@ exports.listBranchLeadVisits = onCall(async (request) => {
   // First visit, or has the family been received here before? Counted from the lead's earlier
   // visits that took place (ATTENDED), for the visits still open and today's.
   const prior = {};
-  const leadIds = [...new Set(seen.filter((v) => v.leadId && (LEAD_VISIT_OPEN.includes(v.status) || v.dayKey >= riyadhDay(-1))).map((v) => v.leadId))];
+  const filesOf = (v) => [v.leadId, ...(v.relatedLeadIds || [])];
+  const leadIds = [...new Set(seen.filter((v) => v.leadId && (LEAD_VISIT_OPEN.includes(v.status) || v.dayKey >= riyadhDay(-1))).flatMap(filesOf))];
   const attendedOf = {};
   for (let i = 0; i < leadIds.length; i += 30) {
     const done = await db.collection("leadVisits").where("leadId", "in", leadIds.slice(i, i + 30)).where("status", "==", "ATTENDED").get();
     done.docs.forEach((x) => { (attendedOf[x.data().leadId] ||= []).push({ id: x.id, at: ms(x.data().metAt) || ms(x.data().at) || 0 }); });
   }
   for (const v of seen) {
-    if (!attendedOf[v.leadId] && !leadIds.includes(v.leadId)) continue;
+    if (!leadIds.includes(v.leadId)) continue;
     const mine = ms(v.metAt) || ms(v.at) || Date.now();
-    const before = (attendedOf[v.leadId] || []).filter((a) => a.id !== v.id && (v.status !== "ATTENDED" || a.at < mine));
+    const before = filesOf(v).flatMap((id) => attendedOf[id] || []).filter((a) => a.id !== v.id && (v.status !== "ATTENDED" || a.at < mine));
     prior[v.id] = { count: before.length, lastAt: before.length ? Math.max(...before.map((a) => a.at)) : null };
   }
   return {
@@ -9180,3 +9216,10 @@ Object.assign(exports, require("./procurement")({
   notifyUsers, loadActiveUsers, nextRecordNumber, uploadPublicAttachment, getBucket: () => getStorage().bucket(), riyadhDay: () => riyadhDay(),
   taqnyatSend, waParam, toIntlNumber, WA_API_ENABLED, WA_SECRETS, PUBLIC_APP_URL, SCHOOL_NAME, crypto,
 }));
+
+// The public registration link: returning families and reading the ID card.
+const joinAssist = require("./joinAssist")({
+  db, Timestamp, HttpsError, onCall, str, normalizeDigits, toIntlNumber, riyadhDay,
+  getToken: async () => (await applicationDefault().getAccessToken()).access_token,
+});
+Object.assign(exports, joinAssist.exports);

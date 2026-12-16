@@ -615,7 +615,7 @@ service cloud.firestore {
     match /{collection}/{document=**} {
       allow read, write: if isAdmin() && !(collection in [
         'users', 'branches', 'departments', 'complaintTypes', 'complaintSubTypes', 'problemTypes', 'platforms',
-        'itemCategories', 'settings', 'settingsUnlocks', 'secureConfig', 'complaints', 'trips', 'tripVerify',
+        'itemCategories', 'settings', 'settingsUnlocks', 'secureConfig', 'complaints', 'trips', 'tripVerify', 'joinVerify',
         'appointments', 'deletedComplaints', 'deletedLostFoundItems', 'deletedTechSupportTickets', 'lostFoundItems',
         'techSupportTickets', 'students', 'notifications',
         'vcSessions', 'vcAttendance', 'vcMeetings', 'vcSeriesClass',
