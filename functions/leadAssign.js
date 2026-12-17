@@ -13,6 +13,8 @@
 // Wired from index.js:
 //   Object.assign(exports, require("./leadAssign")({ db, Timestamp, ... }));
 
+const { officialLate, OFFICIAL_HOURS } = require("./businessTime");
+
 const NO_ANSWER_KINDS = { INQUIRY: "leadNoAnswerInquiry", QUALIFIED: "leadNoAnswerQualified" };
 const RESEND_GAP_MS = 6 * 3600e3;
 
@@ -25,6 +27,8 @@ module.exports = function leadAssignModule(d) {
 
   const ms = (ts) => (ts?.toMillis ? ts.toMillis() : typeof ts === "number" ? ts : 0);
   const isOpen = (l) => l.stage !== "ENROLLED" && !["LOST", "UNQUALIFIED"].includes(l.sideStatus);
+  // The family is at the branch now (leadSync.js): the file is neither late nor moved to someone else.
+  const onSite = (l, now = Date.now()) => l.onSite === true && now - ms(l.onSiteAt) < 24 * 3600e3;
   const isCs = (u) => u && u.role === "CUSTOMER_SERVICE" && u.active !== false;
   const csUsers = (users) => users.filter(isCs);
 
@@ -127,8 +131,8 @@ module.exports = function leadAssignModule(d) {
       if (!r) continue;
       if (isOpen(l)) {
         r.owned++;
-        if (ms(l.nextFollowUp) && ms(l.nextFollowUp) < nowMs) r.overdue++;
-        if (!l.lastContactAt && !l.callActivityAt) r.neverContacted++;
+        if (officialLate(ms(l.nextFollowUp), nowMs) && !onSite(l, nowMs)) r.overdue++;
+        if (!l.firstResponseAt && !l.lastContactAt && !l.callActivityAt && !(l.noAnswerCount > 0) && !l.onSiteAt && !l.visitedAt) r.neverContacted++;
       }
       if (l.stage === "ENROLLED" && ms(l.enrolledAt) >= since && (!until || ms(l.enrolledAt) <= until)) r.enrolled++;
       if (ms(l.firstResponseAt) >= since && (!until || ms(l.firstResponseAt) <= until) && ms(l.createdAt)) { r.responseSum += Math.max(0, ms(l.firstResponseAt) - ms(l.createdAt)); r.responseN++; }
@@ -169,12 +173,12 @@ module.exports = function leadAssignModule(d) {
     const staff = csUsers(users);
     const plans = [];
     for (const l of leads) {
-      if (!isOpen(l) || !l.assignedTo) continue;
+      if (!isOpen(l) || !l.assignedTo || onSite(l, now)) continue;
       const due = ms(l.nextFollowUp);
-      if (!due || due >= now) continue;
+      if (!due || !officialLate(due, now)) continue;
       if (ms(l.lastContactAt) > due) continue; // contacted since the date passed
       const since = Math.max(due, ms(l.assignedAt));
-      if (businessMs(since, now, slaCfg) < delayHours * 3600e3) continue;
+      if (businessMs(since, now, OFFICIAL_HOURS) < delayHours * 3600e3) continue; // official hours, Sunday–Thursday 7:30–14:00
       const candidates = staff.filter((u) => u.id !== l.assignedTo);
       if (!candidates.length) continue;
       const to = candidates[Math.floor(random() * candidates.length)];

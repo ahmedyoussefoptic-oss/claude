@@ -19,7 +19,7 @@ const fileOf = async (f) => (f ? { fileName: f.name, mimeType: f.type || 'applic
 export const printRequest = (r, siblings = []) => openPrint(withdrawalFormHtml({
   code: r.code, createdAt: r.createdAt, branchName: r.branchName, academicYear: r.academicYear, source: 'LINK', parent: r.parent,
   students: [r, ...siblings].map((x) => ({ code: x.code, name: x.student.name, id: x.student.id, gradeName: x.student.gradeName, className: x.student.className, section: x.student.section })),
-  reasons: r.reasons, reasonNote: r.reasonNote, newSchool: r.newSchool, expectedDate: r.expectedDate, contactTime: r.contactTime, signatureUrl: r.signatureUrl, signedAt: r.signedAt,
+  reasons: r.reasons, reasonNote: r.reasonNote, newSchool: r.newSchool, destination: r.destination, expectedDate: r.expectedDate, contactTime: r.contactTime, signatureUrl: r.signatureUrl, signedAt: r.signedAt,
 }, { logoUrl: logoUrl(), office: r }));
 
 // The branch's administrative manager and academic manager sign the request by
@@ -50,7 +50,7 @@ export default function WithdrawalDetails({ request: r, all = [], onClose, onCha
   const { t } = useTranslation();
   const [busy, setBusy] = useState('');
   const [error, setError] = useState(null);
-  const [contact, setContact] = useState({ type: 'CALL', result: '' });
+  const [contact, setContact] = useState({ type: 'CALL', result: '', prevSchool: r.inquiry?.prevSchool || '', joinYear: r.inquiry?.joinYear || '' });
   const [meeting, setMeeting] = useState({ at: '', note: '' });
   const [dec, setDec] = useState({ decision: '', note: '', followUpAt: local(Date.now() + 2 * 86400e3), requests: '' });
   const [exec, setExec] = useState({ decision: '', note: '', followUpAt: local(Date.now() + 86400e3) });
@@ -117,7 +117,9 @@ export default function WithdrawalDetails({ request: r, all = [], onClose, onCha
           <p className="font-bold text-slate-800 text-sm">{t('withdrawals.reasons')}</p>
           <div className="flex flex-wrap gap-1">{(r.reasons || []).map((k) => <Pill key={k} className="bg-slate-50 border-slate-200 text-slate-700">{W_REASON_AR[k]}</Pill>)}</div>
           {r.reasonNote && <p className="text-sm text-slate-700">{r.reasonNote}</p>}
+          {r.destination && <p className="text-xs text-slate-700 font-medium">{t('withdraw.destination')}: {r.destination}</p>}
           <p className="text-xs text-slate-500">{t('withdraw.newSchool')}: {r.newSchool || '—'}</p>
+          {r.inquiry ? <p className="text-xs text-slate-500">{t('withdrawals.inquiry.prevSchool')}: <b>{r.inquiry.prevSchool}</b> · {t('withdrawals.inquiry.joinYear')}: <b dir="ltr">{r.inquiry.joinYear}</b></p> : <p className="text-xs text-amber-700">{t('withdrawals.inquiry.missing')}</p>}
           <p className="text-xs text-slate-500">{t('withdraw.expectedDate')}: <span dir="ltr">{r.expectedDate}</span></p>
           <p className="text-xs flex flex-wrap gap-3">
             {r.letter?.fileUrl ? <a href={r.letter.fileUrl} target="_blank" rel="noreferrer" className="text-primary inline-flex items-center gap-1"><Paperclip className="w-3.5 h-3.5" />{t('withdrawals.letter')}</a> : <span className="text-amber-700">{t('withdrawals.noLetter')}</span>}
@@ -165,8 +167,17 @@ export default function WithdrawalDetails({ request: r, all = [], onClose, onCha
           <div className={section}>
             <p className="font-bold text-slate-800 text-sm">{t('withdrawals.logContact')}</p>
             <div className="grid grid-cols-2 gap-2">{['CALL', 'MEETING'].map((k) => <button key={k} type="button" onClick={() => setContact((c) => ({ ...c, type: k }))} className={`py-2 rounded-xl text-sm border ${contact.type === k ? 'bg-primary text-white border-primary' : 'bg-white border-slate-300'}`}>{t(`withdrawals.contactTypes.${k}`)}</button>)}</div>
+            <div className="rounded-xl bg-amber-50 border border-amber-200 p-2.5 space-y-2">
+              <p className="text-xs font-bold text-amber-900">{t('withdrawals.inquiry.title')}</p>
+              <label className="block text-xs text-slate-600">{t('withdrawals.inquiry.prevSchool')}
+                <input value={contact.prevSchool} onChange={(e) => setContact((c) => ({ ...c, prevSchool: e.target.value }))} placeholder={t('withdrawals.inquiry.prevSchoolPh')} className={inputCls} />
+              </label>
+              <label className="block text-xs text-slate-600">{t('withdrawals.inquiry.joinYear')}
+                <input value={contact.joinYear} onChange={(e) => setContact((c) => ({ ...c, joinYear: e.target.value }))} placeholder={t('withdrawals.inquiry.joinYearPh')} className={inputCls} dir="ltr" inputMode="numeric" />
+              </label>
+            </div>
             <textarea rows={3} value={contact.result} onChange={(e) => setContact((c) => ({ ...c, result: e.target.value }))} placeholder={t('withdrawals.resultPh')} className={inputCls} />
-            <button type="button" disabled={!!busy || !contact.result.trim()} onClick={async () => { if (await act('contact', { action: 'contact', ...contact })()) setContact({ type: 'CALL', result: '' }); }} className={btn.primary}>{spin('contact')}{t('withdrawals.saveResult')}</button>
+            <button type="button" disabled={!!busy || !contact.result.trim() || contact.prevSchool.trim().length < 2 || !/\d{4}/.test(contact.joinYear)} onClick={async () => { if (await act('contact', { action: 'contact', ...contact })()) setContact((c) => ({ type: 'CALL', result: '', prevSchool: c.prevSchool, joinYear: c.joinYear })); }} className={btn.primary}>{spin('contact')}{t('withdrawals.saveResult')}</button>
           </div>
           <div className={section}>
             <p className="font-bold text-slate-800 text-sm">{t('withdrawals.setMeeting')}</p>

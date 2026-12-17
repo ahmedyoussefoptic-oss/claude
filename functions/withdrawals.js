@@ -27,11 +27,13 @@
 // Written only here (firestore.rules deny `withdrawals` and `withdrawVerify`).
 
 // Several reasons can be picked. HEALTH is no longer offered (old requests keep it).
-const REASONS = ["RELOCATION", "ABROAD", "FEES", "ACADEMIC", "TRANSPORT", "DISTANCE", "OTHER_SCHOOL", "COMMUNICATION", "SCHOOL_NOTES", "OTHER"];
+const REASONS = ["RELOCATION", "ABROAD", "FINAL_EXIT", "FEES", "ACADEMIC", "TRANSPORT", "DISTANCE", "OTHER_SCHOOL", "COMMUNICATION", "SCHOOL_NOTES", "OTHER"];
 const REASON_AR = {
-  RELOCATION: "الانتقال من المدينة", ABROAD: "السفر خارج المملكة", FEES: "الرسوم الدراسية", ACADEMIC: "المستوى الأكاديمي", TRANSPORT: "النقل المدرسي",
+  RELOCATION: "الانتقال من المدينة", ABROAD: "السفر خارج المملكة", FINAL_EXIT: "الخروج النهائي", FEES: "الرسوم الدراسية", ACADEMIC: "المستوى الأكاديمي", TRANSPORT: "النقل المدرسي",
   DISTANCE: "بُعد المسافة", OTHER_SCHOOL: "الانتقال لمدرسة أخرى", COMMUNICATION: "صعوبة في التواصل مع المدرسة", HEALTH: "أسباب صحية", SCHOOL_NOTES: "ملاحظات على المدرسة", OTHER: "أخرى",
 };
+// Reasons that take the family away: the destination is asked (and the new school is not required).
+const TRAVEL_REASONS = ["ABROAD", "FINAL_EXIT"];
 const RELATIONS = ["FATHER", "MOTHER", "GUARDIAN"];
 const CONTACT_TIMES = ["MORNING", "EVENING", "ANY"];
 const ACTIVE = ["NEW", "THINKING", "EXEC", "APPROVED", "READY"];
@@ -183,7 +185,7 @@ module.exports = function withdrawalsModule(d) {
     code: x.code, createdAt: ms(x.createdAt), branch: x.student.branch, branchName: x.branchName || "", academicYear: x.academicYear || "",
     parent: { ...x.parent, nationalId: masked ? mask(x.parent.nationalId) : x.parent.nationalId, phone: masked ? mask(x.parent.phone) : x.parent.phone, altPhone: masked ? mask(x.parent.altPhone) : x.parent.altPhone },
     students: [x, ...siblings].map((y) => ({ code: y.code, name: y.student.name, id: masked ? mask(y.student.id) : y.student.id, gradeName: y.student.gradeName, className: y.student.className, section: y.student.section, branchName: y.branchName || "" })),
-    reasons: x.reasons, reasonNote: x.reasonNote, newSchool: x.newSchool, expectedDate: x.expectedDate, contactTime: x.contactTime,
+    reasons: x.reasons, reasonNote: x.reasonNote, newSchool: x.newSchool, destination: x.destination || "", expectedDate: x.expectedDate, contactTime: x.contactTime,
     signatureUrl: x.signature?.fileUrl || "", signedAt: ms(x.signedAt), source: x.source || "LINK",
   });
 
@@ -227,8 +229,11 @@ module.exports = function withdrawalsModule(d) {
     if (!reasons.length) throw new HttpsError("invalid-argument", "اختر سبب السحب.");
     const reasonNote = str(dd.reasonNote, 1000);
     if (reasons.includes("OTHER") && !reasonNote) throw new HttpsError("invalid-argument", "وضّح السبب «أخرى».");
+    const travelling = reasons.some((x) => TRAVEL_REASONS.includes(x));
+    const destination = travelling ? str(dd.destination, 120) : "";
+    if (travelling && destination.length < 2) throw new HttpsError("invalid-argument", "اكتب الوجهة (الدولة أو المدينة المسافر إليها).");
     const newSchool = str(dd.newSchool, 200);
-    if (newSchool.length < 3) throw new HttpsError("invalid-argument", "اكتب اسم المدرسة المنتقل إليها.");
+    if (!travelling && newSchool.length < 3) throw new HttpsError("invalid-argument", "اكتب اسم المدرسة المنتقل إليها.");
     if (!dayRe.test(dd.expectedDate || "")) throw new HttpsError("invalid-argument", "حدد التاريخ المتوقع للسحب.");
     const ack = dd.ack || {};
     if (!["data", "contact", "letter", "clearance", "handover"].every((k) => ack[k] === true)) throw new HttpsError("invalid-argument", "وافق على الإقرارات.");
@@ -252,7 +257,7 @@ module.exports = function withdrawalsModule(d) {
     const now = Timestamp.now();
     const year = new Date().getMonth() >= 7 ? `${new Date().getFullYear()}/${new Date().getFullYear() + 1}` : `${new Date().getFullYear() - 1}/${new Date().getFullYear()}`;
     const base = {
-      parent, reasons, reasonNote, newSchool, expectedDate: dd.expectedDate,
+      parent, reasons, reasonNote, newSchool, destination, expectedDate: dd.expectedDate,
       contactTime: CONTACT_TIMES.includes(dd.contactTime) ? dd.contactTime : "ANY", signature, signedAt: now, ack, letter, source: "LINK",
       academicYear: year, status: "NEW", contacts: [], createdAt: now, updatedAt: now,
     };
@@ -283,7 +288,8 @@ module.exports = function withdrawalsModule(d) {
   // --- staff ------------------------------------------------------------------
   const reqOut = (id, x, u) => ({
     id, code: x.code, status: x.status, student: x.student, branchName: x.branchName || "", parent: x.parent, registeredPhone: x.registeredPhone || "",
-    reasons: x.reasons, reasonNote: x.reasonNote, newSchool: x.newSchool, expectedDate: x.expectedDate, contactTime: x.contactTime,
+    reasons: x.reasons, reasonNote: x.reasonNote, newSchool: x.newSchool, destination: x.destination || "", expectedDate: x.expectedDate, contactTime: x.contactTime,
+    inquiry: x.inquiry ? { ...x.inquiry, at: ms(x.inquiry.at) } : null,
     letter: x.letter || null, signatureUrl: x.signature?.fileUrl || "", signedAt: ms(x.signedAt), academicYear: x.academicYear || "", siblings: x.siblings || [],
     assignedTo: x.assignedTo || [], assignedToNames: x.assignedToNames || [], createdAt: ms(x.createdAt), updatedAt: ms(x.updatedAt),
     contacts: (x.contacts || []).map((c) => ({ ...c, at: ms(c.at) })),
@@ -337,7 +343,7 @@ module.exports = function withdrawalsModule(d) {
     const sRef = db.collection("students").doc(x.student.id);
     const doc = {
       studentId: x.student.id, name: x.student.name, gradeName: x.student.gradeName, className: x.student.className, branch: x.student.branch, section: x.student.section || "",
-      requestId: ref.id, code: x.code, reasons: x.reasons, reasonNote: x.reasonNote || "", newSchool: x.newSchool || "", parentName: x.parent.name, parentPhone: x.parent.phone,
+      requestId: ref.id, code: x.code, reasons: x.reasons, reasonNote: x.reasonNote || "", newSchool: x.newSchool || "", destination: x.destination || "", prevSchool: x.inquiry?.prevSchool || "", joinYear: x.inquiry?.joinYear || "", parentName: x.parent.name, parentPhone: x.parent.phone,
       receiverName: x.handover?.receiverName || "", withdrawnAt: now, byName: u.name || "",
     };
     const batch = db.batch();
@@ -393,7 +399,15 @@ module.exports = function withdrawalsModule(d) {
       const type = dd.type === "MEETING" ? "MEETING" : "CALL";
       const result = str(dd.result, 2000);
       if (!result) throw new HttpsError("invalid-argument", "اكتب نتيجة الاتصال أو المقابلة.");
-      const entry = { type, result, at: now, by: u.uid, byName: u.name || "", answered: dd.answered !== false };
+      // The two points the contact must ask the parent about: the school before Al-Muktashif and the year of joining its schools.
+      const prevSchool = str(dd.prevSchool, 200);
+      const joinYear = str(dd.joinYear, 20);
+      if (!x.inquiry || prevSchool || joinYear) {
+        if (prevSchool.length < 2) throw new HttpsError("invalid-argument", "اسأل ولي الأمر عن المدرسة السابقة قبل المكتشف (أو اكتب «لا يوجد»).");
+        if (!/\d{4}/.test(joinYear)) throw new HttpsError("invalid-argument", "اسأل ولي الأمر عن سنة الالتحاق بمدارس المكتشف (مثال: 2019).");
+        patch.inquiry = { prevSchool, joinYear, at: now, by: u.uid, byName: u.name || "" };
+      }
+      const entry = { type, result, at: now, by: u.uid, byName: u.name || "", answered: dd.answered !== false, ...(patch.inquiry ? { prevSchool, joinYear } : {}) };
       patch.contacts = FieldValue.arrayUnion(entry);
       if (type === "MEETING" && x.meeting) patch["meeting.done"] = true;
       logs.push(logEntry(u, type === "MEETING" ? "MEETING_DONE" : "CALLED", { note: result.slice(0, 300) }));

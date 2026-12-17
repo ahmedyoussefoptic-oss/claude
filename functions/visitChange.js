@@ -66,6 +66,7 @@ module.exports = function visitChangeModule(d) {
       tx.update(visitRef, {
         at: reserved.start, dayKey: new Date(reserved.start.toMillis() + APPT_TZ_MS).toISOString().slice(0, 10), appointmentId: reserved.id, status,
         previousAt: visit.at, rescheduledCount: FieldValue.increment(1), parentChanges: FieldValue.increment(1), parentChangedAt: now,
+        moves: FieldValue.arrayUnion({ at: visit.at, dayKey: visit.dayKey || "", branch: visit.branch || "", to: reserved.start, byName: BY, by: "", movedAt: now }),
         autoRemindedFor: null, confirmationSentAt: null, updatedAt: now,
       });
       return true;

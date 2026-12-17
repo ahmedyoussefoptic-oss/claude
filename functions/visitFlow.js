@@ -208,6 +208,72 @@ module.exports = function visitFlowModule(d) {
     return { token, wa };
   }
 
+  // Ends the visit (the visit becomes ATTENDED, the file moves to «تمت الزيارة», the parent is thanked
+  // and sent the rating link). Reception ends it by hand («finish»), or it ends by itself once the last
+  // required meeting is finished (`auto`, see readyToFinish).
+  async function completeVisit({ visitRef, visit, flow, actor, now, skip = false, auto = false }) {
+    const a = flow.tracks?.academic?.doneAt ? flow.tracks.academic : null;
+    const m = flow.tracks?.admin?.doneAt ? flow.tracks.admin : null;
+    const c = flow.tracks?.accounting?.doneAt ? flow.tracks.accounting : null;
+    const academic = a ? { id: a.userId, name: a.userName || "", note: a.comment || "", at: a.doneAt, byName: a.doneByName || "", byId: null } : null;
+    const metBy = [a, m, c].filter(Boolean).map((x) => ({ id: x.userId, name: x.userName || "" }));
+    const academicSkipped = skip ? { byName: actor.name, byId: actor.uid, at: now } : null;
+    // Each child's evaluation is written on the file first: the files are split per child when the visit ends.
+    const evals = a?.evals || {};
+    const rated = Object.values(evals).filter((e) => e.rating);
+    if (rated.length) {
+      for (const f of await familyFiles(db, visit)) {
+        const students = f.data().students || [];
+        if (!students.some((s) => evals[kidKey(s)]?.rating)) continue;
+        await f.ref.update({ students: students.map((s) => { const e = evals[kidKey(s)]; return e?.rating ? { ...s, evaluation: { rating: e.rating, note: e.note || "", byName: a.userName || "", at: now } } : s; }) });
+      }
+    }
+    await applyLeadVisitOutcome(visitRef, visit, "ATTENDED", actor, { metBy, academic, academicSkipped, note: "", log: false });
+    await visitRef.update({ "flow.doneAt": now, "flow.doneByName": actor.name });
+    // The parent's thank-you + rating message; never blocks finishing.
+    let fb = { wa: { status: "failed" } };
+    try { fb = await sendFeedback(visitRef, { ...visit, flow: { ...flow, doneAt: now } }, now); } catch (err) { console.error("visit feedback", err.message); }
+    if (visit.leadId) {
+      const part = (x, track) => `${track === "academic" ? "المقابلة الأكاديمية" : "المقابلة الإدارية"} (${x.userName}): ${x.comment || "تمّت المقابلة"}`;
+      const lines = [
+        `نتيجة زيارة العميل الجديد — ${REASON_AR[flow.reason]}`,
+        ...(a ? [part(a, "academic")] : []),
+        ...rated.map((e) => `تقييم ${e.name || e.grade}${e.name && e.grade ? ` (${e.grade})` : ""}: ${RATING_AR[e.rating]}${e.note ? ` — ${e.note}` : ""}`),
+        ...(m ? [part(m, "admin")] : []),
+        ...(c ? [`مقابلة المحاسبة (${c.userName}): ${PAY_REASON_AR[c.payReason] || ""}${c.exceptionNote ? ` (${c.exceptionNote})` : ""} — ${PAY_RESULT_AR[c.result] || ""}${c.comment ? ` — ${c.comment}` : ""}`] : []),
+        ...(visit.tourGuide ? [`القائم بالجولة المدرسية: ${visit.tourGuide}`] : visit.tourGuideSkip?.reason ? [`لا يوجد قائم بالجولة — السبب: ${visit.tourGuideSkip.reason}`] : []),
+        ...(skip ? [`تم تخطّي المقابلة الأكاديمية بقرار ${actor.name}`] : []),
+        ...(auto ? ["أُنهيت الزيارة تلقائياً بعد انتهاء آخر مقابلة."] : []),
+        { sent: "أُرسلت لولي الأمر رسالة شكر وتقييم عبر واتساب.", skipped: "لم تُرسل رسالة التقييم عبر واتساب (القالب أو رقم الجوال غير متاح) — يمكن إرسالها أو نسخ رابطها من زيارات الفروع.", failed: "تعذّر إرسال رسالة التقييم — يمكن إعادة المحاولة من زيارات الفروع." }[fb.wa?.status] || "",
+      ].filter(Boolean);
+      await db.collection("leads").doc(visit.leadId).collection("activity").add({ type: "VISIT", text: lines.join("\n"), byName: actor.name, byId: actor.uid, at: now }).catch(() => {});
+    }
+    return fb;
+  }
+  // Is every meeting of the visit finished, so that nothing is left for reception to do but end it?
+  // (The school tour's guide, when the reason needs one, is the only thing reception may still owe.)
+  const readyToFinish = (visit) => {
+    const flow = visit.flow || {};
+    if (visit.status !== "ARRIVED" || flow.doneAt || !flow.reason) return false;
+    const need = requiredTracks(flow);
+    if (!need.length || !need.every((t) => flow.tracks?.[t]?.userId && flow.tracks[t].doneAt)) return false;
+    if (TOUR_REASONS.includes(flow.reason) && !visit.tourGuide && !visit.tourGuideSkip?.reason) return false;
+    return true;
+  };
+  // Ends the visit by itself when nothing is left to wait for. Reads the visit afresh (two officers
+  // finishing together must not end it twice) and never fails the action that triggered it.
+  async function autoFinish({ visitRef, actor }) {
+    try {
+      const fresh = { id: visitRef.id, ...((await visitRef.get()).data() || {}) };
+      if (!readyToFinish(fresh)) return false;
+      await completeVisit({ visitRef, visit: fresh, flow: fresh.flow, actor, now: Timestamp.now(), auto: true });
+      return true;
+    } catch (err) {
+      console.error("visit auto finish", err.message);
+      return false;
+    }
+  }
+
   out.leadVisitFlow = onCall({ secrets: WA_SECRETS, timeoutSeconds: 60 }, async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
     const uid = request.auth.uid;
@@ -248,7 +314,9 @@ module.exports = function visitFlowModule(d) {
       if (visit.leadId) {
         await db.collection("leads").doc(visit.leadId).collection("activity").add({ type: "VISIT", text: name ? `القائم بالجولة المدرسية: ${name}` : skipReason ? `لا يوجد قائم بالجولة المدرسية — السبب: ${skipReason}` : "أُزيل اسم القائم بالجولة المدرسية", byName: actor.name, byId: uid, at: now }).catch(() => {});
       }
-      return { ok: true };
+      // The guide was the last thing missing and every meeting is finished: the visit ends by itself.
+      const finished = (name || skipReason) && visit.status === "ARRIVED" ? await autoFinish({ visitRef, actor }) : false;
+      return { ok: true, finished };
     }
     // The accountant's part of a finance meeting: why the family came and how it ended. A family that
     // registered is moved to «تم التسجيل» at once. Any user of the accounting page may record it.
@@ -272,6 +340,7 @@ module.exports = function visitFlowModule(d) {
         updatedAt: now,
       });
       let enrolled = false;
+      let finished = false;
       if (visit.leadId) {
         const leadRef = db.collection("leads").doc(visit.leadId);
         const lead = (await leadRef.get()).data();
@@ -288,7 +357,9 @@ module.exports = function visitFlowModule(d) {
           if (ids.length) await notifyUsers(ids, { title: "تم تسجيل طالب جديد", body: `${visit.parentName || ""} — ${visit.students || ""}: سجّله المحاسب ${actor.name}.`, complaintId: visit.leadId, type: "LEAD_NEW" }).catch(() => {});
         }
       }
-      return { ok: true, enrolled };
+      // The accounting meeting was the last one: the visit ends by itself.
+      if (visit.status === "ARRIVED") finished = await autoFinish({ visitRef, actor });
+      return { ok: true, enrolled, finished };
     }
     if (visit.status !== "ARRIVED") throw new HttpsError("failed-precondition", "أكّد وصول الأسرة أولاً (أو حدّث الصفحة).");
     const needTrack = () => {
@@ -388,9 +459,12 @@ module.exports = function visitFlowModule(d) {
       await visitRef.update({ ...base, [`flow.tracks.${track}.comment`]: comment, [`flow.tracks.${track}.doneAt`]: now, [`flow.tracks.${track}.doneByName`]: actor.name });
       const after = { ...flow, tracks: { ...flow.tracks, [track]: { ...x, doneAt: now } } };
       if (requiredTracks(after).every((t) => after.tracks?.[t]?.doneAt)) {
+        // The last meeting is finished: the visit ends by itself (only a missing school-tour guide keeps it waiting).
+        if (await autoFinish({ visitRef, actor })) return { ok: true, finished: true };
         const to = await staffToTell();
         if (to.length) {
-          await notifyUsers(to, { title: "اكتملت مقابلات العميل الجديد", body: `${visit.parentName || ""} — ${visit.students || ""}. يمكنك الآن إنهاء الزيارة.`, complaintId: visitRef.id, type: "LEAD_VISIT_TRACK_DONE" }).catch(() => {});
+          const needGuide = TOUR_REASONS.includes(flow.reason) && !visit.tourGuide && !visit.tourGuideSkip?.reason;
+          await notifyUsers(to, { title: "اكتملت مقابلات العميل الجديد", body: `${visit.parentName || ""} — ${visit.students || ""}. ${needGuide ? "اكتب اسم القائم بالجولة المدرسية لإنهاء الزيارة." : "يمكنك الآن إنهاء الزيارة."}`, complaintId: visitRef.id, type: "LEAD_VISIT_TRACK_DONE" }).catch(() => {});
         }
       }
       return { ok: true };
@@ -409,41 +483,7 @@ module.exports = function visitFlowModule(d) {
       if (open.length) throw new HttpsError("failed-precondition", `لم ينهِ المسؤول ${TRACK_AR[open[0]]} مقابلته بعد.`);
       // The school tour: the guide's name (typed by reception) or a written reason for having none.
       if (TOUR_REASONS.includes(flow.reason) && !visit.tourGuide && !visit.tourGuideSkip?.reason) throw new HttpsError("failed-precondition", "اكتب اسم القائم بالجولة المدرسية (أو سبب عدم وجوده) قبل إنهاء الزيارة.");
-      const a = flow.tracks?.academic?.doneAt ? flow.tracks.academic : null;
-      const m = flow.tracks?.admin?.doneAt ? flow.tracks.admin : null;
-      const c = flow.tracks?.accounting?.doneAt ? flow.tracks.accounting : null;
-      const academic = a ? { id: a.userId, name: a.userName || "", note: a.comment || "", at: a.doneAt, byName: a.doneByName || "", byId: null } : null;
-      const metBy = [a, m, c].filter(Boolean).map((x) => ({ id: x.userId, name: x.userName || "" }));
-      const academicSkipped = skip ? { byName: actor.name, byId: uid, at: now } : null;
-      // Each child's evaluation is written on the file first: the files are split per child when the visit ends.
-      const evals = a?.evals || {};
-      const rated = Object.values(evals).filter((e) => e.rating);
-      if (rated.length) {
-        for (const f of await familyFiles(db, visit)) {
-          const students = f.data().students || [];
-          if (!students.some((s) => evals[kidKey(s)]?.rating)) continue;
-          await f.ref.update({ students: students.map((s) => { const e = evals[kidKey(s)]; return e?.rating ? { ...s, evaluation: { rating: e.rating, note: e.note || "", byName: a.userName || "", at: now } } : s; }) });
-        }
-      }
-      await applyLeadVisitOutcome(visitRef, visit, "ATTENDED", actor, { metBy, academic, academicSkipped, note: "", log: false });
-      await visitRef.update({ "flow.doneAt": now, "flow.doneByName": actor.name });
-      // The parent's thank-you + rating message; never blocks finishing.
-      let fb = { wa: { status: "failed" } };
-      try { fb = await sendFeedback(visitRef, { ...visit, flow: { ...flow, doneAt: now } }, now); } catch (err) { console.error("visit feedback", err.message); }
-      if (visit.leadId) {
-        const part = (x, track) => `${track === "academic" ? "المقابلة الأكاديمية" : "المقابلة الإدارية"} (${x.userName}): ${x.comment || "تمّت المقابلة"}`;
-        const lines = [
-          `نتيجة زيارة العميل الجديد — ${REASON_AR[flow.reason]}`,
-          ...(a ? [part(a, "academic")] : []),
-          ...rated.map((e) => `تقييم ${e.name || e.grade}${e.name && e.grade ? ` (${e.grade})` : ""}: ${RATING_AR[e.rating]}${e.note ? ` — ${e.note}` : ""}`),
-          ...(m ? [part(m, "admin")] : []),
-          ...(c ? [`مقابلة المحاسبة (${c.userName}): ${PAY_REASON_AR[c.payReason] || ""}${c.exceptionNote ? ` (${c.exceptionNote})` : ""} — ${PAY_RESULT_AR[c.result] || ""}${c.comment ? ` — ${c.comment}` : ""}`] : []),
-          ...(visit.tourGuide ? [`القائم بالجولة المدرسية: ${visit.tourGuide}`] : visit.tourGuideSkip?.reason ? [`لا يوجد قائم بالجولة — السبب: ${visit.tourGuideSkip.reason}`] : []),
-          ...(skip ? [`تم تخطّي المقابلة الأكاديمية بقرار ${actor.name}`] : []),
-          { sent: "أُرسلت لولي الأمر رسالة شكر وتقييم عبر واتساب.", skipped: "لم تُرسل رسالة التقييم عبر واتساب (القالب أو رقم الجوال غير متاح) — يمكن إرسالها أو نسخ رابطها من زيارات الفروع.", failed: "تعذّر إرسال رسالة التقييم — يمكن إعادة المحاولة من زيارات الفروع." }[fb.wa?.status] || "",
-        ].filter(Boolean);
-        await db.collection("leads").doc(visit.leadId).collection("activity").add({ type: "VISIT", text: lines.join("\n"), byName: actor.name, byId: uid, at: now }).catch(() => {});
-      }
+      const fb = await completeVisit({ visitRef, visit, flow, actor, now, skip });
       return { ok: true, feedback: fb.wa?.status || "" };
     }
 

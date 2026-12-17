@@ -18,6 +18,8 @@
 // Two functions: callsReportRun (the schedule) and callsReport (open a report
 // by its link; preview / send now for admins).
 
+const { dayLate } = require("./businessTime");
+
 const TZ = 3 * 3600e3;
 const KEEP_DAYS = 14;
 
@@ -131,7 +133,7 @@ module.exports = function callReportModule(d) {
       leads.where("stage", "==", "INQUIRY").get(),
     ]);
     const closed = (l) => ["LOST", "UNQUALIFIED"].includes(l.sideStatus);
-    const waiting = never.docs.map((x) => x.data()).filter((l) => !closed(l) && !l.firstResponseAt && !l.lastContactAt && !l.callActivityAt).length;
+    const waiting = never.docs.map((x) => x.data()).filter((l) => !closed(l) && !l.firstResponseAt && !l.lastContactAt && !l.callActivityAt && !(l.noAnswerCount > 0) && !l.onSiteAt && !l.visitedAt).length;
     return { rows, newToday: created.size, waiting };
   }
 
@@ -194,7 +196,7 @@ module.exports = function callReportModule(d) {
       if (k.assignedTo) rows.push(agent(k.assignedTo, k.assignedName)); else bump(rows, "unassigned");
       bump(rows, "pending");
       if (k.dueDay === day) bump(rows, "dueToday");
-      if (k.dueDay && k.dueDay < day) bump(rows, "late");
+      if (k.dueDay && dayLate(k.dueDay)) bump(rows, "late");
     });
 
     // The campaigns' own progress.

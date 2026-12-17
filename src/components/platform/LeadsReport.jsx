@@ -4,7 +4,7 @@ import { httpsCallable } from 'firebase/functions';
 import { FileDown, Loader2 } from 'lucide-react';
 import { functions } from '../../config/firebase';
 import { LEAD_STAGES, LOSS_REASONS, STAGE_COLORS, ENROLL_FOR } from '../../config/platform';
-import { reached, leadOpen, stageOverdue, followUpOverdue, tsMs } from './leadUtils';
+import { reached, leadOpen, stageOverdue, followUpOverdue, docsIncomplete, missingDocs, tsMs } from './leadUtils';
 import { btn } from './ui';
 
 const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '—');
@@ -17,6 +17,9 @@ export default function LeadsReport({ leads, settings, slaCfg, branchName }) {
   const enrolled = leads.filter((l) => l.stage === 'ENROLLED');
   const lost = leads.filter((l) => l.sideStatus === 'LOST');
   const open = leads.filter(leadOpen);
+  // Registered, with documents still missing.
+  const docsOpen = enrolled.filter(docsIncomplete);
+  const docsText = (l) => missingDocs(l).map((k) => t(`platform.leads.docs.${k}`)).join('، ');
   const overdue = open.filter((l) => stageOverdue(l, settings, slaCfg) || followUpOverdue(l));
   const firstResp = leads.filter((l) => l.firstResponseAt).map((l) => (tsMs(l.firstResponseAt) - tsMs(l.createdAt)) / 3600e3);
   const journey = enrolled.filter((l) => l.enrolledAt).map((l) => (tsMs(l.enrolledAt) - tsMs(l.createdAt)) / 86400e3);
@@ -79,6 +82,7 @@ export default function LeadsReport({ leads, settings, slaCfg, branchName }) {
       [t('platform.leads.form.students')]: (l.students || []).map((s) => `${s.name} ${s.grade}`).join('، '), [t('common.branch')]: branchName(l.branch), [t('platform.enrollFor.title')]: enrollLabel(l.enrollFor || 'NONE'),
       [t('platform.leads.form.source')]: t(`platform.leads.sources.${l.source}`, l.source), [t('join.heardFrom')]: heardLabel(l), [t('platform.leads.stage')]: t(`platform.leads.stages.${l.stage}`),
       [t('platform.leads.sideTitle')]: l.sideStatus ? t(`platform.leads.side.${l.sideStatus}`) : '', [t('platform.leads.form.assignedTo')]: l.assignedToName || '',
+      ...(l.stage === 'ENROLLED' ? { [t('platform.leads.docsMissing')]: docsText(l) || t('platform.leads.docsComplete') } : {}),
       [t('platform.leads.nextFollowUp')]: l.nextFollowUp?.toDate ? l.nextFollowUp.toDate().toISOString().slice(0, 16).replace('T', ' ') : '',
       [t('platform.createdAt')]: l.createdAt?.toDate ? l.createdAt.toDate().toISOString().slice(0, 10) : '',
       ...(counts ? Object.fromEntries(COLS.map((k) => [t(`platform.leads.contacts.${k}`), (counts[l.id] || none)[k]])) : {}),
@@ -103,7 +107,7 @@ export default function LeadsReport({ leads, settings, slaCfg, branchName }) {
   return (
     <div className="space-y-5">
       <div className="flex justify-end"><button onClick={exportExcel} className={btn.ghost}><FileDown className="w-4 h-4" />{t('platform.exportExcel')}</button></div>
-      <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-7 gap-3">
         {[
           [t('platform.leads.report.total'), leads.length, ''],
           [t('platform.leads.stages.ENROLLED'), enrolled.length, 'text-emerald-700'],
@@ -111,10 +115,29 @@ export default function LeadsReport({ leads, settings, slaCfg, branchName }) {
           [t('platform.leads.report.firstResponse'), firstResp.length ? t('platform.hours', { n: avg(firstResp).toFixed(1) }) : '—', 'text-sky-700'],
           [t('platform.leads.report.journey'), journey.length ? t('platform.days', { n: avg(journey).toFixed(1) }) : '—', 'text-indigo-700'],
           [t('platform.leads.report.overdue'), overdue.length, 'text-rose-600'],
+          [t('platform.leads.docsMissingKpi'), `${docsOpen.length} / ${enrolled.length}`, 'text-amber-700'],
         ].map(([label, value, tone]) => (
           <div key={label} className="bg-white border border-slate-100 rounded-2xl p-4"><p className="text-xs text-slate-500">{label}</p><p className={`text-2xl font-bold mt-1 ${tone}`}>{value}</p></div>
         ))}
       </div>
+
+      {docsOpen.length > 0 && (
+        <section className="border border-amber-200 bg-amber-50/40 rounded-2xl p-4 overflow-x-auto">
+          <h3 className="font-bold text-slate-800">{t('platform.leads.docsReportTitle')}</h3>
+          <p className="text-xs text-slate-500 mb-3">{t('platform.leads.docsReportHint', { n: docsOpen.length, total: enrolled.length })}</p>
+          <table className="w-full text-sm">
+            <thead><tr className="border-b border-amber-100"><th className={th}>{t('platform.leads.form.students')}</th><th className={th}>{t('platform.leads.form.parentName')}</th><th className={th}>{t('common.branch')}</th><th className={th}>{t('platform.leads.docsMissing')}</th></tr></thead>
+            <tbody>{docsOpen.map((l) => (
+              <tr key={l.id} className="border-b border-amber-100/60">
+                <td className="py-2 px-2 text-slate-800">{(l.students || []).map((s) => [s.name, s.grade].filter(Boolean).join(' ')).filter(Boolean).join('، ') || '—'}</td>
+                <td className="py-2 px-2"><a href={`/platform/leads?openId=${l.id}`} className="text-slate-700 hover:underline">{l.parentName}</a> <span className="text-[11px] text-slate-400 font-mono" dir="ltr">{l.code}</span></td>
+                <td className="py-2 px-2">{branchName(l.branch)}</td>
+                <td className="py-2 px-2 text-amber-800">{docsText(l)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </section>
+      )}
 
       <section className="border border-slate-100 rounded-2xl p-4 overflow-x-auto">
         <h3 className="font-bold text-slate-800">{t('platform.leads.contacts.title')}</h3>

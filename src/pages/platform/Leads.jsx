@@ -17,7 +17,7 @@ import LeadsOverview from '../../components/platform/LeadsOverview';
 import InterestSplit from '../../components/platform/InterestSplit';
 import JoinLinksMenu from '../../components/platform/JoinLinksMenu';
 import { LeadVisitsDay, dayKeyOf } from '../../components/platform/LeadVisits';
-import { leadOpen, stageOverdue, followUpOverdue, tsMs } from '../../components/platform/leadUtils';
+import { leadOpen, stageOverdue, followUpOverdue, onSiteNow, contactedLead, docsIncomplete, missingDocs, tsMs } from '../../components/platform/leadUtils';
 import PageHero from '../../components/common/PageHero';
 import PhoneLink from '../../components/common/PhoneLink';
 import NoAnswerWaButton from '../../components/platform/NoAnswerWaButton';
@@ -106,12 +106,14 @@ export default function Leads() {
     ENROLLED: l.stage === 'ENROLLED', LOST: l.stage !== 'ENROLLED' && l.sideStatus === 'LOST', WAITLIST: leadOpen(l) && l.sideStatus === 'WAITLIST',
     UPCOMING: leadOpen(l) && visitMs(l) > 0,
     // Open files nobody has called or messaged yet (no contact written on the timeline).
-    NO_CONTACT: leadOpen(l) && !l.firstResponseAt && !l.lastContactAt,
+    NO_CONTACT: leadOpen(l) && !contactedLead(l),
+    // Registered, but the documents are not all in.
+    DOCS_MISSING: docsIncomplete(l),
   }[quick]);
   const shown = filtered.filter(inQuick).sort((a, b) => (quick === 'UPCOMING' ? visitMs(a) - visitMs(b) : 0));
   // The interest split: the listed files under every other filter, so the levels can be compared.
   const splitRows = found.filter((l) => (!enrollFor || (l.enrollFor || 'NONE') === enrollFor) && inQuick(l));
-  const quickOptions = [['OVERDUE', t('platform.leads.statOverdue')], ['FOLLOWUP_TODAY', t('platform.leads.statToday')], ['UPCOMING', t('platform.leads.upcomingVisits')], ['NO_CONTACT', t('platform.leads.noContact')], ['WAITLIST', t('platform.leads.overview.waitlist')], ['ENROLLED', t('platform.leads.overview.enrolled')], ['LOST', t('platform.leads.overview.lost')], ['CLOSED', t('platform.leads.closed')], ['ALL', t('platform.leads.all')]];
+  const quickOptions = [['OVERDUE', t('platform.leads.statOverdue')], ['FOLLOWUP_TODAY', t('platform.leads.statToday')], ['UPCOMING', t('platform.leads.upcomingVisits')], ['NO_CONTACT', t('platform.leads.noContact')], ['DOCS_MISSING', t('platform.leads.docsMissingFilter')], ['WAITLIST', t('platform.leads.overview.waitlist')], ['ENROLLED', t('platform.leads.overview.enrolled')], ['LOST', t('platform.leads.overview.lost')], ['CLOSED', t('platform.leads.closed')], ['ALL', t('platform.leads.all')]];
   const quickName = quickOptions.find(([k]) => k === quick)?.[1] || t('platform.leads.statOpen');
 
   // The overview: every file in the filters (but not the quick filter) in one place.
@@ -139,6 +141,9 @@ export default function Leads() {
     newWeek: filtered.filter((l) => l.createdAt?.toDate && isThisWeek(l.createdAt.toDate(), { weekStartsOn: 0 })).length,
     enrolledMonth: filtered.filter((l) => l.stage === 'ENROLLED' && l.enrolledAt?.toDate && isThisMonth(l.enrolledAt.toDate())).length,
   };
+  // Late files of the OTHER track (special education is kept apart from general education here, while
+  // «متابعة التسجيلات» counts both): shown under the tile so the two pages' numbers can be reconciled.
+  const lateOtherTrack = track === 'ALL' ? 0 : (leads || []).filter((l) => isSpecialLead(l) !== (track === 'SPECIAL') && (!branch || l.branch === branch) && leadOpen(l) && isLate(l)).length;
   const selected = (leads || []).find((l) => l.id === openId);
   const select = (value, onChange, options, all) => (
     <select value={value} onChange={(e) => onChange(e.target.value)} className="px-3 py-1.5 border border-slate-200 rounded-lg text-sm bg-white">
@@ -155,6 +160,8 @@ export default function Leads() {
         <p className="text-xs text-slate-500 mt-0.5" dir="ltr">{(l.students || []).map((s) => s.grade).filter(Boolean).join(' · ') || '—'}</p>
         {(l.students || []).map((s, i) => { const m = studentMeta(s); return m.length ? <p key={i} className="text-[11px] text-slate-500 mt-0.5">{m.map((x, j) => (/^\d{6,}$/.test(x) ? <span key={j} dir="ltr" className="font-mono">{j ? ' · ' : ''}{x}</span> : `${j ? ' · ' : ''}${x}`))}</p> : null; })}
         <p className="text-[11px] text-slate-400 mt-1">{branchName(l.branch)} · {t(`platform.leads.sources.${l.source}`, l.source)}</p>
+        {docsIncomplete(l) && <Pill className="bg-amber-100 text-amber-900 border-amber-300 mt-1 me-1">{t('platform.leads.docsMissing')}: {missingDocs(l).map((k) => t(`platform.leads.docs.${k}`)).join('، ')}</Pill>}
+        {onSiteNow(l, now) && <Pill className="bg-emerald-100 text-emerald-800 border-emerald-200 mt-1 me-1">{t('platform.leads.onSite')}</Pill>}
         {l.interest && <Pill className={`${INTEREST_STYLES[l.interest] || ''} mt-1 me-1`}>{t('platform.leads.form.interest')}: {t(`platform.leads.interest.${l.interest}`)}</Pill>}
         {l.enrollFor && <Pill className={`${ENROLL_FOR_STYLES[l.enrollFor]} mt-1 me-1`}>{t(`platform.enrollFor.${l.enrollFor}`)}</Pill>}
         {isSpecialLead(l) && <Pill className={`${SPECIAL_ED_STYLE} mt-1`}>{t('platform.leads.trackSpecial')}</Pill>}
@@ -198,7 +205,7 @@ export default function Leads() {
 
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
         <Tile label={t('platform.leads.statOpen')} value={stats.open} icon={UserPlus} onClick={() => setQuick('OPEN')} active={quick === 'OPEN'} />
-        <Tile label={t('platform.leads.statOverdue')} value={stats.overdue} icon={AlertTriangle} tone="text-rose-600" onClick={() => setQuick('OVERDUE')} active={quick === 'OVERDUE'} />
+        <Tile label={t('platform.leads.statOverdue')} value={stats.overdue} sub={lateOtherTrack ? t('platform.leads.lateOtherTrack', { n: lateOtherTrack, track: t(track === 'SPECIAL' ? 'platform.leads.trackGeneral' : 'platform.leads.trackSpecial') }) : undefined} icon={AlertTriangle} tone="text-rose-600" onClick={() => setQuick('OVERDUE')} active={quick === 'OVERDUE'} />
         <Tile label={t('platform.leads.statToday')} value={stats.today} icon={CalendarClock} tone="text-amber-600" onClick={() => setQuick('FOLLOWUP_TODAY')} active={quick === 'FOLLOWUP_TODAY'} />
         <Tile label={t('platform.visits.statVisitsToday')} value={visitsToday.length} sub={`${t('platform.visits.statuses.ATTENDED')}: ${visitsToday.filter((v) => v.status === 'ATTENDED').length}`} icon={CalendarCheck} tone="text-cyan-700" onClick={() => setView('visits')} active={view === 'visits'} />
         <Tile label={t('platform.leads.statNewWeek')} value={stats.newWeek} icon={TrendingUp} tone="text-sky-700" />

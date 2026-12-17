@@ -98,11 +98,13 @@ export function makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf
     kpis: [
       { label: t('enrollDash.enrolled.students'), value: R.students, tone: 'emerald' },
       { label: t('enrollDash.enrolled.families'), value: R.families, tone: 'teal' },
+      { label: t('enrollDash.docs.students'), value: R.docsStudents, tone: R.docsStudents ? 'amber' : 'emerald' },
     ],
     bars: [
       { title: t('enrollDash.enrolled.byBranch'), total: R.students, rows: R.byBranch.map(([b, n]) => ({ label: branchName(b), value: n })) },
       { title: t('enrollDash.enrolled.byStage'), total: R.students, rows: R.byStage.map(([k, n]) => ({ label: t(`platform.leads.schoolStage.${k}`), value: n })) },
       { title: t('enrollDash.enrolled.byCurriculum'), total: R.students, rows: R.byCurriculum.map(([c, n]) => ({ label: deptName(c), value: n })) },
+      ...(R.docsByType.length ? [{ title: t('enrollDash.docs.byType'), total: R.files.length, rows: R.docsByType.map(([k, list]) => ({ label: t(`platform.leads.docs.${k}`), value: list.length })) }] : []),
     ],
     tables: R.students ? [
       { title: t('enrollDash.enrolled.matrixBranch'), key: R.branchMatrix.map((r) => ({ ...r, label: branchName(r.key) })) },
@@ -152,7 +154,12 @@ export function makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf
         { label: t('enrollDash.withdrawals.retained'), value: W.status.RETAINED || 0, tone: 'emerald' },
         { label: t('enrollDash.withdrawals.retention'), value: W.retention == null ? '—' : `${W.retention}%`, tone: 'teal' },
       ],
-      bars: [{ title: t('enrollDash.withdrawals.reasons'), total: W.reqs.length, rows: W.reasons.map(([k, n]) => ({ label: reasonLabel(k), value: n })) }],
+      bars: [
+        { title: t('enrollDash.withdrawals.reasons'), total: W.reqs.length, rows: W.reasons.map(([k, n]) => ({ label: reasonLabel(k), value: n })) },
+        ...(W.destinations.length ? [{ title: t('enrollDash.withdrawals.destinations'), total: W.reqs.length, rows: W.destinations.map(([k, n]) => ({ label: k, value: n })) }] : []),
+        ...(W.joinYears.length ? [{ title: t('enrollDash.withdrawals.joinYears'), total: W.reqs.length, rows: W.joinYears.map(([k, n]) => ({ label: k, value: n })) }] : []),
+        ...(W.prevSchools.length ? [{ title: t('enrollDash.withdrawals.prevSchools'), total: W.reqs.length, rows: W.prevSchools.map(([k, n]) => ({ label: k, value: n })) }] : []),
+      ],
     });
   }
 

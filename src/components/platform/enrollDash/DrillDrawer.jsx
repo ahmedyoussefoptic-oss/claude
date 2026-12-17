@@ -5,7 +5,7 @@ import { X, Search, ExternalLink } from 'lucide-react';
 import PhoneLink from '../../common/PhoneLink';
 import { STAGE_COLORS } from '../../../config/platform';
 import { leadHeadcount } from '../../../utils/leadStudents';
-import { tsMs } from '../leadUtils';
+import { tsMs, missingDocs } from '../leadUtils';
 import { W_REASON_AR } from '../../../utils/withdrawalForm';
 
 const day = (ms) => (ms ? new Date(ms).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' }) : '—');
@@ -78,6 +78,9 @@ function LeadRow({ l, why, branchName, t }) {
           {l.nextFollowUp && tsMs(l.nextFollowUp) > 0 && <span dir="ltr">{day(tsMs(l.nextFollowUp))}</span>}
         </p>
         {why && <p className="text-xs text-rose-600">{why}</p>}
+        {l.stage === 'ENROLLED' && (missingDocs(l).length
+          ? <p className="text-xs rounded-lg bg-amber-50 border border-amber-200 text-amber-900 px-2 py-1"><span className="font-medium">{t('platform.leads.docsMissing')}: </span>{missingDocs(l).map((k) => t(`platform.leads.docs.${k}`)).join('، ')}</p>
+          : <p className="text-xs text-emerald-700">{t('platform.leads.docsComplete')}</p>)}
         {l.sideStatus && (
           <p className="text-xs rounded-lg bg-rose-50 border border-rose-100 text-rose-700 px-2 py-1">
             <span className="font-medium">{t(l.sideStatus === 'LOST' ? 'enrollDash.drill.lostReason' : 'enrollDash.drill.sideReason', { status: t(`platform.leads.side.${l.sideStatus}`, l.sideStatus) })}: </span>
@@ -115,7 +118,9 @@ function WithdrawalRow({ w, branchName, t }) {
         <div className="text-xs rounded-lg bg-amber-50 border border-amber-100 text-amber-900 px-2 py-1.5 space-y-0.5">
           <p><span className="font-medium">{t('enrollDash.drill.wReason')}: </span>{(w.reasons || []).length ? w.reasons.map((k) => W_REASON_AR[k] || k).join('، ') : t('enrollDash.lost.noReason')}</p>
           {w.reasonNote && <p className="text-amber-800">{w.reasonNote}</p>}
+          {w.destination && <p><span className="font-medium">{t('withdraw.destination')}: </span>{w.destination}</p>}
           {w.newSchool && <p><span className="font-medium">{t('enrollDash.drill.wNewSchool')}: </span>{w.newSchool}</p>}
+          {w.inquiry && <p><span className="font-medium">{t('withdrawals.inquiry.prevSchool')}: </span>{w.inquiry.prevSchool} · <span className="font-medium">{t('withdrawals.inquiry.joinYear')}: </span><span dir="ltr">{w.inquiry.joinYear}</span></p>}
         </div>
         <PhoneLink phone={w.registeredPhone} className="text-xs text-slate-500" />
       </div>

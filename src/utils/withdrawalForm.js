@@ -4,7 +4,7 @@
 // Plain strings only, so the example can be rendered outside the app too.
 
 export const W_REASON_AR = {
-  RELOCATION: 'الانتقال من المدينة', ABROAD: 'السفر خارج المملكة', FEES: 'الرسوم الدراسية', ACADEMIC: 'المستوى الأكاديمي', TRANSPORT: 'النقل المدرسي',
+  RELOCATION: 'الانتقال من المدينة', ABROAD: 'السفر خارج المملكة', FINAL_EXIT: 'الخروج النهائي', FEES: 'الرسوم الدراسية', ACADEMIC: 'المستوى الأكاديمي', TRANSPORT: 'النقل المدرسي',
   DISTANCE: 'بُعد المسافة', OTHER_SCHOOL: 'الانتقال لمدرسة أخرى', COMMUNICATION: 'صعوبة في التواصل مع المدرسة', HEALTH: 'أسباب صحية', SCHOOL_NOTES: 'ملاحظات على المدرسة', OTHER: 'أخرى',
 };
 // The reasons the form offers (HEALTH is kept above only for old requests).
@@ -97,7 +97,7 @@ ${students.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${ltr(
 <div class="sec"><h4>ثالثاً: بيانات السحب</h4>
 <table class="t"><tr><th>سبب السحب</th><td colspan="3"><div class="reasons">${[...W_REASON_KEYS, ...(reasons.has('HEALTH') ? ['HEALTH'] : [])].map((k) => `<span>${box(reasons.has(k))}${esc(W_REASON_AR[k])}</span>`).join('')}</div></td></tr>
 <tr><th>توضيح السبب</th><td colspan="3">${esc(f.reasonNote || '—')}</td></tr>
-<tr><th>المدرسة المنتقل إليها</th><td colspan="3">${esc(f.newSchool || '—')}</td></tr>
+${f.destination ? `<tr><th>الوجهة</th><td colspan="3">${esc(f.destination)}</td></tr>` : ''}<tr><th>المدرسة المنتقل إليها</th><td colspan="3">${esc(f.newSchool || '—')}</td></tr>
 <tr><th>التاريخ المتوقع للسحب</th><td colspan="3">${ltr(isoDay(f.expectedDate))}</td></tr></table></div>
 <div class="sec"><h4>رابعاً: إقرار ولي الأمر</h4>
 <div class="decl"><ol>${W_ACK_TEXTS.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>
@@ -136,7 +136,8 @@ ${header(f, logoUrl, 'طلب قرار الرئيس التنفيذي — طلب �
 <tr><th>الطالب/ة</th><td>${esc(r.student.name)} — ${esc([r.student.gradeName, r.student.className].filter(Boolean).join(' / '))}</td><th>الفرع</th><td>${esc(r.branchName)}</td></tr>
 <tr><th>ولي الأمر</th><td>${esc(r.parent.name)} (${esc(RELATION_AR[r.parent.relation] || '')})</td><th>الجوال</th><td>${ltr(r.parent.phone)}</td></tr>
 <tr><th>سبب السحب</th><td colspan="3">${esc((r.reasons || []).map((k) => W_REASON_AR[k]).join('، '))}${r.reasonNote ? ` — ${esc(r.reasonNote)}` : ''}</td></tr>
-<tr><th>المدرسة المنتقل إليها</th><td colspan="3">${esc(r.newSchool || '—')}</td></tr></table></div>
+${r.destination ? `<tr><th>الوجهة</th><td colspan="3">${esc(r.destination)}</td></tr>` : ''}<tr><th>المدرسة المنتقل إليها</th><td colspan="3">${esc(r.newSchool || '—')}</td></tr>
+${r.inquiry ? `<tr><th>المدرسة السابقة قبل المكتشف</th><td>${esc(r.inquiry.prevSchool)}</td><th>سنة الالتحاق بالمكتشف</th><td>${esc(r.inquiry.joinYear)}</td></tr>` : ''}</table></div>
 <div class="sec"><h4>نتيجة التواصل مع ولي الأمر</h4><div class="big">${(r.contacts || []).map((c) => `${c.type === 'MEETING' ? 'مقابلة' : 'اتصال'} ${dateAr(c.at, true)} — ${esc(c.byName)}: ${esc(c.result)}`).join('\n') || '—'}</div></div>
 <div class="sec"><h4>طلبات ولي الأمر التي تحتاج قرار الرئيس التنفيذي</h4><div class="big">${esc(r.decision?.requests || '')}</div></div>
 ${r.signoff ? `<div class="sec"><h4>تعليق ما بعد التواصل وتوقيع المديرين</h4><div class="big">${esc(r.signoff.comment)}</div>

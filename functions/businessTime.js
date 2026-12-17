@@ -64,4 +64,10 @@ function addBusinessMs(startMs, ms, cfg) {
   return startMs + ms; // no working days configured — fall back to wall-clock
 }
 
-module.exports = { DEFAULT_SLA, normalizeSla, businessMs, addBusinessMs };
+// The official working hours (Sunday–Thursday, 7:30–14:00): the clock that «late» runs on for call tasks and
+// new customers (keep in step with src/utils/businessTime.js).
+const OFFICIAL_HOURS = { ...DEFAULT_SLA, businessHoursOnly: true, workDays: [0, 1, 2, 3, 4], workStart: "07:30", workEnd: "14:00" };
+const officialLate = (dueMs, nowMs = Date.now()) => dueMs > 0 && businessMs(dueMs, nowMs, OFFICIAL_HOURS) > 0;
+const dayLate = (dueDay, nowMs = Date.now()) => !!dueDay && officialLate(Date.parse(`${dueDay}T14:00:00+03:00`), nowMs);
+
+module.exports = { DEFAULT_SLA, normalizeSla, businessMs, addBusinessMs, OFFICIAL_HOURS, officialLate, dayLate };

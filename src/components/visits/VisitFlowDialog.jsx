@@ -172,6 +172,8 @@ export default function VisitFlowDialog({ v, staff, onClose, onChanged }) {
       if (data.action === 'notify') setInfo(res.wa === 'sent' ? t('branchVisits.flow.notifySent') : t('branchVisits.flow.notifyInApp', { why: t(`branchVisits.flow.waWhy.${res.why || 'template'}`, '') }));
       onChanged();
       if (data.action === 'finish') onClose();
+      // The last meeting ended the visit by itself.
+      else if (res?.finished) { window.alert(t('branchVisits.flow.autoFinished')); onClose(); }
     } catch (err) {
       setError(err.message);
     } finally {

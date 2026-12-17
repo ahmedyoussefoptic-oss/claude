@@ -4,7 +4,10 @@ import { canSeePlatform } from './adminPermissions';
 
 // «طلبات السحب» — shared by the parent's page (/withdraw), the staff page and
 // the student record. Keep in step with functions/withdrawals.js.
-export const W_REASONS = ['RELOCATION', 'ABROAD', 'FEES', 'ACADEMIC', 'TRANSPORT', 'DISTANCE', 'OTHER_SCHOOL', 'COMMUNICATION', 'SCHOOL_NOTES', 'OTHER'];
+export const W_REASONS = ['RELOCATION', 'ABROAD', 'FINAL_EXIT', 'FEES', 'ACADEMIC', 'TRANSPORT', 'DISTANCE', 'OTHER_SCHOOL', 'COMMUNICATION', 'SCHOOL_NOTES', 'OTHER'];
+// Reasons that take the family away: the destination is asked (the new school is then optional).
+export const W_TRAVEL_REASONS = ['ABROAD', 'FINAL_EXIT'];
+export const isTravel = (reasons) => (reasons || []).some((k) => W_TRAVEL_REASONS.includes(k));
 export const W_RELATIONS = ['FATHER', 'MOTHER', 'GUARDIAN'];
 export const W_CONTACT_TIMES = ['MORNING', 'EVENING', 'ANY'];
 export const W_STATUSES = ['NEW', 'THINKING', 'EXEC', 'APPROVED', 'READY', 'HANDED', 'RETAINED', 'CANCELLED'];

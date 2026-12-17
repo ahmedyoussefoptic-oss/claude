@@ -17,6 +17,7 @@ import ComplaintDetails from '../components/complaints/ComplaintDetails';
 import AppointmentPicker from '../components/appointments/AppointmentPicker';
 import VisitDeclineDialog from '../components/visits/VisitDeclineDialog';
 import VisitRequestsPanel from '../components/visits/VisitRequestsPanel';
+import MovedVisitRow from '../components/visits/MovedVisitRow';
 import PageHero from '../components/common/PageHero';
 import LeadVisitRow, { LEAD_OPEN } from '../components/visits/LeadVisitRow';
 import PhoneLink from '../components/common/PhoneLink';
@@ -30,7 +31,7 @@ const isToday = (ts) => {
 const minutesBetween = (a, b) => Math.max(0, Math.round((b - a) / 60000));
 // Order of the merged list: waiting now, then the coming appointments
 // (earliest first), then the finished visits (latest first).
-const rankOf = (item) => (item.kind === 'lead'
+const rankOf = (item) => (item.kind === 'moved' ? 2 : item.kind === 'lead'
   ? (item.v.status === 'ARRIVED' || (item.v.walkIn && LEAD_OPEN.includes(item.v.status)) ? 0 : LEAD_OPEN.includes(item.v.status) ? 1 : 2)
   : (item.v.visitStatus === 'WAITING' ? 0 : 2));
 
@@ -185,6 +186,7 @@ export default function BranchVisits() {
   // New-registration visits (leadVisits, through listBranchLeadVisits):
   // «زيارة عميل تسجيل جديد» rows in the same list.
   const [leadVisits, setLeadVisits] = useState([]);
+  const [movedVisits, setMovedVisits] = useState([]); // appointments moved to another time (kept as «موعد مؤجَّل»)
   const [platformUser, setPlatformUser] = useState(false);
   const [staffPool, setStaffPool] = useState({}); // branch → { academic, admin } officers a new customer can be sent to
   const [kindFilter, setKindFilter] = useState('ALL');
@@ -196,6 +198,7 @@ export default function BranchVisits() {
   const loadLeadVisits = useCallback(() => {
     httpsCallable(functions, 'listBranchLeadVisits')(periodOk ? { from, to } : {}).then(({ data }) => {
       setLeadVisits(data.visits || []);
+      setMovedVisits(data.moved || []);
       setPlatformUser(data.platform === true);
       setStaffPool(data.staff || {});
     }).catch((err) => console.error(err));
@@ -234,6 +237,7 @@ export default function BranchVisits() {
   // Branches this user can pick from (all for admins / all-branch access).
   const branchOptions = (userData?.role === 'ADMIN' || userData?.access === 'all') ? branches : branches.filter((b) => userBranches(userData).includes(b.id));
   const scoped = useMemo(() => (branchFilter ? visits.filter((v) => v.branch === branchFilter) : visits), [visits, branchFilter]);
+  const scopedMoved = useMemo(() => (branchFilter ? movedVisits.filter((v) => v.branch === branchFilter) : movedVisits), [movedVisits, branchFilter]);
   const scopedLeads = useMemo(() => (branchFilter ? leadVisits.filter((v) => v.branch === branchFilter) : leadVisits), [leadVisits, branchFilter]);
 
   // The figures at the top follow the picked range (today / all / a period) and the branch,
@@ -281,6 +285,9 @@ export default function BranchVisits() {
       && (statusFilter === 'ALL' || v.visitStatus === statusFilter) && (!q || walkText(v).includes(q))).map((v) => ({ kind: 'walkin', v, at: v.visitArrivedAt?.toMillis?.() || 0 }))),
     ...(kindFilter === 'PARENTS' ? [] : scopedLeads.filter((v) => (range === 'CUSTOM' ? (periodOk && periodLead(v)) : (range === 'ALL' || v.dayKey === todayKey || v.status === 'ARRIVED'))
       && (statusFilter === 'ALL' || leadStatusOf[statusFilter]?.includes(v.status)) && (!q || leadText(v).includes(q))).map((v) => ({ kind: 'lead', v, at: v.arrivedAt || v.at || 0 }))),
+    // Postponed appointments (the old time of a visit that was moved): history rows, shown with «الكل» status.
+    ...(kindFilter === 'PARENTS' || statusFilter !== 'ALL' ? [] : scopedMoved.filter((v) => (range === 'CUSTOM' ? (periodOk && periodLead(v)) : (range === 'ALL' || v.dayKey === todayKey))
+      && (!q || leadText(v).includes(q))).map((v) => ({ kind: 'moved', v, at: v.at || 0 }))),
   ].sort((a, b) => rankOf(a) - rankOf(b) || (rankOf(a) === 1 ? a.at - b.at : b.at - a.at));
 
   const chip = (active, onClick, label) => (
@@ -362,6 +369,7 @@ export default function BranchVisits() {
         ) : (
           <ul className="divide-y divide-slate-100">
             {shown.map((item) => {
+              if (item.kind === 'moved') return <MovedVisitRow key={`moved-${item.v.id}`} v={item.v} branchName={branchName} />;
               if (item.kind === 'lead') {
                 return <LeadVisitRow key={`lead-${item.v.id}`} v={item.v} branchName={branchName} now={now} todayKey={todayKey} platform={platformUser} staff={staffPool[item.v.branch]} onChanged={loadLeadVisits} />;
               }

@@ -214,6 +214,46 @@ export default function BranchVisitsDaily() {
             </section>
           );
         })}
+        {r.visited && (
+          <section className={card}>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h2 className="font-bold text-slate-900 flex items-center gap-2"><UserPlus className="w-5 h-5 text-primary" />{t('visitsDaily.visited.title')} ({r.visited.total})</h2>
+              <div className="flex flex-wrap gap-2 text-xs">
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-medium">{t('visitsDaily.visited.registered')}: {r.visited.registered}</span>
+                {r.visited.partial > 0 && <span className="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 font-medium">{t('visitsDaily.visited.partial')}: {r.visited.partial}</span>}
+                <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-medium">{t('visitsDaily.visited.notRegistered')}: {r.visited.notRegistered}</span>
+              </div>
+            </div>
+            {r.visited.rows.length === 0 ? <p className="text-sm text-slate-400 py-3">{t('visitsDaily.visited.none')}</p> : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead><tr>{['branch', 'time', 'family', 'purpose', 'registered', 'result'].map((k) => <th key={k} className={th}>{t(`visitsDaily.visited.col.${k}`)}</th>)}</tr></thead>
+                  <tbody>
+                    {r.visited.rows.map((x, i) => (
+                      <tr key={i} className="print:break-inside-avoid">
+                        <td className={`${td} whitespace-nowrap`}>{x.branchName}</td>
+                        <td className={td}><Time v={x.time} /></td>
+                        <td className={td}><p className="font-medium text-slate-800">{x.name || '—'}</p>{x.students && <p className="text-xs text-slate-500">{x.students}</p>}</td>
+                        <td className={td}>{x.purpose || '—'}{x.metBy && <p className="text-xs text-slate-500">{x.metBy}</p>}</td>
+                        <td className={td}>
+                          <span className={`inline-block px-2 py-0.5 rounded-md text-xs font-medium whitespace-nowrap ${x.registered === 'YES' ? 'bg-emerald-50 text-emerald-700' : x.registered === 'PART' ? 'bg-sky-50 text-sky-700' : 'bg-rose-50 text-rose-700'}`}>{t(`visitsDaily.visited.reg.${x.registered}`)}</span>
+                          {x.status && <p className="text-xs text-slate-500 mt-0.5">{x.status}</p>}
+                          {x.interest && <p className="text-xs text-slate-500">{t('visitsDaily.visited.interest')}: {x.interest}</p>}
+                        </td>
+                        <td className={`${td} text-xs text-slate-700 min-w-[14rem]`}>
+                          {x.state === 'open' && <p className="text-amber-700 font-medium">{t('visitsDaily.visited.openMeeting')}</p>}
+                          {x.result ? x.result.split(' | ').map((line, j) => <p key={j}>{line}</p>) : (x.state === 'open' ? null : <span className="text-slate-400">—</span>)}
+                          {x.rating != null && <p className="mt-0.5">{t('visitsDaily.visited.rating')}: {stars(x.rating)}</p>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {r.visited.total > r.visited.rows.length && <p className="text-xs text-slate-400 mt-2">{t('visitsDaily.visited.cut', { n: r.visited.total - r.visited.rows.length })}</p>}
+              </div>
+            )}
+          </section>
+        )}
         <p className="text-xs text-slate-400 pb-4">{r.school}</p>
       </main>
     </div>

@@ -17,6 +17,7 @@ import { format } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
 import PageHero from '../components/common/PageHero';
 import VagueResolutionBadge from '../components/common/VagueResolutionBadge';
+import { solverOf } from '../utils/reportContent';
 import { isVagueTicket } from '../utils/vagueResolution';
 
 const FILTER_IDS = ['ALL', 'OPEN', 'UNASSIGNED', 'ASSIGNED', 'IN_PROGRESS', 'OVERDUE', 'SOLVED', 'CLOSED', 'VAGUE'];
@@ -270,6 +271,7 @@ export default function TechSupport() {
                       <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium border ${TICKET_STATUS_BADGE[tk.status]}`}>
                         {t(`statuses.techSupport.${tk.status}`, tk.status)}
                       </span>
+                      {['SOLVED', 'CLOSED'].includes(tk.status) && solverOf(tk) && <p className="mt-1 text-[11px] text-slate-500 leading-snug">{t('reports.solverColumn')}: <b className="text-slate-700 font-medium">{solverOf(tk)}</b></p>}
                       {isVagueTicket(tk) && <div className="mt-1"><VagueResolutionBadge /></div>}
                     </td>
                     <td className="px-6 py-4">

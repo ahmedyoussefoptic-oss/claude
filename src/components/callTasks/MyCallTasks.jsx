@@ -17,6 +17,7 @@ import PhoneLink from '../common/PhoneLink';
 import { CallSearch, ReopenCall } from './callSearch';
 import { callMatches } from '../../utils/callSearch';
 import { callGroups, callGroupOf, CALL_GROUP_STYLES } from '../../utils/callGroups';
+import { dayLate } from '../../utils/businessTime';
 
 const riyadhDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(d);
 const ms = (ts) => ts?.toMillis?.() || 0;
@@ -396,7 +397,7 @@ export default function MyCallTasks() {
   // Callbacks and unanswered retries waiting for their time (can be called now).
   const retry = live.filter((x) => x.dueAt && ms(x.dueAt) > now).sort((a, b) => ms(a.dueAt) - ms(b.dueAt));
   const upcoming = live.filter((x) => x.dueDay > today && !x.dueAt).sort(byPriority);
-  const late = live.filter((x) => x.dueDay < today).length;
+  const late = live.filter((x) => dayLate(x.dueDay)).length;
   const finished = mine.filter((x) => x.status !== 'PENDING' && ms(x.completedAt) >= startMs).sort((a, b) => ms(b.completedAt) - ms(a.completedAt));
   const doneToday = mine.filter((x) => (x.history || []).some((h) => h.byId === user?.uid && ms(h.at) >= Date.parse(`${today}T00:00:00+03:00`))).length;
   const totalToday = doneToday + due.length;

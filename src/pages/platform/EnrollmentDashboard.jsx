@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { collection, getDocs, onSnapshot } from 'firebase/firestore';
 import {
-  Headset, FileText, GaugeCircle, GraduationCap, UserPlus, Target, UserCheck, UserX, FileMinus2, Share2, Filter, TrendingUp, Building2, School, ArrowLeft, Loader2, AlertTriangle, CalendarRange, LayoutDashboard, Star,
+  ListOrdered, Headset, FileText, GaugeCircle, GraduationCap, UserPlus, Target, UserCheck, UserX, FileMinus2, Share2, Filter, TrendingUp, Building2, School, ArrowLeft, Loader2, AlertTriangle, CalendarRange, LayoutDashboard, Star,
 } from 'lucide-react';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../../config/firebase';
@@ -14,10 +14,10 @@ import EnrollReportModal from '../../components/platform/EnrollReportModal';
 import { useBranches, useDepartments } from '../../hooks/useOrgData';
 import { schoolStageOf, SCHOOL_STAGES, topPreviousSchools, leadHeadcount, leadsOfSchool } from '../../utils/leadStudents';
 import { useSlaSettings } from '../../utils/businessTime';
-import { usePlatformSettings, isSpecialLead, isSpecialBranch, ENROLL_FOR, ENROLL_FOR_STYLES, LEAD_STAGES, LOSS_REASONS, LEAD_SOURCES, INTEREST_LEVELS, STAGE_COLORS, interestOf } from '../../config/platform';
+import { LEAD_DOCUMENTS, usePlatformSettings, isSpecialLead, isSpecialBranch, ENROLL_FOR, ENROLL_FOR_STYLES, LEAD_STAGES, LOSS_REASONS, LEAD_SOURCES, INTEREST_LEVELS, STAGE_COLORS, interestOf } from '../../config/platform';
 import { callW, W_STATUSES, W_ACTIVE } from '../../config/withdrawals';
 import { W_REASON_AR } from '../../utils/withdrawalForm';
-import { leadOpen, reached, visitedLead, stageOverdue, followUpOverdue, tsMs } from '../../components/platform/leadUtils';
+import { leadOpen, reached, visitedLead, stageOverdue, followUpOverdue, contactedLead, docsIncomplete, missingDocs, docsStudents, tsMs } from '../../components/platform/leadUtils';
 import PageHero from '../../components/common/PageHero';
 import { btn } from '../../components/platform/ui';
 import { Panel, Collapse, Stat, Ring, Donut, Bars, Stars, Info, num, pct } from '../../components/platform/enrollDash/widgets';
@@ -208,7 +208,7 @@ export default function EnrollmentDashboard() {
     const lateFollow = open.filter((l) => followUpOverdue(l));
     const lateStage = open.filter((l) => stageOverdue(l, settings, slaCfg));
     const overdueList = open.filter((l) => followUpOverdue(l) || stageOverdue(l, settings, slaCfg));
-    const never = open.filter((l) => !l.lastContactAt && !l.callActivityAt);
+    const never = open.filter((l) => !contactedLead(l));
     const sources = LEAD_SOURCES.map((s) => [s, all.filter((l) => l.source === s).length]).filter(([, n]) => n);
     const other = all.filter((l) => !LEAD_SOURCES.includes(l.source)).length;
     const funnel = LEAD_STAGES.map((s) => [s, all.filter((l) => reached(l, s)).length]);
@@ -266,6 +266,7 @@ export default function EnrollmentDashboard() {
   }, [leads, branch, track, since, until]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- withdrawals ----------------------------------------------------------
+  const tally = (rows, key) => Object.entries(rows.reduce((m, r) => { const k = key(r); if (k) m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
   const W = useMemo(() => {
     if (!wData) return null;
     const reqs = (wData.requests || []).filter((r) => (!branch || r.student?.branch === branch) && inRange(r.createdAt));
@@ -284,6 +285,11 @@ export default function EnrollmentDashboard() {
       lateList,
       late: lateList.length,
       byBranch: Object.entries(countBy(counted, (r) => r.student?.branch || '—')).sort((a, b) => b[1] - a[1]),
+      // Where the leaving families go (travel reasons), and what the contact learnt about them.
+      destinations: tally(counted, (r) => (r.destination || '').trim()),
+      joinYears: tally(counted, (r) => (r.inquiry?.joinYear || '').match(/\d{4}/)?.[0]).sort((a, b) => a[0].localeCompare(b[0])),
+      prevSchools: tally(counted, (r) => (r.inquiry?.prevSchool || '').trim()).slice(0, 12),
+      notAsked: counted.filter((r) => W_ACTIVE.includes(r.status) && !r.inquiry),
     };
   }, [wData, branch, since, until]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -309,6 +315,10 @@ export default function EnrollmentDashboard() {
       branchMatrix: branchIds.map((b) => ({ key: b, cells: cell(rows.filter((r) => r.branch === b)) })),
       currMatrix: currIds.map((c) => ({ key: c, cells: cell(rows.filter((r) => r.curriculum === c)) })),
       inPeriod, inPeriodHead: leadHeadcount(inPeriod),
+      // Registered students whose documents are not complete (the file's checklist), and what is missing.
+      docsFiles: files.filter(docsIncomplete),
+      docsStudents: files.filter(docsIncomplete).reduce((n, l) => n + docsStudents(l).length, 0),
+      docsByType: LEAD_DOCUMENTS.map((k) => [k, files.filter((l) => l.stage === 'ENROLLED' && !(l.documents || {})[k])]).filter(([, list]) => list.length),
     };
   }, [leads, L, branch, track, enroll, since, until]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -337,8 +347,8 @@ export default function EnrollmentDashboard() {
     const open = mine.filter(leadOpen);
     const rows = {
       owned: open,
-      overdue: open.filter((l) => tsMs(l.nextFollowUp) > 0 && tsMs(l.nextFollowUp) < Date.now()),
-      never: open.filter((l) => !l.lastContactAt && !l.callActivityAt),
+      overdue: open.filter((l) => followUpOverdue(l)),
+      never: open.filter((l) => !contactedLead(l)),
       enrolled: mine.filter((l) => l.stage === 'ENROLLED' && tsMs(l.enrolledAt) >= since && (!until || tsMs(l.enrolledAt) <= until)),
     }[what];
     showLeads(`${r.name} — ${t(`enrollDash.cs.${{ owned: 'owned', overdue: 'overdue', never: 'never', enrolled: 'enrolled' }[what]}`)}`, rows, t(`enrollDash.def.cs.${what}`));
@@ -370,7 +380,7 @@ export default function EnrollmentDashboard() {
   ];
   const tone = { rose: 'bg-rose-50 text-rose-700 border-rose-100', amber: 'bg-amber-50 text-amber-800 border-amber-100', violet: 'bg-violet-50 text-violet-700 border-violet-100' };
   const attention = [
-    L.overdue > 0 && ['rose', t('enrollDash.attention.overdue', { n: L.overdue }), showOverdue],
+    L.overdue > 0 && ['rose', `${t('enrollDash.attention.overdue', { n: L.overdue })}${track === 'ALL' && L.overdueList.some(isSpecialLead) ? ` (${t('enrollDash.attention.split', { g: L.overdueList.filter((l) => !isSpecialLead(l)).length, s: L.overdueList.filter(isSpecialLead).length })})` : ''}`, showOverdue],
     W && W.late > 0 && ['amber', t('enrollDash.attention.withdrawals', { n: W.late }), () => showW(t('enrollDash.withdrawals.late'), W.lateList, t('enrollDash.def.wLate'))],
     RS && RS.low.length > 0 && ['rose', t('enrollDash.attention.lowRatings', { n: RS.low.length }), () => showVisits(t('enrollDash.ratings.low'), RS.low, t('enrollDash.def.low'))],
     L.never.length > 0 && ['violet', t('enrollDash.attention.never', { n: L.never.length }), () => showLeads(t('enrollDash.cs.never'), L.never, t('enrollDash.def.never'))],
@@ -691,6 +701,15 @@ export default function EnrollmentDashboard() {
                   </div>
                 )}
               </Panel>
+              <Panel title={t('enrollDash.docs.title')} icon={ListOrdered} accent="amber" hint={t('enrollDash.docs.hint')}>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-5">
+                  <Stat label={t('enrollDash.docs.students')} value={num(R.docsStudents)} tone="text-amber-700" sub={t('enrollDash.docs.studentsSub')} onClick={() => showLeads(t('enrollDash.docs.students'), R.docsFiles, t('enrollDash.docs.studentsSub'), Object.fromEntries(R.docsFiles.map((l) => [l.id, `${t('platform.leads.docsMissing')}: ${missingDocs(l).map((k) => t(`platform.leads.docs.${k}`)).join('، ')}`])))} />
+                  <Stat label={t('enrollDash.docs.files')} value={num(R.docsFiles.length)} sub={t('enrollDash.docs.filesSub', { total: R.files.length })} onClick={() => showLeads(t('enrollDash.docs.files'), R.docsFiles, t('enrollDash.docs.filesSub', { total: R.files.length }))} />
+                  <Stat label={t('enrollDash.docs.complete')} value={num(R.files.length - R.docsFiles.length)} tone="text-emerald-700" sub={t('enrollDash.docs.completeSub')} onClick={() => showLeads(t('enrollDash.docs.complete'), R.files.filter((l) => !docsIncomplete(l)), t('enrollDash.docs.completeSub'))} />
+                </div>
+                <p className="text-xs font-bold text-slate-500 mb-3">{t('enrollDash.docs.byType')}</p>
+                <Bars rows={R.docsByType.map(([k, list]) => ({ key: k, label: t(`platform.leads.docs.${k}`), value: list.length, color: 'bg-amber-500', onClick: () => showLeads(`${t('enrollDash.docs.missing')}: ${t(`platform.leads.docs.${k}`)}`, list, t('enrollDash.docs.byType')) }))} total={R.files.length} empty={t('enrollDash.docs.allIn')} />
+              </Panel>
               <Panel title={t('enrollDash.students.title')} icon={GraduationCap} accent="teal" hint={t('enrollDash.students.hint')}>
                 <p className="text-4xl font-extrabold text-slate-900 tabular-nums mb-1">{num(stu.total)}<span className="text-sm font-normal text-slate-400 ms-2">{t('enrollDash.students.unit')}</span></p>
                 <p className="text-[11px] text-slate-400 mb-5">{t('enrollDash.def.students')}</p>
@@ -754,6 +773,18 @@ export default function EnrollmentDashboard() {
                   <div className="space-y-2">
                     <Collapse title={t('enrollDash.withdrawals.reasons')} count={W.reasons.length} defaultOpen>
                       <Bars rows={W.reasons.map(([k, n]) => ({ key: k, label: W_REASON_AR[k] || k, value: n, color: 'bg-amber-500', onClick: () => showW(W_REASON_AR[k] || k, W.reqs.filter((r) => r.status !== 'CANCELLED' && (r.reasons || []).includes(k)), t('enrollDash.def.wReason')) }))} total={W.reqs.filter((r) => r.status !== 'CANCELLED').length} empty={t('enrollDash.withdrawals.none')} />
+                    </Collapse>
+                    {W.destinations.length > 0 && (
+                      <Collapse title={t('enrollDash.withdrawals.destinations')} count={W.destinations.length} defaultOpen>
+                        <Bars rows={W.destinations.map(([k, n]) => ({ key: k, label: k, value: n, color: 'bg-sky-500', onClick: () => showW(k, W.reqs.filter((r) => r.status !== 'CANCELLED' && (r.destination || '').trim() === k), t('enrollDash.def.wReason')) }))} total={W.reqs.filter((r) => r.status !== 'CANCELLED').length} empty={t('enrollDash.withdrawals.none')} />
+                      </Collapse>
+                    )}
+                    <Collapse title={t('enrollDash.withdrawals.joinYears')} count={W.joinYears.length}>
+                      <Bars rows={W.joinYears.map(([k, n]) => ({ key: k, label: k, value: n, color: 'bg-indigo-500', onClick: () => showW(`${t('enrollDash.withdrawals.joinYear')} ${k}`, W.reqs.filter((r) => r.status !== 'CANCELLED' && (r.inquiry?.joinYear || '').includes(k)), t('enrollDash.def.wReason')) }))} total={W.reqs.filter((r) => r.status !== 'CANCELLED').length} empty={t('enrollDash.withdrawals.none')} />
+                      {W.notAsked.length > 0 && <button type="button" onClick={() => showW(t('enrollDash.withdrawals.notAsked'), W.notAsked, t('enrollDash.def.wReason'))} className="mt-3 text-xs text-amber-700 hover:underline">{t('enrollDash.withdrawals.notAskedN', { n: W.notAsked.length })}</button>}
+                    </Collapse>
+                    <Collapse title={t('enrollDash.withdrawals.prevSchools')} count={W.prevSchools.length}>
+                      <Bars rows={W.prevSchools.map(([k, n]) => ({ key: k, label: k, value: n, color: 'bg-teal-500', onClick: () => showW(k, W.reqs.filter((r) => r.status !== 'CANCELLED' && (r.inquiry?.prevSchool || '').trim() === k), t('enrollDash.def.wReason')) }))} total={W.reqs.filter((r) => r.status !== 'CANCELLED').length} empty={t('enrollDash.withdrawals.none')} />
                     </Collapse>
                     <Collapse title={t('enrollDash.withdrawals.byBranch')} count={W.byBranch.length}>
                       <Bars rows={W.byBranch.map(([b, n]) => ({ key: b, label: branchName(b), value: n, color: 'bg-orange-400', onClick: () => showW(branchName(b), W.reqs.filter((r) => r.status !== 'CANCELLED' && (r.student?.branch || '—') === b), t('enrollDash.def.wReason')) }))} total={W.reqs.filter((r) => r.status !== 'CANCELLED').length} empty={t('enrollDash.withdrawals.none')} />

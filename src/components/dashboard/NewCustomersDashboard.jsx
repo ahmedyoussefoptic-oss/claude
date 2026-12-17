@@ -9,7 +9,7 @@ import { db } from '../../config/firebase';
 import { useBranches } from '../../hooks/useOrgData';
 import { useSlaSettings } from '../../utils/businessTime';
 import { LEAD_STAGES, STAGE_COLORS, VISIT_STATUS_STYLES, usePlatformSettings, isSpecialLead, branchLabel, ENROLL_FOR, ENROLL_FOR_STYLES } from '../../config/platform';
-import { leadOpen, stageOverdue, followUpOverdue, tsMs } from '../platform/leadUtils';
+import { leadOpen, stageOverdue, followUpOverdue, contactedLead, tsMs } from '../platform/leadUtils';
 import { dayKeyOf } from '../platform/LeadVisits';
 import { Tile, Pill } from '../platform/ui';
 import PhoneLink from '../common/PhoneLink';
@@ -62,7 +62,7 @@ export default function NewCustomersDashboard() {
     const followAt = (l) => tsMs(l.nextFollowUp);
     const dueToday = (l) => followAt(l) >= todayStart && followAt(l) <= todayEnd;
     const created = (l) => tsMs(l.createdAt);
-    const noContact = (l) => !l.firstResponseAt && !l.lastContactAt;
+    const noContact = (l) => !contactedLead(l);
     const enrolledMonth = (l) => l.stage === 'ENROLLED' && tsMs(l.enrolledAt) >= monthStart;
     const ownerOf = (l) => (l?.assignedToName ? l.assignedToName : NO_ONE);
     const visitOwner = (v) => (byId[v.leadId]?.assignedToName || v.assignedToName || NO_ONE);

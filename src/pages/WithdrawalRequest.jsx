@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FileMinus2, ShieldCheck, Loader2, CheckCircle2, AlertTriangle, Plus, X, FileText, Printer, Paperclip, CalendarClock, RefreshCw } from 'lucide-react';
 import { fileToBase64, MAX_PUBLIC_FILE_BYTES } from '../utils/publicSubmission';
-import { callW, W_REASONS, W_RELATIONS, W_CONTACT_TIMES } from '../config/withdrawals';
+import { callW, W_REASONS, W_RELATIONS, W_CONTACT_TIMES, isTravel } from '../config/withdrawals';
 import { withdrawalFormHtml, openPrint, W_ACK_TEXTS } from '../utils/withdrawalForm';
 import PublicHeader from '../components/common/PublicHeader';
 import SignaturePad from '../components/common/SignaturePad';
@@ -33,7 +33,7 @@ export default function WithdrawalRequest() {
   const [track, setTrack] = useState(null);
   const [adding, setAdding] = useState(false);
   const [moreId, setMoreId] = useState('');
-  const [form, setForm] = useState({ name: '', relation: 'FATHER', nationalId: '', phone: '', altPhone: '', reasons: [], reasonNote: '', newSchool: '', expectedDate: '', contactTime: 'ANY' });
+  const [form, setForm] = useState({ name: '', relation: 'FATHER', nationalId: '', phone: '', altPhone: '', reasons: [], reasonNote: '', newSchool: '', destination: '', expectedDate: '', contactTime: 'ANY' });
   const [acks, setAcks] = useState({});
   const [letter, setLetter] = useState(null);
   const [signed, setSigned] = useState(false);
@@ -68,14 +68,15 @@ export default function WithdrawalRequest() {
   const submit = (e) => {
     e.preventDefault();
     if (!form.reasons.length) { setError(t('withdraw.reasonRequired')); return; }
-    if (!form.newSchool.trim()) { setError(t('withdraw.newSchoolRequired')); return; }
+    if (isTravel(form.reasons) && form.destination.trim().length < 2) { setError(t('withdraw.destinationRequired')); return; }
+    if (!isTravel(form.reasons) && !form.newSchool.trim()) { setError(t('withdraw.newSchoolRequired')); return; }
     if (!ACKS.every((k) => acks[k])) { setError(t('withdraw.ackRequired')); return; }
     if (pad.current?.isEmpty()) { setError(t('withdraw.signRequired')); return; }
     run(async () => {
       const r = await callW('withdrawalSubmit', {
         students: students.map((s) => s.id),
         parent: { name: form.name, relation: form.relation, nationalId: digits(form.nationalId), phone: digits(form.phone), altPhone: digits(form.altPhone) },
-        reasons: form.reasons, reasonNote: form.reasonNote, newSchool: form.newSchool, expectedDate: form.expectedDate, contactTime: form.contactTime,
+        reasons: form.reasons, reasonNote: form.reasonNote, newSchool: form.newSchool, destination: isTravel(form.reasons) ? form.destination : '', expectedDate: form.expectedDate, contactTime: form.contactTime,
         ack: Object.fromEntries(ACKS.map((k) => [k, true])),
         signature: { mimeType: 'image/png', base64Data: pad.current.toPng() },
         letter: letter ? { fileName: letter.name, mimeType: letter.type || 'application/octet-stream', base64Data: await fileToBase64(letter) } : null,
@@ -181,7 +182,8 @@ export default function WithdrawalRequest() {
                 </div>
               </div>
               <div><Label required={form.reasons.includes('OTHER')}>{t('withdraw.reasonNote')}</Label><textarea rows={2} value={form.reasonNote} onChange={set('reasonNote')} className={inputCls} /></div>
-              <div><Label required>{t('withdraw.newSchool')}</Label><input required value={form.newSchool} onChange={set('newSchool')} placeholder={t('withdraw.newSchoolPh')} className={inputCls} /></div>
+              {isTravel(form.reasons) && <div><Label required>{t('withdraw.destination')}</Label><input required value={form.destination} onChange={set('destination')} placeholder={t('withdraw.destinationPh')} className={inputCls} /></div>}
+              <div><Label required={!isTravel(form.reasons)}>{t('withdraw.newSchool')}</Label><input required={!isTravel(form.reasons)} value={form.newSchool} onChange={set('newSchool')} placeholder={t('withdraw.newSchoolPh')} className={inputCls} /></div>
               <div><Label required>{t('withdraw.expectedDate')}</Label><input required type="date" min={today()} value={form.expectedDate} onChange={set('expectedDate')} className={inputCls} dir="ltr" /></div>
               <div>
                 <Label>{t('withdraw.contactTime')}</Label>

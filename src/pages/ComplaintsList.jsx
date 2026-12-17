@@ -20,6 +20,7 @@ import { format } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
 import PageHero from '../components/common/PageHero';
 import VagueResolutionBadge from '../components/common/VagueResolutionBadge';
+import { solverOf } from '../utils/reportContent';
 import { isVagueComplaint } from '../utils/vagueResolution';
 
 const QUICK_FILTER_IDS = ['ALL', 'OPEN', 'UNASSIGNED', 'ASSIGNED', 'IN_PROGRESS', 'ESCALATED', 'OVERDUE', 'SOLVED', 'CLOSED', 'VISITS', 'VAGUE'];
@@ -485,6 +486,7 @@ export default function ComplaintsList({ finance = false }) {
                       <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium border ${getStatusBadge(c.status)}`}>
                         {complaintStatusLabel(c, t)}
                       </span>
+                      {['SOLVED', 'CLOSED'].includes(c.status) && solverOf(c) && <p className="mt-1 text-[11px] text-slate-500 leading-snug">{t('reports.solverColumn')}: <b className="text-slate-700 font-medium">{solverOf(c)}</b></p>}
                       {isVagueComplaint(c) && <div className="mt-1"><VagueResolutionBadge /></div>}
                     </td>
                     <td className="px-6 py-4 text-slate-600" dir="ltr">

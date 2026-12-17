@@ -17,7 +17,7 @@ import {
 import { Modal, Field, Pill, inputCls, btn } from './ui';
 import LeadForm from './LeadForm';
 import { LeadVisitsSection, VisitForm } from './LeadVisits';
-import { leadOpen, stageOverdue, followUpOverdue, tsMs } from './leadUtils';
+import { leadOpen, stageOverdue, followUpOverdue, onSiteNow, docsIncomplete, missingDocs, tsMs } from './leadUtils';
 import PhoneLink from '../common/PhoneLink';
 import NoAnswerWaButton from './NoAnswerWaButton';
 import { schoolStageOf } from '../../utils/leadStudents';
@@ -191,6 +191,7 @@ export default function LeadDetails({ lead, onClose }) {
       </div>
       <div className="flex flex-wrap gap-2 text-xs">
         {lead.enrollFor && <Pill className={ENROLL_FOR_STYLES[lead.enrollFor]}>{t(`platform.enrollFor.${lead.enrollFor}`)}</Pill>}
+        {onSiteNow(lead) && <Pill className="bg-emerald-100 text-emerald-800 border-emerald-200">{t('platform.leads.onSite')}</Pill>}
         {overdue && <Pill className="bg-rose-100 text-rose-700 border-rose-200"><AlertTriangle className="w-3 h-3 ml-1" />{t('platform.leads.stageOverdue')}</Pill>}
         {followLate && <Pill className="bg-amber-100 text-amber-800 border-amber-200">{t('platform.leads.followUpLate')}</Pill>}
         {lead.nextFollowUp && <span className="text-slate-500">{t('platform.leads.nextFollowUp')}: <b dir="ltr">{format(lead.nextFollowUp.toDate(), 'yyyy-MM-dd HH:mm')}</b></span>}
@@ -202,6 +203,7 @@ export default function LeadDetails({ lead, onClose }) {
           {t('platform.leads.sibling.files')}: {lead.siblings.map((x, i) => <span key={x.id}>{i > 0 && '، '}<a href={`/platform/leads?openId=${x.id}`} className="font-medium underline">{x.name || x.code}</a> <span className="font-mono text-xs text-violet-500" dir="ltr">{x.code}</span></span>)}
         </p>
       )}
+      {docsIncomplete(lead) && <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2"><b>{t('platform.leads.docsMissing')}:</b> {missingDocs(lead).map((k) => t(`platform.leads.docs.${k}`)).join('، ')} — {(lead.students || []).map((s) => s.name).filter(Boolean).join('، ')}</p>}
       {lead.academicMet && <p className="text-sm text-indigo-800 bg-indigo-50 border border-indigo-100 rounded-xl px-3 py-2">{t('academicMeet.line', { name: lead.academicMet.name })}: {lead.academicMet.note}</p>}
 
       <div className="flex flex-wrap gap-2">

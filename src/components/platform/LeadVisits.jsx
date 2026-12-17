@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { collection, addDoc, doc, updateDoc, onSnapshot, query, where, Timestamp, increment } from 'firebase/firestore';
+import { collection, addDoc, doc, updateDoc, onSnapshot, query, where, Timestamp, increment, arrayUnion } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { format, addDays, isToday, isTomorrow } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
@@ -95,7 +95,12 @@ export function VisitForm({ lead, visit, onClose }) {
         // A public-link request held a slot in the appointments pool: free it
         // (the new time is set by hand, outside the pool).
         if (visit.appointmentId && visit.at?.toMillis?.() !== at.toMillis()) await httpsCallable(functions, 'leadVisitAction')({ visitId: visit.id, action: 'release' });
-        await updateDoc(doc(db, 'leadVisits', visit.id), { ...data, status: 'SCHEDULED', previousAt: visit.at || null, rescheduledCount: increment(1), autoRemindedFor: null, confirmationSentAt: null });
+        // The old time stays on «زيارات الفروع» as a postponed appointment (moves).
+        const moved = visit.at?.toMillis?.() && (visit.at.toMillis() !== at.toMillis() || (visit.branch || '') !== f.branch);
+        await updateDoc(doc(db, 'leadVisits', visit.id), {
+          ...data, status: 'SCHEDULED', previousAt: visit.at || null, rescheduledCount: increment(1), autoRemindedFor: null, confirmationSentAt: null,
+          ...(moved ? { moves: arrayUnion({ at: visit.at, dayKey: visit.dayKey || '', branch: visit.branch || '', to: at, byName: tools.userData?.name || '', by: tools.uid || '', movedAt: now }) } : {}),
+        });
         saved = { ...visit, ...data };
       } else {
         const fields = {

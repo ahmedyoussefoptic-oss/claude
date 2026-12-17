@@ -16,6 +16,7 @@ import PhoneLink from '../common/PhoneLink';
 import { CallSearch, ReopenCall } from './callSearch';
 import { callMatches } from '../../utils/callSearch';
 import { CALL_CATEGORIES } from '../../utils/callGroups';
+import { dayLate } from '../../utils/businessTime';
 
 const call = (name, data) => httpsCallable(functions, name)(data).then((r) => r.data);
 const riyadhDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(d);
@@ -411,7 +412,7 @@ function CampaignDetails({ id, onBack }) {
   const c = data?.campaign;
   const tasks = useMemo(() => data?.tasks || [], [data]);
   const last = (k) => k.history[k.history.length - 1];
-  const late = (k) => k.status === 'PENDING' && k.dueDay < today;
+  const late = (k) => k.status === 'PENDING' && dayLate(k.dueDay);
   const shown = tasks.filter((k) => (filter === 'ALL' || (filter === 'LATE' ? late(k) : filter === 'UNASSIGNED' ? !k.assignedTo && k.status === 'PENDING' : filter === 'UNVERIFIED' ? k.history.some((h) => h.verified === false) : k.status === filter))
     && (!agentFilter || k.assignedTo === agentFilter) && callMatches(k, q));
   const perAgent = useMemo(() => {

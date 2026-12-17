@@ -2031,7 +2031,8 @@
           "WEAK": "Needs support",
           "ABSENT": "Did not attend"
         }
-      }
+      },
+      "autoFinished": "Your meeting is finished and the visit ended automatically (last meeting); the parent gets the thank-you and rating message when enabled."
     },
     "tourGuide": {
       "label": "School tour guide",
@@ -2072,6 +2073,16 @@
     "prior": {
       "first": "First visit",
       "before": "Visited before ({{n}})"
+    },
+    "moved": {
+      "badge": "Postponed appointment",
+      "by": "moved by {{name}}",
+      "now": {
+        "OPEN": "The new appointment is still open",
+        "ATTENDED": "The family attended the new appointment",
+        "ARRIVED": "The family arrived for the new appointment",
+        "NO_SHOW": "The family did not come to the new appointment"
+      }
     }
   },
   "slaSettings": {
@@ -3374,7 +3385,15 @@
         "less": "Show less",
         "split": "Answered {{answered}} · no answer {{noAnswer}} · call again {{callback}}"
       },
-      "noContact": "Files not contacted"
+      "noContact": "Files not contacted",
+      "onSite": "Family at the branch now",
+      "docsMissing": "Missing documents",
+      "docsComplete": "Documents complete",
+      "docsMissingFilter": "Registered, documents missing",
+      "docsMissingKpi": "Registered with missing documents",
+      "docsReportTitle": "Registered students with incomplete documents",
+      "docsReportHint": "{{n}} of {{total}} registered files still have missing documents (per the file’s documents checklist).",
+      "lateOtherTrack": "+{{n}} in {{track}}"
     },
     "students": {
       "title": "Current students",
@@ -7608,7 +7627,8 @@
       "HEALTH": "Health",
       "SCHOOL_NOTES": "Notes on the school",
       "OTHER": "Other",
-      "COMMUNICATION": "Difficulty communicating with the school"
+      "COMMUNICATION": "Difficulty communicating with the school",
+      "FINAL_EXIT": "Final exit"
     },
     "reasonNote": "Details",
     "newSchool": "New school",
@@ -7648,7 +7668,10 @@
       }
     },
     "newSchoolPh": "School name and city",
-    "newSchoolRequired": "Enter the new school's name."
+    "newSchoolRequired": "Enter the new school's name.",
+    "destination": "Destination",
+    "destinationPh": "Country or city travelling to",
+    "destinationRequired": "Enter the destination (country or city)."
   },
   "withdrawals": {
     "title": "Withdrawal requests",
@@ -7841,6 +7864,14 @@
       "btn": "Record the parent's change of mind",
       "confirm": "Record that the parent of {{name}} dropped the withdrawal and close the request?",
       "done": "The parent dropped the withdrawal:"
+    },
+    "inquiry": {
+      "title": "Ask the parent (required)",
+      "prevSchool": "School before Al-Muktashif",
+      "prevSchoolPh": "School name, or \"None\" if the student started at Al-Muktashif",
+      "joinYear": "Year of joining Al-Muktashif schools",
+      "joinYearPh": "e.g. 2019",
+      "missing": "The parent has not yet been asked about the previous school and the year of joining."
     }
   },
   "signature": {
@@ -8356,7 +8387,13 @@
       "reasons": "Reasons for withdrawing",
       "byBranch": "By branch",
       "none": "No requests.",
-      "studentsLeft": "Students who actually left in this period: {{n}}"
+      "studentsLeft": "Students who actually left in this period: {{n}}",
+      "destinations": "Destinations (final exit / travel)",
+      "joinYears": "Year of joining Al-Muktashif",
+      "joinYear": "Joined in",
+      "prevSchools": "School before Al-Muktashif",
+      "notAsked": "Requests not yet asked",
+      "notAskedN": "{{n}} open request(s) where the parent has not been asked about the previous school and year of joining"
     },
     "enroll": {
       "title": "New customers by registration type",
@@ -8436,7 +8473,8 @@
       "overdue": "Customers overdue: {{n}}",
       "withdrawals": "Late withdrawal requests: {{n}}",
       "lowRatings": "Low ratings: {{n}}",
-      "never": "Files never called: {{n}}"
+      "never": "Files never called: {{n}}",
+      "split": "general {{g}} · special {{s}}"
     },
     "ratings": {
       "title": "Parents' ratings after the visit",
@@ -8631,6 +8669,19 @@
           "v": "Assigned and late files are as of now, not the period; attempts and messages are counted in the period; enrolled by registration date."
         }
       ]
+    },
+    "docs": {
+      "title": "Registered students’ documents",
+      "hint": "Registered students whose documents are incomplete (ID, birth certificate, vaccinations, last certificate).",
+      "students": "Students with missing documents",
+      "studentsSub": "Students of registered files that have a missing document",
+      "files": "Files with missing documents",
+      "filesSub": "out of {{total}} registered files",
+      "complete": "Documents complete",
+      "completeSub": "Registered files with all documents in",
+      "byType": "Missing document (files)",
+      "missing": "Missing",
+      "allIn": "All documents are in."
     }
   },
   "enrollReport": {
@@ -8810,7 +8861,31 @@
     "noneToday": "No visits today.",
     "noneHere": "None.",
     "quiet": "No visits, and no open or scheduled meetings.",
-    "more": "Showing {{shown}} of {{total}}."
+    "more": "Showing {{shown}} of {{total}}.",
+    "visited": {
+      "title": "New customers who visited",
+      "registered": "Registered",
+      "partial": "Some registered",
+      "notRegistered": "Not registered",
+      "none": "No new-customer family came today.",
+      "col": {
+        "branch": "Branch",
+        "time": "Time",
+        "family": "Parent / students",
+        "purpose": "Reason / met by",
+        "registered": "Registration",
+        "result": "Visit result"
+      },
+      "reg": {
+        "YES": "Registered",
+        "PART": "Some registered",
+        "NO": "Not registered"
+      },
+      "interest": "Interest",
+      "openMeeting": "The meeting is not finished yet",
+      "rating": "Parent's rating",
+      "cut": "and {{n}} more visits not shown."
+    }
   },
   "visitMeetings": {
     "title": "Academic, admin meetings and school tour",

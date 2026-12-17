@@ -58,6 +58,15 @@ export function businessMs(startMs, endMs, cfg = DEFAULT_SLA) {
 }
 
 // Resolution time of a record as shown in the UI (Firestore Timestamps in).
+// The official working hours (Sunday–Thursday, 7:30–14:00): the clock that «late» runs on for call tasks and
+// new customers. A call due on Thursday is not late on Friday or Saturday, only once working time has passed.
+// Keep in step with functions/businessTime.js.
+export const OFFICIAL_HOURS = { ...DEFAULT_SLA, businessHoursOnly: true, workDays: [0, 1, 2, 3, 4], workStart: '07:30', workEnd: '14:00' };
+// Has working time passed since `dueMs`?
+export const officialLate = (dueMs, nowMs = Date.now()) => dueMs > 0 && businessMs(dueMs, nowMs, OFFICIAL_HOURS) > 0;
+// A call task due on `dueDay` (YYYY-MM-DD, Riyadh) is due until the end of that working day.
+export const dayLate = (dueDay, nowMs = Date.now()) => !!dueDay && officialLate(Date.parse(`${dueDay}T14:00:00+03:00`), nowMs);
+
 export function elapsedMs(startTs, endTs, cfg) {
   if (!startTs?.toMillis || !endTs?.toMillis) return null;
   return businessMs(startTs.toMillis(), endTs.toMillis(), cfg);

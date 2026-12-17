@@ -521,11 +521,12 @@ exports.notifyTechSupportInternalComment = onDocumentCreated("techSupportTickets
 
 // SLA hours and working-time rules live in settings/sla (Settings page);
 // due dates count only working time — see ./businessTime.js.
-const { normalizeSla, businessMs, addBusinessMs } = require("./businessTime");
+const { normalizeSla, businessMs, addBusinessMs, dayLate, officialLate, OFFICIAL_HOURS } = require("./businessTime");
 const { cleanReportRows, mergeQueueHops, matchReportCalls, isShortNumber, phoneTail } = require("./bevatelImport");
 const meetingsModule = require("./meetings");
 const surveysModule = require("./surveys");
 const visitFlowModule = require("./visitFlow");
+const leadSync = require("./leadSync")({ db, Timestamp, FieldValue, formatRiyadh });
 const { meetingDeliveryUpdate } = meetingsModule;
 async function loadSla() {
   const snap = await db.collection("settings").doc("sla").get();
@@ -5510,7 +5511,8 @@ exports.decideVisitRequest = onCall({ secrets: WA_SECRETS }, async (request) => 
   await db.collection("appointments").doc(id).update({ status: "CONFIRMED", decidedBy: request.auth.uid, decidedByName: actorName, decidedAt: now });
   await visitRef.update({
     status: "CONFIRMED", at: start, dayKey: new Date(start.toMillis() + APPT_TZ_MS).toISOString().slice(0, 10), appointmentId: id,
-    confirmedByName: actorName, updatedAt: now, ...(action === "reschedule" ? { previousAt: visit.at, rescheduledCount: FieldValue.increment(1) } : {}),
+    confirmedByName: actorName, updatedAt: now,
+    ...(action === "reschedule" ? { previousAt: visit.at, rescheduledCount: FieldValue.increment(1), moves: FieldValue.arrayUnion({ at: visit.at, dayKey: visit.dayKey || "", branch: visit.branch || "", to: start, byName: actorName, by: request.auth.uid, movedAt: now }) } : {}),
   });
   await leadRef.update({ visitAt: start, updatedAt: now }).catch(() => {});
   const when = formatRiyadh(start.toMillis());
@@ -5606,6 +5608,9 @@ async function applyLeadVisitOutcome(visitRef, visit, status, actor, { reason = 
   if (lead) {
     const open = leadIsOpen(lead);
     const patch = {};
+    // The family at the branch: the file is marked on site (never late), contact recorded, follow-up moved on.
+    if (status === "ARRIVED") Object.assign(patch, leadSync.arrivalPatch(lead, now));
+    if (["ATTENDED", "NO_SHOW", "CANCELLED"].includes(status) && lead.onSite) Object.assign(patch, leadSync.leavePatch(lead));
     if (status === "ATTENDED") {
       patch.visitedAt = now;
       if (interest) patch.interest = interest;
@@ -5619,11 +5624,19 @@ async function applyLeadVisitOutcome(visitRef, visit, status, actor, { reason = 
     if (status === "NO_SHOW" && open) patch.nextFollowUp = Timestamp.fromMillis(Date.now() + 2 * 3600e3);
     if (status === "CANCELLED" && lead.nextVisitId === visitRef.id) Object.assign(patch, { visitAt: null, nextVisitId: null });
     if (Object.keys(patch).length) await leadRef.update({ ...patch, updatedAt: now });
+    // The family's other files (brothers and sisters kept in the same visit) follow the same arrival.
+    for (const rid of (visit.relatedLeadIds || []).filter((x) => x && x !== visit.leadId)) {
+      const rl = (await db.collection("leads").doc(rid).get()).data();
+      if (!rl) continue;
+      if (status === "ARRIVED") await db.collection("leads").doc(rid).update(leadSync.arrivalPatch(rl, now)).catch(() => {});
+      else if (["ATTENDED", "NO_SHOW", "CANCELLED"].includes(status) && rl.onSite) await db.collection("leads").doc(rid).update({ ...leadSync.leavePatch(rl), updatedAt: now }).catch(() => {});
+    }
   }
   const when = visit.at?.toMillis ? formatRiyadh(visit.at.toMillis()) : "";
   const extra = status === "ATTENDED" ? `${upd.metByName ? ` — استقبلها: ${upd.metByName}` : ""}${academic ? ` — الشؤون الأكاديمية: ${academic.name}: ${academic.note}` : ""}${academicSkipped ? ` — تم تخطّي المقابلة الأكاديمية بقرار ${academicSkipped.byName}` : ""}` : status === "CANCELLED" && reason ? `: ${reason}` : "";
   if (log) await leadRef.collection("activity").add({ type: "VISIT", text: `${LEAD_VISIT_LOG[status] || status} (${LEAD_VISIT_TYPES[visit.type] || ""} — ${when})${extra}${note ? ` — ${note}` : ""}`, byName: actor.name, byId: actor.uid || null, at: now });
   if (status === "ATTENDED") await splitLeadSiblings(leadRef).catch((err) => console.error("split siblings", err.message));
+  if (["ARRIVED", "ATTENDED"].includes(status)) await leadSync.dropNoShowCalls([visit.leadId, ...(visit.relatedLeadIds || [])]).catch((err) => console.error("drop no-show calls", err.message));
   if (status === "NO_SHOW" && typeof addLeadNoShowCallTasks === "function") await addLeadNoShowCallTasks([{ id: visitRef.id, ...visit }]).catch((err) => console.error("no-show call", err.message));
 }
 
@@ -5713,8 +5726,17 @@ exports.listBranchLeadVisits = onCall(async (request) => {
   const guides = (await db.collection("platformSettings").doc("main").get()).data()?.tourGuides || [];
   // «القائمون بالجولة المدرسية» of a branch (platform settings).
   const guidesOf = (b) => guides.filter((g) => g?.name && (!g.branch || g.branch === b)).map((g) => str(g.name, 80));
+  // The times a visit was moved away from stay on the page as postponed appointments (read-only rows).
+  const dayOfMs = (t) => new Date(t + APPT_TZ_MS).toISOString().slice(0, 10);
+  const moved = seen.flatMap((v) => {
+    const list = Array.isArray(v.moves) && v.moves.length ? v.moves : v.previousAt?.toMillis ? [{ at: v.previousAt, to: v.at, branch: v.branch, byName: "", movedAt: null }] : [];
+    return list.filter((m) => m.at?.toMillis).map((m, i) => ({
+      id: `${v.id}~${i}`, visitId: v.id, leadId: platform ? v.leadId || "" : null, leadCode: v.leadCode || "", branch: m.branch || v.branch, parentName: v.parentName || "", phone: v.phone || "", students: v.students || "",
+      type: v.type, at: ms(m.at), dayKey: m.dayKey || dayOfMs(ms(m.at)), movedTo: ms(m.to) || ms(v.at), movedByName: m.byName || "", movedAt: ms(m.movedAt), currentStatus: v.status,
+    }));
+  }).filter((m) => m.dayKey >= fromDay && m.dayKey <= toDay);
   return {
-    platform, staff,
+    platform, staff, moved,
     visits: seen
       .map((v) => ({
         queueNo: v.queueNo || null, prior: prior[v.id] || null, kids: kidsOf[v.id] || [], guides: guidesOf(v.branch),
@@ -5769,6 +5791,12 @@ exports.leadVisitAction = onCall(async (request) => {
     });
     if (visit.appointmentId) await db.collection("appointments").doc(visit.appointmentId).update({ status: back === "NO_SHOW" ? "NO_SHOW" : "CONFIRMED" }).catch(() => {});
     if (visit.leadId) {
+      const leadSnap = (await db.collection("leads").doc(visit.leadId).get()).data();
+      if (leadSnap?.onSite) await db.collection("leads").doc(visit.leadId).update({ ...leadSync.leavePatch(leadSnap, { undo: true }), updatedAt: now }).catch(() => {});
+      for (const rid of (visit.relatedLeadIds || []).filter((x) => x && x !== visit.leadId)) {
+        const rl = (await db.collection("leads").doc(rid).get()).data();
+        if (rl?.onSite) await db.collection("leads").doc(rid).update({ ...leadSync.leavePatch(rl, { undo: true }), updatedAt: now }).catch(() => {});
+      }
       const when = visit.at?.toMillis ? formatRiyadh(visit.at.toMillis()) : "";
       await db.collection("leads").doc(visit.leadId).collection("activity").add({ type: "VISIT", text: `تم التراجع عن تأكيد وصول الأسرة (${LEAD_VISIT_TYPES[visit.type] || ""} — ${when})`, byName: actor.name, byId: actor.uid, at: now }).catch(() => {});
     }
@@ -7907,15 +7935,9 @@ exports.recordCallResult = onCall(async (request) => {
   await verifyCallTask(ref, bev?.lastSyncAt?.toMillis?.() || 0);
   // A «برامج الدعم» call: its result goes back on the student's enrollment.
   if (k.support && supportHooks) await supportHooks.onCallResult({ id: ref.id, ...k }, entry, caller).catch((err) => console.error("support call result", err));
-  // A new customer who missed the visit: the call's result goes on the lead's file.
-  if (k.lead?.leadId) {
-    const label = { ANSWERED: `تم الرد${entry.outcome ? ` — ${entry.outcome}` : ""}`, NO_ANSWER: "لم يرد", WRONG_NUMBER: "رقم غير صحيح", CALLBACK: "معاودة الاتصال مرة أخرى" }[result] || result;
-    const about = k.lead.kind === "VISITED" ? "اتصال متابعة بعد الزيارة" : "اتصال متابعة بعد عدم حضور الزيارة";
-    const leadRef = db.collection("leads").doc(k.lead.leadId);
-    // viaTask: the daily calls report already counts it from the call task itself.
-    await leadRef.collection("activity").add({ type: ["NO_ANSWER", "CALLBACK"].includes(result) ? result : "CALL", text: `${about}: ${label}${entry.note ? ` — ${entry.note}` : ""}`, byName: caller.name || "", byId: caller.uid, at: now, viaTask: true }).catch((err) => console.error("lead call activity", err.message));
-    if (["ANSWERED", "CALLBACK"].includes(result)) await leadRef.update({ lastContactAt: now }).catch(() => {});
-  }
+  // A new customer who missed the visit (or visited and has not registered): the call's result goes to
+  // the file at once — contact, no-answer count, status, and the next follow-up date (so it is not «late»).
+  if (k.lead?.leadId) await leadSync.applyCallResult({ task: k, result, entry, caller, now, dueMs: update.dueAt?.toMillis?.() || null }).catch((err) => console.error("lead call sync", err.message));
   return { ok: true, status: update.status || "PENDING" };
 });
 
@@ -8143,6 +8165,12 @@ async function addLeadVisitedCallTasks() {
   });
 }
 
+// Every 30 minutes: keeps the new-customer files, the branch visits and the call tasks telling the
+// same story (families at the branch are never «late», their no-show calls are withdrawn…) — leadSync.js.
+exports.leadSyncRun = onSchedule({ schedule: "every 30 minutes", timeZone: "Asia/Riyadh", timeoutSeconds: 300, memory: "512MiB" }, async () => {
+  console.log("lead sync", JSON.stringify(await leadSync.reconcile()));
+});
+
 // Every morning (Sunday–Thursday): visits booked in the last week that are
 // still open after their day passed (nobody recorded the family's arrival) or
 // were marked «لم تحضر», get their call. A visit marked «لم تحضر» gets it at once.
@@ -8317,6 +8345,7 @@ exports.logCallTaskAction = onCall(async (request) => {
   if (d.action === "WHATSAPP") {
     await ref.update({ waCount: FieldValue.increment(1), lastWaAt: now, actions: FieldValue.arrayUnion({ kind: "WHATSAPP", at: now, byId: caller.uid, byName: caller.name || "" }) });
     if (!k.lastWaAt) await campRef.set({ counts: { whatsapp: FieldValue.increment(1) } }, { merge: true });
+    if (k.lead?.leadId) await leadSync.applyCallWhatsApp({ task: k, caller, now }).catch((err) => console.error("lead wa sync", err.message));
     return { ok: true };
   }
   if (d.action === "COMPLAINT") {
@@ -8377,7 +8406,7 @@ exports.callTeamStats = onCall({ timeoutSeconds: 120, memory: "512MiB" }, async 
     const r = row(k.assignedTo, k.assignedName);
     r.pending++;
     if (k.dueDay === today) r.dueToday++;
-    if (k.dueDay < today) r.late++;
+    if (dayLate(k.dueDay)) r.late++;
   });
   const agents = Object.values(per).filter((r) => r.attempts || r.pending || r.done).sort((a, b) => b.attempts - a.attempts || b.answered - a.answered);
   const sum = (key) => agents.reduce((n, r) => n + r[key], 0);
@@ -8478,7 +8507,7 @@ exports.callAgentPerformance = onCall({ timeoutSeconds: 180, memory: "1GiB" }, a
     cr.pending++;
     if (k.dueDay === today) r.dueToday++;
     const item = { id: x.id, studentName: k.studentName || "", phone: k.phone || "", campaign: withCallReason(campOf.get(k.campaignId)?.title || k.campaignTitle, k), campaignId: k.campaignId, dueDay: k.dueDay, dueAt: msOf(k.dueAt), attempts: k.attempts || 0 };
-    if (k.dueDay < today) {
+    if (dayLate(k.dueDay)) {
       r.late++;
       cr.late++;
       r.oldestLateDays = Math.max(r.oldestLateDays, Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${k.dueDay}T12:00:00Z`)) / 86400e3));
@@ -8524,7 +8553,7 @@ exports.callTasksSummary = onSchedule({ schedule: "0 16 * * 0-4", timeZone: "Asi
     let attempts = 0;
     let answered = 0;
     tasks.docs.forEach((x) => (x.data().history || []).forEach((h) => { if (riyadhDayOf(h.at.toMillis()) === today) { attempts++; if (h.result === "ANSWERED") answered++; } }));
-    const late = tasks.docs.filter((x) => x.data().status === "PENDING" && x.data().dueDay < today).length;
+    const late = tasks.docs.filter((x) => x.data().status === "PENDING" && dayLate(x.data().dueDay)).length;
     await notifyUsers([c.createdBy], {
       title: `ملخص اليوم: ${c.title}`,
       body: `اتصالات اليوم ${attempts} (ردّ ${answered}). المنجز ${c.counts?.done || 0} من ${c.counts?.total || 0}، المتبقي ${c.counts?.pending || 0}${late ? `، متأخر ${late}` : ""}.`,

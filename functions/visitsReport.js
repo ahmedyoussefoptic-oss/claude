@@ -31,6 +31,12 @@ const WINDOW_DAYS = 7; // the ranking: today and the six days before
 const AHEAD_DAYS = 7; // the scheduled visits shown: the next week
 const LIST_MAX = 40;
 const SCHEDULED = ["SCHEDULED", "CONFIRMED"]; // booked and expected (REQUESTED = waiting for the school's confirmation)
+const RATING_AR = { EXCELLENT: "ممتاز", GOOD: "جيد", FAIR: "مقبول", WEAK: "يحتاج دعماً", ABSENT: "لم يحضر" };
+const INTEREST_AR = { HIGH: "مهتم جداً", MEDIUM: "مهتم", HESITANT: "متردد", LOW: "لا يرغب" };
+const STAGE_AR = { INQUIRY: "استفسار", QUALIFIED: "مؤهل", VISIT_BOOKED: "زيارة محجوزة", VISITED: "تمت الزيارة", TEST: "اختبار القبول", RESULT: "نتيجة الاختبار", DOCUMENTS: "المستندات", PAYMENT: "الرسوم", ENROLLED: "تم التسجيل" };
+const SIDE_AR = { POSTPONED: "مؤجل", LOST: "لم يسجل (مفقود)", UNQUALIFIED: "غير مؤهل", WAITLIST: "قائمة انتظار" };
+const PAY_REASON_AR = { FEE_INQUIRY: "الاستفسار عن الرسوم", EXAM_FEE: "سداد رسوم الاختبار", SEAT_BOOKING: "حجز مقعد", PARTIAL_PAYMENT: "سداد رسوم جزئي", FULL_PAYMENT: "سداد رسوم كلي", EXCEPTION: "استثناء" };
+const VISITED_MAX = 200;
 const REASON_AR = { TOUR: "جولة مدرسية", ACADEMIC: "مقابلة أكاديمية", FINANCE: "مقابلة مالية", FULL: "زيارة كاملة", INQUIRY: "استفسار" };
 
 module.exports = function visitsReportModule(d) {
@@ -52,6 +58,49 @@ module.exports = function visitsReportModule(d) {
 
   const blank = () => ({ total: 0, came: 0, notCame: 0, closed: 0, open: 0, notMet: 0, later: 0, rows: [] });
   const sum = (list, f) => list.reduce((n, x) => n + f(x), 0);
+
+  // One row per family that came: registered / not registered (from the files), the interest, and the result of
+  // the meetings (the academic comment and the children's evaluation, the accountant's note, the parent's rating).
+  async function visitedTable(raw) {
+    const ids = [...new Set(raw.flatMap(({ v }) => [v.leadId, ...(v.relatedLeadIds || [])]).filter(Boolean))];
+    const leads = new Map();
+    for (let i = 0; i < ids.length; i += 200) {
+      const snaps = await db.getAll(...ids.slice(i, i + 200).map((id) => db.collection("leads").doc(id)));
+      snaps.forEach((sn) => { if (sn.exists) leads.set(sn.id, sn.data()); });
+    }
+    const cut = (x, n) => { const t = String(x || "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n)}…` : t; };
+    const list = raw.map(({ v, state, r }) => {
+      const files = [...new Set([v.leadId, ...(v.relatedLeadIds || [])].filter(Boolean))].map((id) => leads.get(id)).filter(Boolean);
+      const enrolled = files.filter((l) => l.stage === "ENROLLED").length;
+      const registered = files.length && enrolled === files.length ? "YES" : enrolled ? "PART" : "NO";
+      const open = files.find((l) => l.stage !== "ENROLLED") || null;
+      const flow = v.flow || {};
+      const a = flow.tracks?.academic;
+      const m = flow.tracks?.admin;
+      const c = flow.tracks?.accounting;
+      const evals = Object.values(a?.evals || {}).filter((e) => e.rating).map((e) => `${e.name || e.grade || ""}: ${RATING_AR[e.rating] || ""}`);
+      const parts = [
+        a?.comment ? `الأكاديمي: ${cut(a.comment, 140)}` : "",
+        evals.length ? `التقييم — ${cut(evals.join("، "), 160)}` : "",
+        m?.comment ? `الإداري: ${cut(m.comment, 120)}` : "",
+        c ? `المحاسبة: ${PAY_REASON_AR[c.payReason] || ""}${c.result === "REGISTERED" ? " — تم التسجيل" : c.result === "NOT_REGISTERED" ? " — لم يسجل بعد" : ""}${c.comment ? ` — ${cut(c.comment, 100)}` : ""}` : "",
+      ].filter(Boolean);
+      const fb = flow.feedback || {};
+      const interest = INTEREST_AR[open?.interest || files.find((l) => l.interest)?.interest] || "";
+      const status = registered === "YES" ? "" : open ? (SIDE_AR[open.sideStatus] || STAGE_AR[open.stage] || "") : "";
+      return {
+        branch: r.branch, branchName: r.branchName, time: timeOf(v.arrivedAt || v.at), name: v.parentName || "", students: v.students || "",
+        purpose: REASON_AR[flow.reason] || "", metBy: (v.metByName || v.academicMet?.name || "").slice(0, 80), state, registered, status, interest,
+        result: parts.join(" | "), rating: ms(fb.submittedAt) > 0 && typeof fb.avg === "number" ? fb.avg : null,
+      };
+    });
+    const total = list.length;
+    list.sort((x, y) => x.branchName.localeCompare(y.branchName, "ar") || x.time.localeCompare(y.time));
+    return {
+      total, registered: list.filter((x) => x.registered === "YES").length, partial: list.filter((x) => x.registered === "PART").length,
+      notRegistered: list.filter((x) => x.registered === "NO").length, rows: list.slice(0, VISITED_MAX),
+    };
+  }
 
   // --- the data of one day ------------------------------------------------------
   // `now` is the moment of the report: a booked visit later today is «later», one
@@ -79,6 +128,7 @@ module.exports = function visitsReportModule(d) {
     const inWindow = (x) => x >= winFrom && x <= day;
 
     // New customers: the registration visits.
+    const visitedRaw = []; // today's visits the family came to (for the table at the end)
     leadSnap.docs.forEach((x) => {
       const v = x.data();
       const r = of(v.branch);
@@ -114,6 +164,7 @@ module.exports = function visitsReportModule(d) {
       if (state === "closed") t.closed++;
       if (state === "open") t.open++;
       if (state === "later") t.later++;
+      if (state === "closed" || state === "open") visitedRaw.push({ v, state, r });
       if (state === "later") r.upcoming.push({ kind: "NEW", day, time: timeOf(v.at), name: v.parentName || "", students: v.students || "", pending: false, purpose: REASON_AR[v.flow?.reason] || "" });
       if (rated) { r.rate.todayN++; r.rate.todayVals.push(fb.avg); }
       t.rows.push({
@@ -122,6 +173,9 @@ module.exports = function visitsReportModule(d) {
         wait: state === "closed" ? w : null, rating: rated ? fb.avg : null, intent: rated ? fb.intent || "" : "",
       });
     });
+
+    // The table at the end: the new customers who came today, whether each registered, and how the visit went.
+    const visited = await visitedTable(visitedRaw);
 
     // Current students' parents: who arrived (branch QR, with or without a booking).
     arrivedSnap.docs.forEach((x) => {
@@ -220,7 +274,7 @@ module.exports = function visitsReportModule(d) {
         unclosed: sum(rows, (r) => r.unclosedN), upcoming: sum(rows, (r) => r.upcomingN),
         rating: { avg: avg(wk, 1), n: sum(rows, (r) => r.rate.weekN), todayN: sum(rows, (r) => r.rate.todayN) },
       },
-      branches: rows, ranking,
+      visited, branches: rows, ranking,
     };
   }
 
@@ -233,7 +287,7 @@ module.exports = function visitsReportModule(d) {
     const low = r.ranking.length > 3 ? r.ranking[r.ranking.length - 1] : null;
     const rt = r.totals.rating;
     return [
-      `عملاء التسجيل الجدد: ${n.total} زيارة — حضر ${n.came}، لم يحضر ${n.notCame}، مقابلات مغلقة ${n.closed}، غير مغلقة ${n.open}`,
+      `عملاء التسجيل الجدد: ${n.total} زيارة — حضر ${n.came}، لم يحضر ${n.notCame}، مقابلات مغلقة ${n.closed}، غير مغلقة ${n.open}${r.visited?.total ? ` — من حضر: سجّل ${r.visited.registered}، لم يسجل ${r.visited.notRegistered}${r.visited.partial ? `، سجّل بعضهم ${r.visited.partial}` : ""}` : ""}`,
       `العملاء الحاليون: ${c.total} زيارة — حضر ${c.came}، لم يحضر ${c.notCame}، مقابلات مغلقة ${c.closed}، غير مغلقة ${c.open}`,
       `مجدولة (${AHEAD_DAYS} أيام): ${r.totals.upcoming} | غير مغلقة في الأسبوع: ${r.totals.unclosed} | تقييم ما بعد الزيارة: ${rt.avg == null ? "—" : `${rt.avg}/5 (${rt.n})`} | الأكثر تجاوباً: ${top || "—"}${low ? ` | الأقل: ${low.branchName} ${low.score}%` : ""}`,
     ];
