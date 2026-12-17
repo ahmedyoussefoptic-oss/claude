@@ -2,11 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { httpsCallable } from 'firebase/functions';
 import { format } from 'date-fns';
-import { Calculator, Loader2, RefreshCw, Hash, Clock, UserCheck, CheckCircle2, BadgeCheck } from 'lucide-react';
+import { Calculator, Loader2, RefreshCw, Hash, Clock, UserCheck, CheckCircle2, BadgeCheck, Search, X } from 'lucide-react';
 import { functions } from '../../config/firebase';
 import { useBranches } from '../../hooks/useOrgData';
 import { branchLabel } from '../../config/platform';
-import { Tile, Pill, btn } from '../../components/platform/ui';
+import { Tile, Pill, btn, inputCls } from '../../components/platform/ui';
 import PageHero from '../../components/common/PageHero';
 import PhoneLink from '../../components/common/PhoneLink';
 import AccountingForm from '../../components/visits/AccountingForm';
@@ -24,12 +24,17 @@ export default function AccountingDesk() {
   const [error, setError] = useState(null);
   const [open, setOpen] = useState('');
   const [busy, setBusy] = useState(false);
+  // Search: a day (asked from the server), the branch, the student / parent, the accountant.
+  const [day, setDay] = useState('');
+  const [branchF, setBranchF] = useState('');
+  const [q, setQ] = useState('');
+  const [staffF, setStaffF] = useState('');
   const branchName = (id) => branchLabel(id, branches.find((b) => b.id === id)?.name);
 
   const load = useCallback(async () => {
     setBusy(true);
     try {
-      const { data } = await httpsCallable(functions, 'accountingDesk')({});
+      const { data } = await httpsCallable(functions, 'accountingDesk')(day ? { day } : {});
       setRows(data.rows);
       setError(null);
     } catch (err) {
@@ -38,15 +43,21 @@ export default function AccountingDesk() {
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [day]);
   useEffect(() => {
     load();
     const id = setInterval(load, 30000);
     return () => clearInterval(id);
   }, [load]);
 
-  const waiting = (rows || []).filter((r) => !r.acc?.doneAt);
-  const done = (rows || []).filter((r) => r.acc?.doneAt);
+  const staffOf = (r) => r.acc?.doneByName || r.acc?.userName || '';
+  const staffNames = [...new Set((rows || []).map(staffOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
+  const needle = q.trim().toLowerCase();
+  const shown = (rows || []).filter((r) => (!branchF || r.branch === branchF) && (!staffF || staffOf(r) === staffF || r.acc?.userName === staffF)
+    && (!needle || `${r.students} ${r.parent}`.toLowerCase().includes(needle) || (r.phone || '').includes(needle)));
+  const filtering = Boolean(day || branchF || staffF || needle);
+  const waiting = shown.filter((r) => !r.acc?.doneAt);
+  const done = shown.filter((r) => r.acc?.doneAt);
   const today = format(new Date(), 'yyyy-MM-dd');
   const doneToday = done.filter((r) => format(new Date(r.acc.doneAt), 'yyyy-MM-dd') === today);
   const registeredToday = doneToday.filter((r) => r.acc.result === 'REGISTERED');
@@ -71,6 +82,7 @@ export default function AccountingDesk() {
             {r.acc?.doneAt && (
               <p className="text-sm pt-1 flex flex-wrap items-center gap-1.5">
                 <Pill className="bg-amber-50 text-amber-800 border-amber-200">{t(`accounting.payReasons.${r.acc.payReason}`)}</Pill>
+                {r.acc.exceptionNote && <span className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-2 py-0.5">{r.acc.exceptionNote}</span>}
                 <Pill className={r.acc.result === 'REGISTERED' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-100 text-slate-600 border-slate-200'}>{r.acc.result === 'REGISTERED' && <BadgeCheck className="w-3 h-3 ml-1" />}{t(`accounting.results.${r.acc.result}`)}</Pill>
                 <span className="text-xs text-slate-500">{r.acc.doneByName} · {time(r.acc.doneAt)}</span>
               </p>
@@ -97,6 +109,19 @@ export default function AccountingDesk() {
         <Tile label={t('accounting.waiting')} value={waiting.length} icon={Clock} tone="text-amber-600" />
         <Tile label={t('accounting.doneToday')} value={doneToday.length} icon={CheckCircle2} tone="text-sky-700" />
         <Tile label={t('accounting.registeredToday')} value={registeredToday.length} icon={BadgeCheck} tone="text-emerald-700" />
+      </div>
+      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 items-end">
+        <label className="block text-xs text-slate-500">{t('accounting.search.day')}<input type="date" value={day} max={today} onChange={(e) => setDay(e.target.value)} className={`${inputCls} mt-1`} /></label>
+        <label className="block text-xs text-slate-500">{t('accounting.search.branch')}
+          <select value={branchF} onChange={(e) => setBranchF(e.target.value)} className={`${inputCls} mt-1`}><option value="">{t('accounting.search.all')}</option>{branches.map((b) => <option key={b.id} value={b.id}>{branchName(b.id)}</option>)}</select>
+        </label>
+        <label className="block text-xs text-slate-500">{t('accounting.search.staff')}
+          <select value={staffF} onChange={(e) => setStaffF(e.target.value)} className={`${inputCls} mt-1`}><option value="">{t('accounting.search.all')}</option>{staffNames.map((n) => <option key={n} value={n}>{n}</option>)}</select>
+        </label>
+        <label className="block text-xs text-slate-500 lg:col-span-2">{t('accounting.search.student')}
+          <span className="relative block mt-1"><Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('accounting.search.studentPh')} className={`${inputCls} ps-9`} /></span>
+        </label>
+        {filtering && <button type="button" onClick={() => { setDay(''); setBranchF(''); setStaffF(''); setQ(''); }} className="sm:col-span-2 lg:col-span-5 justify-self-start text-xs text-primary inline-flex items-center gap-1"><X className="w-3.5 h-3.5" />{t('accounting.search.clear')}</button>}
       </div>
       {error && <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-xl p-3">{error}</p>}
       {!rows ? <div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-primary" /></div> : (

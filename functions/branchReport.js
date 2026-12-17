@@ -4,6 +4,7 @@
 // «branchDailyReport») carries the counts; its link opens the full report:
 //   - feedback (الملاحظات) and tech tickets (البلاغات): late, escalated, reopened
 //   - today's visits: new customers (registration visits) and current students' parents
+//   - «حل غير موضح»: feedback and tickets solved in the last week with a resolution that only says «تم الحل» (vagueResolution.js)
 //   - visits not closed (past days still open, parents waiting at the branch)
 //   - the branch's trips today, school programmes today, facilities maintenance
 //   - «وسام التميّز»: the five who solved the most feedback (last 30 days) — Thursday's report only
@@ -12,6 +13,8 @@
 // Read and written only here (firestore.rules deny the collection). Two
 // functions: branchReportRun (the schedule) and branchReport (open a report
 // by its link; preview / send now for admins).
+
+const { isVagueComplaint, isVagueTicket } = require("./vagueResolution");
 
 const RESOLVED = ["SOLVED", "CLOSED", "REJECTED"];
 const TECH_OPEN = ["NEW", "ASSIGNED", "IN_PROGRESS", "REOPENED"];
@@ -96,7 +99,7 @@ module.exports = function branchReportModule(d) {
     const from = Timestamp.fromMillis(Date.parse(`${day}T00:00:00+03:00`));
     const to = Timestamp.fromMillis(Date.parse(`${day}T23:59:59+03:00`));
     const weekAgo = Timestamp.fromMillis(Date.parse(`${plusDays(day, -7)}T00:00:00+03:00`));
-    const [branchesSnap, complaints, tickets, appts, pastAppts, leadToday, leadPast, waiting, trips, cycles, mnt] = await Promise.all([
+    const [branchesSnap, complaints, tickets, appts, pastAppts, leadToday, leadPast, waiting, trips, cycles, mnt, solvedRecent, ticketsRecent] = await Promise.all([
       db.collection("branches").get(),
       db.collection("complaints").where("status", "not-in", RESOLVED).get(),
       db.collection("techSupportTickets").where("status", "in", TECH_OPEN).get(),
@@ -108,6 +111,9 @@ module.exports = function branchReportModule(d) {
       db.collection("trips").where("date", "==", day).get(),
       db.collection("supportCycles").where("status", "==", "ACTIVE").get(),
       db.collection("mntTickets").where("status", "in", MNT_OPEN).get(),
+      // Solved in the last week — checked for a resolution that says nothing.
+      db.collection("complaints").where("solvedAt", ">=", weekAgo).get(),
+      db.collection("techSupportTickets").where("updatedAt", ">=", weekAgo).get(),
     ]);
     const names = Object.fromEntries(branchesSnap.docs.map((x) => [x.id, String(x.data().name || x.id)]));
     const reports = new Map();
@@ -117,6 +123,7 @@ module.exports = function branchReportModule(d) {
         reports.set(b, {
           branch: b, branchName: names[b], day, school: SCHOOL_NAME,
           feedback: { late: [], escalated: [], reopened: [] }, tech: { late: [], escalated: [], reopened: [] },
+          vague: { feedback: [], tech: [] },
           visits: [], openVisits: [], trips: [], programmes: [], maintenance: { open: 0, late: 0, urgent: 0, unassigned: 0, list: [] },
         });
       }
@@ -149,6 +156,25 @@ module.exports = function branchReportModule(d) {
       if (t.isOverdue) r.tech.late.push(item);
       if ((t.escalation || 0) >= 1) r.tech.escalated.push(item);
       if (t.status === "REOPENED" || (t.reopenCount || 0) > 0) r.tech.reopened.push(item);
+    });
+
+    // «حل غير موضح»: solved in the last week with only «تم الحل» and the like.
+    const solverOf = (r) => {
+      const parts = [...new Set((r.solutions || []).map((p) => p.byName).filter(Boolean))];
+      return (parts.length ? parts.join("، ") : (r.solvedByName || r.visitMetByName || "")).slice(0, 80);
+    };
+    const snip = (v) => String(v || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    solvedRecent.docs.forEach((x) => {
+      const c = x.data();
+      const r = of(c.branch);
+      if (!r || c.deletedAt || !isVagueComplaint(c)) return;
+      r.vague.feedback.push({ no: c.complaintId || "", student: c.studentName || "", type: c.complaintType || "", status: c.status || "", days: ageDays(c.solvedAt, day), staff: (c.assignedToNames || []).slice(0, 3).join("، "), solver: solverOf(c), reply: snip(c.solutionDetails) });
+    });
+    ticketsRecent.docs.forEach((x) => {
+      const t = x.data();
+      const r = of(t.branch);
+      if (!r || !isVagueTicket(t)) return;
+      r.vague.tech.push({ no: t.ticketId || "", student: t.studentName || "", type: t.problemType || "", status: t.status || "", days: ageDays(t.updatedAt, day), staff: (t.assignedToNames || []).slice(0, 3).join("، "), solver: solverOf(t), reply: snip(t.resolutionNote) });
     });
 
     // Today's visits: new customers from their registration visits, current
@@ -249,6 +275,7 @@ module.exports = function branchReportModule(d) {
     const PRI = { URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 };
     reports.forEach((r) => {
       ["feedback", "tech"].forEach((k) => Object.keys(r[k]).forEach((s) => { r[k][`${s}N`] = r[k][s].length; r[k][s] = r[k][s].sort((a, b) => b.days - a.days).slice(0, LIST_MAX); }));
+      ["feedback", "tech"].forEach((k) => { r.vague[`${k}N`] = r.vague[k].length; r.vague[k] = r.vague[k].sort((a, b) => a.days - b.days).slice(0, LIST_MAX); });
       r.visits.sort((a, b) => a.time.localeCompare(b.time));
       r.openVisitsN = r.openVisits.length;
       r.openVisits = r.openVisits.sort((a, b) => b.day.localeCompare(a.day)).slice(0, LIST_MAX);
@@ -264,7 +291,7 @@ module.exports = function branchReportModule(d) {
     const t = r.tech;
     const newN = r.visits.filter((v) => v.kind === "NEW").length;
     return [
-      `الملاحظات: متأخرة ${f.lateN}، مصعّدة ${f.escalatedN}، معاد فتحها ${f.reopenedN} | البلاغات التقنية: متأخرة ${t.lateN}، مصعّدة ${t.escalatedN}، معاد فتحها ${t.reopenedN}`,
+      `الملاحظات: متأخرة ${f.lateN}، مصعّدة ${f.escalatedN}، معاد فتحها ${f.reopenedN} | البلاغات التقنية: متأخرة ${t.lateN}، مصعّدة ${t.escalatedN}، معاد فتحها ${t.reopenedN}${r.vague.feedbackN + r.vague.techN ? ` | حل غير موضح: ${r.vague.feedbackN + r.vague.techN}` : ""}`,
       `زيارات اليوم ${r.visits.length} (عملاء جدد ${newN}، طلاب حاليون ${r.visits.length - newN}) | زيارات غير مقفلة ${r.openVisitsN} | رحلات اليوم ${r.trips.length} | البرامج الدراسية اليوم ${r.programmes.reduce((n, p) => n + p.groups.length, 0)} مجموعة | الصيانة: مفتوحة ${r.maintenance.open}، متأخرة ${r.maintenance.late}`,
     ];
   };

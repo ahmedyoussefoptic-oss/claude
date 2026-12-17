@@ -105,11 +105,13 @@ export default function Leads() {
     OPEN: leadOpen(l), OVERDUE: leadOpen(l) && isLate(l), FOLLOWUP_TODAY: dueToday(l), CLOSED: !leadOpen(l), ALL: true,
     ENROLLED: l.stage === 'ENROLLED', LOST: l.stage !== 'ENROLLED' && l.sideStatus === 'LOST', WAITLIST: leadOpen(l) && l.sideStatus === 'WAITLIST',
     UPCOMING: leadOpen(l) && visitMs(l) > 0,
+    // Open files nobody has called or messaged yet (no contact written on the timeline).
+    NO_CONTACT: leadOpen(l) && !l.firstResponseAt && !l.lastContactAt,
   }[quick]);
   const shown = filtered.filter(inQuick).sort((a, b) => (quick === 'UPCOMING' ? visitMs(a) - visitMs(b) : 0));
   // The interest split: the listed files under every other filter, so the levels can be compared.
   const splitRows = found.filter((l) => (!enrollFor || (l.enrollFor || 'NONE') === enrollFor) && inQuick(l));
-  const quickOptions = [['OVERDUE', t('platform.leads.statOverdue')], ['FOLLOWUP_TODAY', t('platform.leads.statToday')], ['UPCOMING', t('platform.leads.upcomingVisits')], ['WAITLIST', t('platform.leads.overview.waitlist')], ['ENROLLED', t('platform.leads.overview.enrolled')], ['LOST', t('platform.leads.overview.lost')], ['CLOSED', t('platform.leads.closed')], ['ALL', t('platform.leads.all')]];
+  const quickOptions = [['OVERDUE', t('platform.leads.statOverdue')], ['FOLLOWUP_TODAY', t('platform.leads.statToday')], ['UPCOMING', t('platform.leads.upcomingVisits')], ['NO_CONTACT', t('platform.leads.noContact')], ['WAITLIST', t('platform.leads.overview.waitlist')], ['ENROLLED', t('platform.leads.overview.enrolled')], ['LOST', t('platform.leads.overview.lost')], ['CLOSED', t('platform.leads.closed')], ['ALL', t('platform.leads.all')]];
   const quickName = quickOptions.find(([k]) => k === quick)?.[1] || t('platform.leads.statOpen');
 
   // The overview: every file in the filters (but not the quick filter) in one place.

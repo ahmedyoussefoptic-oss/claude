@@ -1,7 +1,9 @@
 import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
 import RecordContentRow from './RecordContentRow';
-import { complaintContent, ticketContent } from '../../utils/reportContent';
+import VagueResolutionBadge from '../common/VagueResolutionBadge';
+import { isVagueComplaint, isVagueTicket } from '../../utils/vagueResolution';
+import { complaintContent, ticketContent, solverOf } from '../../utils/reportContent';
 import { FileText, Clock, AlertTriangle, CheckCircle2, Star, Gauge, Repeat, TrendingUp, ShieldCheck, Ban, Percent, Wrench, ShieldAlert, GraduationCap, Briefcase, AlertOctagon, Building2, Timer, Hourglass, CalendarCheck2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { formatDuration } from '../../utils/duration';
@@ -537,6 +539,12 @@ export default function ComplaintsReport({
       {showDetails && (
         <section>
           <SectionTitle>{t('reports.detailsLabel')} ({complaints.length + (includeTech ? tickets.length : 0)})</SectionTitle>
+          {(() => {
+            const n = complaints.filter(isVagueComplaint).length + (includeTech ? tickets.filter(isVagueTicket).length : 0);
+            return n > 0 ? (
+              <p className="mb-2 flex items-center gap-2 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 [print-color-adjust:exact] [-webkit-print-color-adjust:exact]"><VagueResolutionBadge />{t('vagueResolution.reportNote', { count: n })}</p>
+            ) : null;
+          })()}
           <table className="w-full text-xs border-collapse">
             <thead>
               <tr className="border-b border-slate-200">
@@ -545,6 +553,7 @@ export default function ComplaintsReport({
                 <th className={th}>{t('common.branch')}</th>
                 <th className={th}>{t('common.type')}</th>
                 <th className={th}>{t('reports.specialistShort')}</th>
+                <th className={th}>{t('reports.solverColumn')}</th>
                 <th className={th}>{t('common.status')}</th>
                 <th className={th}>{t('reports.timing.dueDate')}</th>
                 <th className={th}>{t('reports.resolutionTime')}</th>
@@ -562,14 +571,15 @@ export default function ComplaintsReport({
                   <td className="py-1.5 px-2 text-slate-600">{branchName(c.branch)}</td>
                   <td className="py-1.5 px-2 text-slate-600">{complaintTypesLabel(c, typeName, listSep)}</td>
                   <td className="py-1.5 px-2 text-slate-600">{c.assignedToNames?.join(listSep) || '—'}</td>
-                  <td className={`py-1.5 px-2 ${isEscalatedResolved(c) ? 'text-teal-700 font-medium' : 'text-slate-600'}`}>{complaintStatusLabel(c, t)}</td>
+                  <td className="py-1.5 px-2 text-slate-800 font-medium">{solverOf(c) || '—'}</td>
+                  <td className={`py-1.5 px-2 ${isEscalatedResolved(c) ? 'text-teal-700 font-medium' : 'text-slate-600'}`}>{complaintStatusLabel(c, t)}{isVagueComplaint(c) && <div className="mt-0.5"><VagueResolutionBadge /></div>}</td>
                   <td className="py-1.5 px-2 text-slate-600" dir="ltr">{c.dueDate?.toDate ? format(c.dueDate.toDate(), 'yyyy-MM-dd HH:mm') : '—'}</td>
                   <td className="py-1.5 px-2 text-slate-600">{c.solvedAt && c.createdAt ? dur(elapsedMs(c.createdAt, c.solvedAt, sla)) : '—'}</td>
                   <td className="py-1.5 px-2">{delayCell(timingOf.get(c.id))}</td>
                   <td className="py-1.5 px-2 text-slate-600">{c.studentName || '—'}</td>
                   <td className="py-1.5 px-2 text-slate-600" dir="ltr">{stageClassLabel(c) || '—'}</td>
                 </tr>
-                {showContent && <RecordContentRow colSpan={11} {...complaintContent(c)} />}
+                {showContent && <RecordContentRow colSpan={12} {...complaintContent(c)} />}
                 </Fragment>
               ))}
               {includeTech && tickets.map((tk) => (
@@ -580,8 +590,10 @@ export default function ComplaintsReport({
                   <td className="py-1.5 px-2 text-slate-600">{branchName(tk.branch)}</td>
                   <td className="py-1.5 px-2 text-slate-600">{t('dashboard.categories.techSupport')} — {problemTypeName(tk.problemType)}</td>
                   <td className="py-1.5 px-2 text-slate-600">{tk.assignedToNames?.join(listSep) || '—'}</td>
+                  <td className="py-1.5 px-2 text-slate-800 font-medium">{solverOf(tk) || '—'}</td>
                   <td className={`py-1.5 px-2 ${isTicketEscalatedResolved(tk) ? 'text-teal-700 font-medium' : 'text-slate-600'}`}>
                     {isTicketEscalatedResolved(tk) ? t('statuses.complaint.ESCALATED_RESOLVED') : t(`statuses.techSupport.${tk.status}`, tk.status)}
+                    {isVagueTicket(tk) && <div className="mt-0.5"><VagueResolutionBadge /></div>}
                   </td>
                   <td className="py-1.5 px-2 text-slate-600" dir="ltr">{tk.dueDate?.toDate ? format(tk.dueDate.toDate(), 'yyyy-MM-dd HH:mm') : '—'}</td>
                   <td className="py-1.5 px-2 text-slate-600">{tk.resolutionMessageSentAt && tk.createdAt ? dur(elapsedMs(tk.createdAt, tk.resolutionMessageSentAt, sla)) : '—'}</td>
@@ -589,7 +601,7 @@ export default function ComplaintsReport({
                   <td className="py-1.5 px-2 text-slate-600">{tk.studentName || '—'}</td>
                   <td className="py-1.5 px-2 text-slate-600" dir="ltr">{stageClassLabel(tk) || '—'}</td>
                 </tr>
-                {showContent && <RecordContentRow colSpan={11} {...ticketContent(tk)} />}
+                {showContent && <RecordContentRow colSpan={12} {...ticketContent(tk)} />}
                 </Fragment>
               ))}
             </tbody>

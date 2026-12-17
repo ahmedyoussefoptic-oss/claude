@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import QRCode from 'qrcode';
-import { Link2, Copy, Check, QrCode, ChevronDown } from 'lucide-react';
+import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { Link2, Copy, Check, QrCode, ChevronDown, Save, Trash2 } from 'lucide-react';
+import { db } from '../../config/firebase';
+import useAuthStore from '../../stores/useAuthStore';
 import { useBranches } from '../../hooks/useOrgData';
 import { btn } from './ui';
 import { isSpecialBranch, branchLabel, LEAD_SOURCES } from '../../config/platform';
@@ -28,6 +31,15 @@ export default function JoinLinksMenu() {
   const [custom, setCustom] = useState({ branch: '', source: 'CAMPAIGN', label: '' });
   const ref = useRef(null);
   const menuRef = useRef(null);
+  // The links made by hand and kept (platformSettings/joinLinks.links), for everyone on the platform to reuse.
+  const { userData } = useAuthStore();
+  const [saved, setSaved] = useState([]);
+  const [saveErr, setSaveErr] = useState('');
+  useEffect(() => onSnapshot(doc(db, 'platformSettings', 'joinLinks'), (s) => setSaved(s.data()?.links || []), () => {}), []);
+  const writeLinks = async (links) => {
+    setSaveErr('');
+    try { await setDoc(doc(db, 'platformSettings', 'joinLinks'), { links }, { merge: true }); } catch (err) { setSaveErr(err.message); }
+  };
 
   // The menu is drawn on the page itself, not inside the header: the navy
   // header card clips whatever leaves it (overflow-hidden).
@@ -67,6 +79,13 @@ export default function JoinLinksMenu() {
   };
   const rows = [['', t('platform.leads.links.all')], ...branches.map((b) => [b.id, branchLabel(b.id, b.name)])];
   const customLink = joinLink(custom.branch, custom.source, custom.label.trim());
+  const sameLink = (x) => x.branch === custom.branch && x.source === custom.source && x.label === custom.label.trim();
+  const alreadySaved = saved.some(sameLink);
+  const saveCustom = () => {
+    if (alreadySaved) return;
+    writeLinks([...saved, { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, branch: custom.branch, source: custom.source, label: custom.label.trim(), by: userData?.name || '', at: Date.now() }]);
+  };
+  const savedName = (x) => [x.label || t(`platform.leads.sources.${x.source}`), x.label ? t(`platform.leads.sources.${x.source}`) : '', x.branch ? branchLabel(x.branch, branches.find((b) => b.id === x.branch)?.name) : t('platform.leads.links.allShort')].filter(Boolean).join(' — ');
   const customName = `${custom.source}${custom.label.trim() ? `-${custom.label.trim().replace(/\s+/g, '_')}` : ''}${custom.branch ? `-${custom.branch}` : ''}`;
 
   return (
@@ -86,6 +105,23 @@ export default function JoinLinksMenu() {
               </div>
             );
           })}
+          {saved.length > 0 && (
+            <div className="border-t border-slate-200 mt-2 pt-2 space-y-1">
+              <p className="text-xs font-bold text-slate-700 px-2">{t('platform.leads.links.savedTitle')}</p>
+              {saved.map((x) => {
+                const link = joinLink(x.branch, x.source, x.label);
+                const name = savedName(x);
+                return (
+                  <div key={x.id} className="flex items-center gap-1 px-2 py-1.5 rounded-lg hover:bg-slate-50">
+                    <span className="flex-1 min-w-0 text-sm truncate text-slate-800 bg-sky-50 rounded-md px-1.5 py-0.5" title={`${name}\n${link}`}>{name}</span>
+                    <button type="button" onClick={() => copy(x.id, link)} title={t('platform.leads.links.copy')} className="p-1.5 text-slate-500 hover:text-primary">{copied === x.id ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}</button>
+                    <button type="button" onClick={() => qr(`${x.source}-${x.label || x.id}`.replace(/\s+/g, '_'), link)} title={t('platform.leads.links.qr')} className="p-1.5 text-slate-500 hover:text-primary"><QrCode className="w-4 h-4" /></button>
+                    <button type="button" onClick={() => { if (window.confirm(t('platform.leads.links.removeConfirm', { name }))) writeLinks(saved.filter((y) => y.id !== x.id)); }} title={t('platform.leads.links.remove')} className="p-1.5 text-slate-400 hover:text-rose-600"><Trash2 className="w-4 h-4" /></button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           <div className="border-t border-slate-200 mt-2 pt-2 px-2 pb-1 space-y-1.5">
             <p className="text-xs font-bold text-slate-700">{t('platform.leads.links.customTitle')}</p>
             <p className="text-[11px] text-slate-500">{t('platform.leads.links.customHint')}</p>
@@ -101,6 +137,8 @@ export default function JoinLinksMenu() {
               <button type="button" onClick={() => copy('custom', customLink)} title={t('platform.leads.links.copy')} className="p-1.5 text-slate-500 hover:text-primary">{copied === 'custom' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}</button>
               <button type="button" onClick={() => qr(customName, customLink)} title={t('platform.leads.links.qr')} className="p-1.5 text-slate-500 hover:text-primary"><QrCode className="w-4 h-4" /></button>
             </div>
+            <button type="button" onClick={saveCustom} disabled={alreadySaved} className="w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-medium bg-primary text-white disabled:opacity-50"><Save className="w-3.5 h-3.5" />{alreadySaved ? t('platform.leads.links.alreadySaved') : t('platform.leads.links.save')}</button>
+            {saveErr && <p className="text-[11px] text-red-600">{saveErr}</p>}
           </div>
         </div>,
         document.body,

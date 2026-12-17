@@ -26,6 +26,8 @@ import RecordViewers from '../common/RecordViewers';
 import { format } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
 import PhoneLink from '../common/PhoneLink';
+import VagueResolutionBadge from '../common/VagueResolutionBadge';
+import { isVagueTicket } from '../../utils/vagueResolution';
 
 export default function TechSupportDetails({ ticket, onClose }) {
   return (
@@ -217,6 +219,8 @@ function TechSupportDetailsInner({ ticket, onClose }) {
       // progress" — unless it's already closed, which an edit shouldn't undo.
       if (ticket.status !== 'CLOSED') {
         updates.status = 'SOLVED';
+        updates.solvedBy = user.uid;
+        updates.solvedByName = userData?.name || t('common.user');
       }
       await addLog('CREDENTIALS_PREPARED', {}, updates);
       setShowCredsForm(false);
@@ -344,6 +348,7 @@ function TechSupportDetailsInner({ ticket, onClose }) {
               <span className={`px-2.5 py-1 rounded-md text-xs font-medium border ${TICKET_STATUS_BADGE[ticket.status]}`}>
                 {t(`statuses.techSupport.${ticket.status}`, ticket.status)}
               </span>
+              {isVagueTicket(ticket) && <VagueResolutionBadge />}
               {ticket.source === 'PARENT_PORTAL' && (
                 <span className="px-2.5 py-1 rounded-md text-xs font-medium border bg-primary/10 text-primary border-primary/20 flex items-center gap-1">
                   <Link2 className="w-3 h-3" />

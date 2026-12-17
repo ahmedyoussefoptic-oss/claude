@@ -15,6 +15,7 @@ export default function AccountingForm({ visitId, acc, onSaved }) {
   const [payReason, setPayReason] = useState(acc?.payReason || '');
   const [result, setResult] = useState(acc?.result || '');
   const [text, setText] = useState(acc?.comment || '');
+  const [exceptionNote, setExceptionNote] = useState(acc?.exceptionNote || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const done = !!acc?.doneAt;
@@ -23,7 +24,7 @@ export default function AccountingForm({ visitId, acc, onSaved }) {
     setBusy(true);
     setError(null);
     try {
-      const r = await call({ visitId, action: 'accountingMeet', payReason, result, text });
+      const r = await call({ visitId, action: 'accountingMeet', payReason, result, text, exceptionNote });
       onSaved?.(r);
     } catch (err) {
       setError(err.message);
@@ -41,6 +42,12 @@ export default function AccountingForm({ visitId, acc, onSaved }) {
           ))}
         </div>
       </div>
+      {payReason === 'EXCEPTION' && (
+        <div>
+          <p className="text-xs font-bold text-slate-700 mb-1.5">{t('accounting.exceptionTitle')} <span className="text-red-500">*</span></p>
+          <textarea rows={2} maxLength={1000} value={exceptionNote} onChange={(e) => setExceptionNote(e.target.value)} placeholder={t('accounting.exceptionPh')} className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl text-sm" />
+        </div>
+      )}
       <div>
         <p className="text-xs font-bold text-slate-700 mb-1.5">{t('accounting.resultTitle')} <span className="text-red-500">*</span></p>
         <div className="flex flex-wrap gap-1.5">
@@ -52,7 +59,7 @@ export default function AccountingForm({ visitId, acc, onSaved }) {
       </div>
       <textarea rows={2} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('accounting.notePh')} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm" />
       {error && <p className="text-xs text-red-600">{error}</p>}
-      <button type="button" disabled={busy || !payReason || !result} onClick={save} className="w-full py-2.5 rounded-xl text-sm font-medium text-white bg-amber-600 flex items-center justify-center gap-1.5 disabled:opacity-50">
+      <button type="button" disabled={busy || !payReason || !result || (payReason === 'EXCEPTION' && exceptionNote.trim().length < 3)} onClick={save} className="w-full py-2.5 rounded-xl text-sm font-medium text-white bg-amber-600 flex items-center justify-center gap-1.5 disabled:opacity-50">
         {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}{t(done ? 'accounting.update' : 'accounting.save')}
       </button>
     </div>

@@ -603,6 +603,10 @@ service cloud.firestore {
       allow read: if anyPlatformPage();
       allow write: if isOwner();
     }
+    // Registration links made by hand and kept (JoinLinksMenu): anyone on the leads page may add or remove one.
+    match /platformSettings/joinLinks {
+      allow write: if platformPage('leads');
+    }
     // The registration form's options («كيف تعرفت على المدرسة»), read by
     // the public /join and /school-visit pages.
     match /platformSettings/joinForm {

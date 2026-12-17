@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
 import { httpsCallable } from 'firebase/functions';
-import { Loader2, Printer, ClipboardList, AlertTriangle, CalendarClock, DoorOpen, Bus, BookOpen, Wrench, MessageSquareWarning, Monitor, Award, Star } from 'lucide-react';
+import { Loader2, Printer, ClipboardList, AlertTriangle, CalendarClock, DoorOpen, Bus, BookOpen, Wrench, MessageSquareWarning, Monitor, Award, Star, AlertOctagon } from 'lucide-react';
 import { functions } from '../config/firebase';
 import PublicHeader from '../components/common/PublicHeader';
 
@@ -101,11 +101,28 @@ export default function BranchReport() {
     </div>
   );
 
+  // «حل غير موضح» — solved in the last week with a resolution that says nothing.
+  const vagueTable = (rows, total, status) => (rows.length ? (
+    <>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead><tr><th className={th}>{t('branchReport.no')}</th><th className={th}>{t('branchReport.student')}</th><th className={th}>{t('branchReport.type')}</th><th className={th}>{t('branchReport.status')}</th><th className={th}>{t('branchReport.replyLabel')}</th><th className={th}>{t('branchReport.age')}</th><th className={th}>{t('branchReport.solver')}</th></tr></thead>
+          <tbody>{rows.map((x, i) => (
+            <tr key={`${x.no}-${i}`}><td className={td}><span dir="ltr">{x.no}</span></td><td className={td}>{x.student || '—'}</td><td className={td}>{x.type || '—'}</td><td className={td}>{status(x.status)}</td><td className={`${td} text-red-700 font-medium`}>«{x.reply}»</td><td className={td}>{t('branchReport.solvedBefore', { n: x.days })}</td><td className={`${td} font-medium`}>{x.solver || x.staff || '—'}</td></tr>
+          ))}</tbody>
+        </table>
+      </div>
+      <More shown={rows.length} total={total} t={t} />
+    </>
+  ) : <Empty text={t('branchReport.none')} />);
+
   if (error) return <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6"><p className="bg-white border border-rose-200 text-rose-700 rounded-2xl p-6 text-center max-w-md flex items-center gap-2"><AlertTriangle className="w-5 h-5" />{error}</p></div>;
   if (!r) return <div className="min-h-screen bg-slate-50 flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
 
   const f = r.feedback;
   const tk = r.tech;
+  const vg = r.vague || { feedback: [], tech: [] };
+  const vagueN = (vg.feedbackN ?? vg.feedback.length) + (vg.techN ?? vg.tech.length);
   const newN = r.visits.filter((v) => v.kind === 'NEW').length;
   const tiles = [
     [t('branchReport.tile.late'), (f.lateN || 0) + (tk.lateN || 0), 'text-rose-700'],
@@ -116,6 +133,7 @@ export default function BranchReport() {
     [t('branchReport.tile.trips'), r.trips.length, 'text-emerald-700'],
     [t('branchReport.tile.programmes'), r.programmes.reduce((n, p) => n + p.groups.length, 0), 'text-indigo-700'],
     [t('branchReport.tile.maintenance'), r.maintenance.open, 'text-slate-700'],
+    ...(vagueN > 0 ? [[t('branchReport.tile.vague'), vagueN, 'text-red-600 font-extrabold']] : []),
   ];
 
   return (
@@ -143,6 +161,21 @@ export default function BranchReport() {
 
         <Section icon={MessageSquareWarning} title={t('branchReport.feedback')} tone="text-rose-600">{group(f, cStatus)}</Section>
         <Section icon={Monitor} title={t('branchReport.tech')} tone="text-amber-600">{group(tk, tStatus)}</Section>
+
+        {vagueN > 0 && (
+          <section className={`${card} !border-red-300 bg-red-50/40 [print-color-adjust:exact] [-webkit-print-color-adjust:exact]`}>
+            <h2 className="font-bold text-red-700 flex items-center gap-2 mb-1"><AlertOctagon className="w-5 h-5" />{t('branchReport.vague')}<span className="ms-1 px-2 py-0.5 rounded-full bg-red-600 text-white text-xs">{vagueN}</span></h2>
+            <p className="text-xs text-slate-600 mb-3">{t('branchReport.vagueSub')}</p>
+            <div className="space-y-4">
+              {[['feedback', cStatus, 'branchReport.feedback'], ['tech', tStatus, 'branchReport.tech']].map(([k, st, title]) => (vg[k].length > 0 && (
+                <div key={k}>
+                  <h3 className="text-sm font-bold text-slate-700 mb-1.5">{t(title)} <span className="text-slate-500 font-normal">({vg[`${k}N`] ?? vg[k].length})</span></h3>
+                  {vagueTable(vg[k], vg[`${k}N`] ?? vg[k].length, st)}
+                </div>
+              )))}
+            </div>
+          </section>
+        )}
 
         <Section icon={CalendarClock} title={t('branchReport.visitsToday')} count={r.visits.length}>
           {r.visits.length ? (

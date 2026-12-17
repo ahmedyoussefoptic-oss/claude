@@ -72,7 +72,7 @@ function TrackCard({ track, v, staff, onRun, busy, onChanged }) {
       {x && (
         <div className="text-xs text-slate-600 space-y-0.5">
           <p><b>{x.userName}</b> — {t('branchVisits.flow.notifiedAt', { time: time(x.notifiedAt), by: x.notifiedByName })}{x.notifyCount > 1 ? ` (×${x.notifyCount})` : ''}</p>
-          {waText && <p className={x.wa === 'failed' ? 'text-rose-600' : 'text-slate-500'}>{waText}</p>}
+          {waText && <p className={x.wa === 'failed' ? 'text-rose-600' : 'text-slate-500'}>{waText}{x.wa === 'failed' && x.waError ? ` — ${x.waError}` : ''}{x.wa === 'skipped' && x.waWhy ? ` — ${t(`branchVisits.flow.waWhy.${x.waWhy}`, '')}` : ''}</p>}
           {x.ackAt && <p className="text-sky-700">{t('branchVisits.flow.ackedAt', { name: x.ackByName || x.userName, time: time(x.ackAt) })}</p>}
           {x.doneAt && <p className="text-emerald-700">{t('branchVisits.flow.doneAt', { name: x.doneByName || x.userName, time: time(x.doneAt) })}</p>}
         </div>
@@ -87,7 +87,7 @@ function TrackCard({ track, v, staff, onRun, busy, onChanged }) {
       {x && track === 'accounting' && (mine || x.ackAt || x.doneAt) && (
         mine
           ? <AccountingForm visitId={v.id} acc={x} onSaved={onChanged} />
-          : x.doneAt && <p className="text-xs text-slate-600">{t(`accounting.payReasons.${x.payReason}`)} — {t(`accounting.results.${x.result}`)}{x.comment ? ` — ${x.comment}` : ''}</p>
+          : x.doneAt && <p className="text-xs text-slate-600">{t(`accounting.payReasons.${x.payReason}`)}{x.exceptionNote ? ` (${x.exceptionNote})` : ''} — {t(`accounting.results.${x.result}`)}{x.comment ? ` — ${x.comment}` : ''}</p>
       )}
 
       {x && track !== 'accounting' && (mine || x.ackAt) && (

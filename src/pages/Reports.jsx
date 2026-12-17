@@ -1,7 +1,8 @@
 import { Fragment, useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { collection, query, where, orderBy, onSnapshot } from 'firebase/firestore';
-import { db } from '../config/firebase';
+import { db, functions } from '../config/firebase';
+import { httpsCallable } from 'firebase/functions';
 import { useBranches, useComplaintTypes, useSubTypes, useProblemTypes, useItemCategories } from '../hooks/useOrgData';
 import LostFoundReport from '../components/reports/LostFoundReport';
 import LostFoundDetails from '../components/lostFound/LostFoundDetails';
@@ -16,7 +17,7 @@ import { RESOLVED_TICKET_STATUSES, TICKET_CHANNELS, isTicketOverdue, ticketChann
 import { format } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
 import logo from '../assets/logo.png';
-import { Printer, FileSpreadsheet, RotateCcw, Star } from 'lucide-react';
+import { Printer, FileSpreadsheet, RotateCcw, Star, Loader2, UserCheck } from 'lucide-react';
 import VisitsReport, { reportVisits } from '../components/reports/VisitsReport';
 import ComplaintsReport from '../components/reports/ComplaintsReport';
 import TechResolutionReport from '../components/reports/TechResolutionReport';
@@ -25,7 +26,9 @@ import { complaintMetrics, ticketMetrics, timingRows, timingByBranch, ticketChan
 import { useSlaSettings, elapsedMs, businessMs } from '../utils/businessTime';
 import { canAccessTechSupport, canSeeModule } from '../utils/scope';
 import { complaintStatusLabel, complaintHasType, complaintTypesLabel, isFinancePrimary } from '../config/complaintTypes';
-import { complaintContent, ticketContent } from '../utils/reportContent';
+import { complaintContent, ticketContent, solverOf } from '../utils/reportContent';
+import VagueResolutionBadge from '../components/common/VagueResolutionBadge';
+import { isVagueComplaint, isVagueTicket } from '../utils/vagueResolution';
 import { matchesClass, classOptions, stageClassLabel } from '../utils/classFilter';
 import { STAGES } from '../config/complaintTypes';
 import { classOptionsForStage } from '../config/techSupport';
@@ -67,6 +70,17 @@ export default function Reports() {
   const dateLocale = i18n.language === 'ar' ? ar : enUS;
   const listSep = i18n.language === 'ar' ? '، ' : ', ';
   const { userData } = useAuthStore();
+  // Owner: fill «القائم بالحل» on records solved before it was kept.
+  const [backfill, setBackfill] = useState({ busy: false, msg: '' });
+  const backfillSolvers = async () => {
+    setBackfill({ busy: true, msg: '' });
+    try {
+      const { data } = await httpsCallable(functions, 'backfillSolvers')({});
+      setBackfill({ busy: false, msg: data.left > 0 ? t('reports.backfillMore', { done: data.done, left: data.left }) : t('reports.backfillDone', { done: data.done }) });
+    } catch (err) {
+      setBackfill({ busy: false, msg: err.message });
+    }
+  };
   const branches = useBranches();
   const complaintTypes = useComplaintTypes();
   const subTypes = useSubTypes();
@@ -643,7 +657,8 @@ export default function Reports() {
             [t('common.type')]: complaintTypesLabel(c, typeName, listSep),
             [t('complaintForm.subTypeLabel')]: c.subType || '',
             [t('reports.specialistShort')]: c.assignedToNames?.join(listSep) || '',
-            [t('common.status')]: complaintStatusLabel(c, t),
+            [t('reports.solverColumn')]: solverOf(c),
+            [t('common.status')]: complaintStatusLabel(c, t) + (isVagueComplaint(c) ? ` — ${t('vagueResolution.label')}` : ''),
             [t('reports.timing.dueDate')]: dueText(c),
             [t('reports.resolutionTime')]: c.solvedAt && c.createdAt ? formatDuration(elapsedMs(c.createdAt, c.solvedAt, sla), t) : '',
             [t('reports.timing.delay')]: delayText(timingOf.get(c.id)),
@@ -659,7 +674,8 @@ export default function Reports() {
             [t('complaintForm.subTypeLabel')]: problemTypeName(tk.problemType),
             [t('reports.channels.method')]: channelName(tk),
             [t('reports.specialistShort')]: tk.assignedToNames?.join(listSep) || '',
-            [t('common.status')]: t(`statuses.techSupport.${tk.status}`, tk.status),
+            [t('reports.solverColumn')]: solverOf(tk),
+            [t('common.status')]: t(`statuses.techSupport.${tk.status}`, tk.status) + (isVagueTicket(tk) ? ` — ${t('vagueResolution.label')}` : ''),
             [t('reports.timing.dueDate')]: dueText(tk),
             [t('reports.resolutionTime')]: tk.resolutionMessageSentAt && tk.createdAt ? formatDuration(elapsedMs(tk.createdAt, tk.resolutionMessageSentAt, sla), t) : '',
             [t('reports.timing.delay')]: delayText(timingOf.get(tk.id)),
@@ -716,7 +732,8 @@ export default function Reports() {
         [t('techSupportList.problemType')]: problemTypeName(tk.problemType),
         [t('reports.channels.method')]: channelName(tk),
         [t('reports.specialistShort')]: tk.assignedToNames?.join(listSep) || '',
-        [t('common.status')]: t(`statuses.techSupport.${tk.status}`, tk.status),
+        [t('reports.solverColumn')]: solverOf(tk),
+        [t('common.status')]: t(`statuses.techSupport.${tk.status}`, tk.status) + (isVagueTicket(tk) ? ` — ${t('vagueResolution.label')}` : ''),
         [t('reports.resolutionTime')]: tk.resolutionMessageSentAt && tk.createdAt ? formatDuration(elapsedMs(tk.createdAt, tk.resolutionMessageSentAt, sla), t) : '',
         [t('techSupportDetails.student')]: tk.studentName || '',
         [t('reports.stageColumn')]: stageClassLabel(tk),
@@ -750,6 +767,12 @@ export default function Reports() {
           actions={(
           <>
         <div className="flex items-center gap-2 shrink-0">
+          {(userData?.isOwner === true || userData?.role === 'ADMIN') && (
+            <button onClick={backfillSolvers} disabled={backfill.busy} title={t('reports.backfillHint')} className="px-3 py-2.5 flex items-center gap-2 bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 font-medium text-xs transition-colors disabled:opacity-60">
+              {backfill.busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserCheck className="w-4 h-4" />}
+              {backfill.msg || t('reports.backfillButton')}
+            </button>
+          )}
           <button
             onClick={handleExportExcel}
             className="px-4 py-2.5 flex items-center gap-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 font-medium text-sm transition-colors shadow-sm"
@@ -1089,6 +1112,7 @@ export default function Reports() {
                   <th className="text-right py-2 font-medium">{t('techSupportList.problemType')}</th>
                   <th className="text-right py-2 font-medium">{t('reports.channels.method')}</th>
                   <th className="text-right py-2 font-medium">{t('reports.specialistShort')}</th>
+                  <th className="text-right py-2 font-medium">{t('reports.solverColumn')}</th>
                   <th className="text-right py-2 font-medium">{t('common.status')}</th>
                   <th className="text-right py-2 font-medium">{t('reports.resolutionTime')}</th>
                   <th className="text-right py-2 font-medium">{t('techSupportDetails.student')}</th>
@@ -1105,12 +1129,13 @@ export default function Reports() {
                     <td className="py-2 text-slate-600">{problemTypeName(tk.problemType)}</td>
                     <td className="py-2 text-slate-600">{t(`reports.channels.short.${ticketChannel(tk)}`)}</td>
                     <td className="py-2 text-slate-600">{tk.assignedToNames?.join(listSep) || '—'}</td>
-                    <td className="py-2 text-slate-600">{t(`statuses.techSupport.${tk.status}`, tk.status)}</td>
+                    <td className="py-2 text-slate-800 font-medium">{solverOf(tk) || '—'}</td>
+                    <td className="py-2 text-slate-600">{t(`statuses.techSupport.${tk.status}`, tk.status)}{isVagueTicket(tk) && <div className="mt-0.5"><VagueResolutionBadge /></div>}</td>
                     <td className="py-2 text-slate-600">{tk.resolutionMessageSentAt && tk.createdAt ? formatDuration(elapsedMs(tk.createdAt, tk.resolutionMessageSentAt, sla), t) : '—'}</td>
                     <td className="py-2 text-slate-600">{tk.studentName || '—'}</td>
                     <td className="py-2 text-slate-600" dir="ltr">{stageClassLabel(tk) || '—'}</td>
                   </tr>
-                  {showContent && <RecordContentRow colSpan={10} {...ticketContent(tk)} />}
+                  {showContent && <RecordContentRow colSpan={11} {...ticketContent(tk)} />}
                   </Fragment>
                 ))}
               </tbody>

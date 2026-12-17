@@ -19,8 +19,10 @@ import { isComplaintOverdue, complaintStatusLabel, complaintHasType, complaintTy
 import { format } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
 import PageHero from '../components/common/PageHero';
+import VagueResolutionBadge from '../components/common/VagueResolutionBadge';
+import { isVagueComplaint } from '../utils/vagueResolution';
 
-const QUICK_FILTER_IDS = ['ALL', 'OPEN', 'UNASSIGNED', 'ASSIGNED', 'IN_PROGRESS', 'ESCALATED', 'OVERDUE', 'SOLVED', 'CLOSED', 'VISITS'];
+const QUICK_FILTER_IDS = ['ALL', 'OPEN', 'UNASSIGNED', 'ASSIGNED', 'IN_PROGRESS', 'ESCALATED', 'OVERDUE', 'SOLVED', 'CLOSED', 'VISITS', 'VAGUE'];
 
 // Recognized but not shown as a tab — only reachable via a dashboard KPI
 // link (?filter=ACTIVE / RESOLVED / REOPENED), same list underneath.
@@ -41,6 +43,7 @@ const QUICK_MATCH = {
   SOLVED: (c) => c.status === 'SOLVED',
   CLOSED: (c) => ['CLOSED', 'REJECTED'].includes(c.status),
   VISITS: (c) => Boolean(c.viaVisitQr),
+  VAGUE: (c) => isVagueComplaint(c),
   ACTIVE: (c) => ['RECEIVED', 'IN_PROGRESS', 'WAITING_PARENT_RESPONSE'].includes(c.status),
   RESOLVED: (c) => ['SOLVED', 'CLOSED'].includes(c.status),
   REOPENED: (c) => Boolean(c.reopened),
@@ -288,7 +291,7 @@ export default function ComplaintsList({ finance = false }) {
                 className={`px-3 py-1.5 rounded-lg text-sm whitespace-nowrap transition-colors ${quickFilter === id ? 'bg-primary text-white font-medium' : 'text-slate-600 hover:bg-slate-100'}`}
               >
                 {t(`complaintsList.quickFilters.${id}`)}
-                <span className={`mr-1.5 inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold tabular-nums ${quickFilter === id ? 'bg-white/25 text-white' : id === 'UNASSIGNED' && quickCounts[id] > 0 ? 'bg-red-500 text-white' : 'bg-slate-100 text-slate-600'}`}>{quickCounts[id]}</span>
+                <span className={`mr-1.5 inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold tabular-nums ${quickFilter === id ? 'bg-white/25 text-white' : (id === 'UNASSIGNED' || id === 'VAGUE') && quickCounts[id] > 0 ? 'bg-red-500 text-white' : 'bg-slate-100 text-slate-600'}`}>{quickCounts[id]}</span>
                 {id === 'VISITS' && waitingVisits > 0 && (
                   <span className="mr-1.5 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-bold">{waitingVisits}</span>
                 )}
@@ -482,6 +485,7 @@ export default function ComplaintsList({ finance = false }) {
                       <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium border ${getStatusBadge(c.status)}`}>
                         {complaintStatusLabel(c, t)}
                       </span>
+                      {isVagueComplaint(c) && <div className="mt-1"><VagueResolutionBadge /></div>}
                     </td>
                     <td className="px-6 py-4 text-slate-600" dir="ltr">
                       {c.solvedAt && c.createdAt ? formatDuration(elapsedMs(c.createdAt, c.solvedAt, sla), t) : '—'}

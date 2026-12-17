@@ -44,8 +44,8 @@ const CHECKS = {
   accounting: [],
 };
 // The accounting meeting: why the family met the accountant, and how it ended.
-const PAY_REASONS = ["FEE_INQUIRY", "EXAM_FEE", "SEAT_BOOKING", "PARTIAL_PAYMENT", "FULL_PAYMENT"];
-const PAY_REASON_AR = { FEE_INQUIRY: "الاستفسار عن الرسوم", EXAM_FEE: "سداد رسوم الاختبار", SEAT_BOOKING: "حجز مقعد", PARTIAL_PAYMENT: "سداد رسوم جزئي", FULL_PAYMENT: "سداد رسوم كلي" };
+const PAY_REASONS = ["FEE_INQUIRY", "EXAM_FEE", "SEAT_BOOKING", "PARTIAL_PAYMENT", "FULL_PAYMENT", "EXCEPTION"];
+const PAY_REASON_AR = { FEE_INQUIRY: "الاستفسار عن الرسوم", EXAM_FEE: "سداد رسوم الاختبار", SEAT_BOOKING: "حجز مقعد", PARTIAL_PAYMENT: "سداد رسوم جزئي", FULL_PAYMENT: "سداد رسوم كلي", EXCEPTION: "استثناء" };
 const PAY_RESULTS = ["REGISTERED", "NOT_REGISTERED"];
 const PAY_RESULT_AR = { REGISTERED: "تم التسجيل", NOT_REGISTERED: "لم يسجل بعد" };
 // Reasons that need the school tour: the guide's name is required to finish (or a written reason for having none).
@@ -117,10 +117,10 @@ function flowOut(v) {
     tracks: Object.fromEntries(TRACKS.filter((t) => f.tracks?.[t]?.userId).map((t) => {
       const x = f.tracks[t];
       return [t, {
-        userId: x.userId, userName: x.userName || "", notifiedAt: ms(x.notifiedAt), notifiedByName: x.notifiedByName || "", notifyCount: x.notifyCount || 0, wa: x.wa?.status || "",
+        userId: x.userId, userName: x.userName || "", notifiedAt: ms(x.notifiedAt), notifiedByName: x.notifiedByName || "", notifyCount: x.notifyCount || 0, wa: x.wa?.status || "", waError: x.wa?.error || "", waWhy: x.wa?.why || "",
         ackAt: ms(x.ackAt), ackByName: x.ackByName || "", checks: x.checks || {}, comment: x.comment || "", doneAt: ms(x.doneAt), doneByName: x.doneByName || "",
         ...(t === "academic" ? { evals: x.evals || {} } : {}),
-        ...(t === "accounting" ? { payReason: x.payReason || "", result: x.result || "" } : {}),
+        ...(t === "accounting" ? { payReason: x.payReason || "", exceptionNote: x.exceptionNote || "", result: x.result || "" } : {}),
       }];
     })),
   };
@@ -133,6 +133,18 @@ module.exports = function visitFlowModule(d) {
   } = d;
   const out = {};
 
+  // One template message with the «contact the branch» button; a template made
+  // without that button rejects the button parameter (Invalid Parameter, 100), so
+  // it is sent again without it (the staff notice never arrived for that reason).
+  async function sendWithButton(payload, body, button, meta) {
+    try {
+      return await taqnyatSend({ ...payload, components: [body, button] }, meta);
+    } catch (err) {
+      if (!/Invalid Parameter|رمز 100|parameter/i.test(`${err.message} ${err.providerBody || ""}`)) throw err;
+      return taqnyatSend({ ...payload, components: [body] }, meta);
+    }
+  }
+
   // Template «visitorNotice» (five body variables + the branch button):
   // {{1}} the officer, {{2}} the subject, {{3}} the branch, {{4}} the message,
   // {{5}} the visits page. No fallback to the parents' templates (their text
@@ -143,16 +155,16 @@ module.exports = function visitFlowModule(d) {
     if (!to) return { status: "skipped", at: Timestamp.now(), why: "phone" };
     const ws = (await db.collection("settings").doc("whatsappApi").get()).data() || {};
     const name = ws.templates?.visitorNotice;
-    if (!ws.enabled || !name) return { status: "skipped", at: Timestamp.now(), why: "template" };
+    if (!ws.enabled) return { status: "skipped", at: Timestamp.now(), why: "disabled" };
+    if (!name) return { status: "skipped", at: Timestamp.now(), why: "template" };
     const line = `يوجد عميل جديد ينتظر في الاستقبال${visit.queueNo ? ` (رقم ${visit.queueNo})` : ""}: ${visit.parentName || ""}${visit.students ? ` — الطلاب: ${visit.students}` : ""}. سبب الزيارة: ${REASON_AR[reason] || ""}. المطلوب منكم المقابلة ${MEETING_AR[track]}. يرجى التوجه إلى الاستقبال وتأكيد الاستلام من صفحة زيارات الفروع.`;
     try {
-      await taqnyatSend({
-        to, type: "template", template: { name, language: { code: ws.language || "ar" } },
-        components: [
-          { type: "body", parameters: [user.name || "الزميل", "زيارة عميل جديد", branchName, line, `${PUBLIC_APP_URL}/visits`].map((x) => ({ type: "text", text: waParam(x) })) },
-          { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: `BR-${visit.branch || ""}` }] },
-        ],
-      }, { kind: "visitorNotice", collection: "leadVisits", docId: visit.id || null });
+      await sendWithButton(
+        { to, type: "template", template: { name, language: { code: ws.language || "ar" } } },
+        { type: "body", parameters: [user.name || "الزميل", "زيارة عميل جديد", branchName, line, `${PUBLIC_APP_URL}/visits`].map((x) => ({ type: "text", text: waParam(x) })) },
+        { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: `BR-${visit.branch || ""}` }] },
+        { kind: "visitorNotice", collection: "leadVisits", docId: visit.id || null },
+      );
       return { status: "sent", at: Timestamp.now() };
     } catch (err) {
       return { status: "failed", at: Timestamp.now(), error: String(err.message || err).slice(0, 300) };
@@ -172,13 +184,12 @@ module.exports = function visitFlowModule(d) {
     const name = t.visitFeedback || t.supportNotice || t.meetingNotice;
     if (!ws.enabled || !name) return { status: "skipped", at: Timestamp.now(), why: "template" };
     try {
-      await taqnyatSend({
-        to, type: "template", template: { name, language: { code: ws.language || "ar" } },
-        components: [
-          { type: "body", parameters: [visit.students || visit.parentName || "الأسرة الكريمة", "زيارتكم لمدارس المكتشف وتقييم التجربة", branchName, PARENT_LINE, `${PUBLIC_APP_URL}/visit-feedback/${token}`].map((x) => ({ type: "text", text: waParam(x) })) },
-          { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: `BR-${visit.branch || ""}` }] },
-        ],
-      }, { kind: "visitFeedback", collection: "leadVisits", docId: visit.id || null });
+      await sendWithButton(
+        { to, type: "template", template: { name, language: { code: ws.language || "ar" } } },
+        { type: "body", parameters: [visit.students || visit.parentName || "الأسرة الكريمة", "زيارتكم لمدارس المكتشف وتقييم التجربة", branchName, PARENT_LINE, `${PUBLIC_APP_URL}/visit-feedback/${token}`].map((x) => ({ type: "text", text: waParam(x) })) },
+        { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: `BR-${visit.branch || ""}` }] },
+        { kind: "visitFeedback", collection: "leadVisits", docId: visit.id || null },
+      );
       return { status: "sent", at: Timestamp.now() };
     } catch (err) {
       return { status: "failed", at: Timestamp.now(), error: String(err.message || err).slice(0, 300) };
@@ -248,12 +259,15 @@ module.exports = function visitFlowModule(d) {
       if (!PAY_REASONS.includes(dd.payReason)) throw new HttpsError("invalid-argument", "اختر سبب المقابلة.");
       if (!PAY_RESULTS.includes(dd.result)) throw new HttpsError("invalid-argument", "اختر هل تم التسجيل أم لا.");
       const comment = str(dd.text, 1000);
+      // «استثناء»: what the exception is must be written.
+      const exceptionNote = dd.payReason === "EXCEPTION" ? str(dd.exceptionNote, 1000) : "";
+      if (dd.payReason === "EXCEPTION" && exceptionNote.length < 3) throw new HttpsError("invalid-argument", "اكتب تفاصيل الاستثناء.");
       const first = !acc.userId;
       await visitRef.update({
         "flow.tracks.accounting": {
           ...acc, userId: acc.userId || uid, userName: acc.userName || actor.name, ...(first ? { notifiedAt: now, notifiedByName: actor.name, notifyCount: 0 } : {}),
           ackAt: acc.ackAt || now, ackByName: acc.ackAt ? acc.ackByName || "" : actor.name, checks: acc.checks || {}, comment,
-          payReason: dd.payReason, result: dd.result, doneAt: now, doneByName: actor.name,
+          payReason: dd.payReason, exceptionNote, result: dd.result, doneAt: now, doneByName: actor.name,
         },
         updatedAt: now,
       });
@@ -261,7 +275,7 @@ module.exports = function visitFlowModule(d) {
       if (visit.leadId) {
         const leadRef = db.collection("leads").doc(visit.leadId);
         const lead = (await leadRef.get()).data();
-        const text = `مقابلة المحاسبة (${actor.name}): ${PAY_REASON_AR[dd.payReason]} — ${PAY_RESULT_AR[dd.result]}${comment ? ` — ${comment}` : ""}`;
+        const text = `مقابلة المحاسبة (${actor.name}): ${PAY_REASON_AR[dd.payReason]}${exceptionNote ? ` (${exceptionNote})` : ""} — ${PAY_RESULT_AR[dd.result]}${comment ? ` — ${comment}` : ""}`;
         await leadRef.collection("activity").add({ type: "VISIT", text, byName: actor.name, byId: uid, at: now }).catch(() => {});
         if (dd.result === "REGISTERED" && lead && lead.stage !== "ENROLLED") {
           await leadRef.update({
@@ -316,7 +330,7 @@ module.exports = function visitFlowModule(d) {
       await visitRef.update({
         [`flow.tracks.${track}`]: {
           ...(same ? prev : {}), userId: target.id, userName: target.name || "", notifiedAt: now, notifiedByName: actor.name, notifyCount: (same ? prev.notifyCount || 0 : 0) + 1,
-          wa: { status: wa.status, at: wa.at, ...(wa.error ? { error: wa.error } : {}) }, ...(same ? {} : { ackAt: null, ackByName: "", checks: {}, comment: "", evals: {} }),
+          wa: { status: wa.status, at: wa.at, ...(wa.error ? { error: wa.error } : {}), ...(wa.why ? { why: wa.why } : {}) }, ...(same ? {} : { ackAt: null, ackByName: "", checks: {}, comment: "", evals: {} }),
         },
         updatedAt: now,
       });
@@ -423,7 +437,7 @@ module.exports = function visitFlowModule(d) {
           ...(a ? [part(a, "academic")] : []),
           ...rated.map((e) => `تقييم ${e.name || e.grade}${e.name && e.grade ? ` (${e.grade})` : ""}: ${RATING_AR[e.rating]}${e.note ? ` — ${e.note}` : ""}`),
           ...(m ? [part(m, "admin")] : []),
-          ...(c ? [`مقابلة المحاسبة (${c.userName}): ${PAY_REASON_AR[c.payReason] || ""} — ${PAY_RESULT_AR[c.result] || ""}${c.comment ? ` — ${c.comment}` : ""}`] : []),
+          ...(c ? [`مقابلة المحاسبة (${c.userName}): ${PAY_REASON_AR[c.payReason] || ""}${c.exceptionNote ? ` (${c.exceptionNote})` : ""} — ${PAY_RESULT_AR[c.result] || ""}${c.comment ? ` — ${c.comment}` : ""}`] : []),
           ...(visit.tourGuide ? [`القائم بالجولة المدرسية: ${visit.tourGuide}`] : visit.tourGuideSkip?.reason ? [`لا يوجد قائم بالجولة — السبب: ${visit.tourGuideSkip.reason}`] : []),
           ...(skip ? [`تم تخطّي المقابلة الأكاديمية بقرار ${actor.name}`] : []),
           { sent: "أُرسلت لولي الأمر رسالة شكر وتقييم عبر واتساب.", skipped: "لم تُرسل رسالة التقييم عبر واتساب (القالب أو رقم الجوال غير متاح) — يمكن إرسالها أو نسخ رابطها من زيارات الفروع.", failed: "تعذّر إرسال رسالة التقييم — يمكن إعادة المحاولة من زيارات الفروع." }[fb.wa?.status] || "",
@@ -515,7 +529,9 @@ module.exports = function visitFlowModule(d) {
     const u = (await db.collection("users").doc(uid).get()).data();
     if (!u || u.active === false || !hasPage(u, "accounting")) throw new HttpsError("permission-denied", "غير مصرح.");
     const all = hasPlatform(u);
-    const snap = await db.collection("leadVisits").where("dayKey", ">=", riyadhDay(-14)).where("dayKey", "<=", riyadhDay(1)).get();
+    // The page's day search: { day } (one past day) — otherwise the last two weeks.
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(String(request.data?.day || "")) ? String(request.data.day) : "";
+    const snap = await db.collection("leadVisits").where("dayKey", ">=", day || riyadhDay(-14)).where("dayKey", "<=", day || riyadhDay(1)).get();
     const rows = snap.docs.map((x) => ({ id: x.id, ...x.data() }))
       .filter((v) => ["ARRIVED", "ATTENDED"].includes(v.status) && (v.flow?.reason === "FINANCE" || v.flow?.tracks?.accounting?.userId))
       .filter((v) => all || coversBranch(u, v.branch) || v.flow?.tracks?.accounting?.userId === uid)
@@ -527,7 +543,7 @@ module.exports = function visitFlowModule(d) {
           reason: v.flow?.reason || "", mine: x?.userId === uid,
           acc: x ? {
             userName: x.userName || "", notifiedAt: ms(x.notifiedAt), ackAt: ms(x.ackAt), doneAt: ms(x.doneAt), doneByName: x.doneByName || "",
-            payReason: x.payReason || "", result: x.result || "", comment: x.comment || "",
+            payReason: x.payReason || "", exceptionNote: x.exceptionNote || "", result: x.result || "", comment: x.comment || "",
           } : null,
         };
       })

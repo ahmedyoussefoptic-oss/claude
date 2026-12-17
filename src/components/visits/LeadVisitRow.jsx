@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { httpsCallable } from 'firebase/functions';
 import { format } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
-import { Trash2, UserPlus, Armchair, Handshake, UserX, DoorOpen, Loader2, FolderOpen, MapPin, User, CalendarClock, GraduationCap, Briefcase, Calculator, Link2, Hash, Repeat, ClipboardList, Star, HeartHandshake, Copy, Send } from 'lucide-react';
+import { Trash2, UserPlus, Armchair, Handshake, UserX, DoorOpen, Loader2, FolderOpen, MapPin, User, CalendarClock, GraduationCap, Briefcase, Calculator, Link2, Hash, Repeat, ClipboardList, Star, HeartHandshake, Copy, Send, Undo2 } from 'lucide-react';
 import { functions } from '../../config/firebase';
 import { formatMinutes } from '../../utils/duration';
 import PhoneLink from '../common/PhoneLink';
@@ -175,6 +175,11 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, s
           {waiting && (
             <button disabled={!!busy} onClick={(e) => { e.stopPropagation(); setFlowOpen(true); }} className={`${btn} bg-teal-600 text-white`}>
               <ClipboardList className="w-3.5 h-3.5" />{t(v.can?.manage ? 'branchVisits.flow.manage' : 'branchVisits.flow.open')}
+            </button>
+          )}
+          {waiting && !v.flow?.doneAt && !Object.keys(v.flow?.tracks || {}).length && (
+            <button disabled={!!busy} onClick={run('undoArrived', t('branchVisits.lead.undoArrivedConfirm'))} className={`${btn} bg-white border border-amber-300 text-amber-800 hover:bg-amber-50`}>
+              {busy === 'undoArrived' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Undo2 className="w-3.5 h-3.5" />}{t('branchVisits.lead.undoArrived')}
             </button>
           )}
           {open && v.at && v.at < now && (

@@ -30,6 +30,8 @@ import { complaintStatusLabel, complaintTypesOf } from '../../config/complaintTy
 import { format, formatDistanceToNow } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
 import PhoneLink from '../common/PhoneLink';
+import VagueResolutionBadge from '../common/VagueResolutionBadge';
+import { isVagueComplaint } from '../../utils/vagueResolution';
 
 const FLOW_STEP_KEYS = [
   { key: 'RECEIVED', match: () => true },
@@ -361,6 +363,8 @@ function ComplaintDetailsInner({ complaint, onClose }) {
           status: 'SOLVED',
           solutionDetails: combined,
           solvedAt: serverTimestamp(),
+          solvedBy: user.uid,
+          solvedByName: myName,
           ...(partialSolutions.length ? { solutions: parts } : {}),
           ...(partialFiles.length ? { solutionAttachments: [...(complaint.solutionAttachments || []), ...partialFiles] } : {}),
         };
@@ -493,6 +497,7 @@ function ComplaintDetailsInner({ complaint, onClose }) {
               <span className={`px-2.5 py-1 rounded-md text-xs font-medium border ${getStatusBadge(complaint.status)}`}>
                 {complaintStatusLabel(complaint, t)}
               </span>
+              {isVagueComplaint(complaint) && <VagueResolutionBadge />}
               {complaint.source === 'PARENT_PORTAL' && (
                 <span className="px-2.5 py-1 rounded-md text-xs font-medium border bg-primary/10 text-primary border-primary/20 flex items-center gap-1">
                   <Link2 className="w-3 h-3" />

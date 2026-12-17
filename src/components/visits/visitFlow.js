@@ -11,7 +11,7 @@ export const FLOW_CHECKS = {
   accounting: [],
 };
 // The accounting meeting: why the family came, and how it ended.
-export const PAY_REASONS = ['FEE_INQUIRY', 'EXAM_FEE', 'SEAT_BOOKING', 'PARTIAL_PAYMENT', 'FULL_PAYMENT'];
+export const PAY_REASONS = ['FEE_INQUIRY', 'EXAM_FEE', 'SEAT_BOOKING', 'PARTIAL_PAYMENT', 'FULL_PAYMENT', 'EXCEPTION'];
 export const PAY_RESULTS = ['REGISTERED', 'NOT_REGISTERED'];
 // The reasons that need the school tour: its guide's name (or a reason for having none) is required to finish.
 export const TOUR_REASONS = ['TOUR', 'FULL'];

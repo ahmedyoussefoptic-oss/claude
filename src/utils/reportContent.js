@@ -4,6 +4,13 @@
 const flat = (v) => String(v || '').replace(/\s+/g, ' ').trim();
 const maskPasswords = (text) => text.replace(/(كلمة المرور|الرمز السري المؤقت|password)(\s*:?\s*)\S+/gi, '$1$2••••');
 
+// Who solved a record: every staff member who wrote a part of the solution, else the one who
+// closed it, else who met the parent on a visit; for a ticket, who wrote the resolution.
+export const solverOf = (r) => {
+  const parts = [...new Set((r.solutions || []).map((p) => p.byName).filter(Boolean))];
+  return parts.length ? parts.join('، ') : (r.solvedByName || r.visitMetByName || '');
+};
+
 export function complaintContent(c) {
   const subject = flat(c.subject);
   const details = flat(c.details);

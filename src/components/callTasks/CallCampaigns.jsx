@@ -335,13 +335,13 @@ function RebalanceCalls({ campaignId, tasks, onClose, onSaved }) {
       <p className="text-xs text-slate-500">{t('callTasks.rebalance.hint')}</p>
       <div className="border border-slate-200 rounded-xl divide-y divide-slate-100">
         <div className="flex items-center gap-2 px-3 py-2 text-xs text-slate-500 bg-slate-50 rounded-t-xl">
-          <span className="flex-1">{t('callTasks.col.agent')}</span><span className="w-16 text-center">{t('callTasks.rebalance.now')}</span><span className="w-24 text-center">{t('callTasks.rebalance.new')}</span>
+          <span className="flex-1 min-w-0">{t('callTasks.col.agent')}</span><span className="w-16 shrink-0 text-center">{t('callTasks.rebalance.now')}</span><span className="w-24 shrink-0 text-center">{t('callTasks.rebalance.new')}</span>
         </div>
         {rows.map((r) => (
           <div key={r.id} className={`flex items-center gap-2 px-3 py-1.5 text-sm ${num(r.id) !== r.now ? 'bg-sky-50/50' : ''}`}>
-            <span className="flex-1 truncate">{r.name}</span>
-            <span className="w-16 text-center tabular-nums text-slate-500">{r.now}</span>
-            <input type="number" min={0} value={counts[r.id]} onChange={(e) => setCounts((x) => ({ ...x, [r.id]: e.target.value }))} className={`${inputCls} w-24 text-center py-1`} />
+            <span className="flex-1 min-w-0 truncate" title={r.name}>{r.name}</span>
+            <span className="w-16 shrink-0 text-center tabular-nums text-slate-500">{r.now}</span>
+            <span className="w-24 shrink-0"><input type="number" min={0} value={counts[r.id]} onChange={(e) => setCounts((x) => ({ ...x, [r.id]: e.target.value }))} className={`${inputCls} text-center py-1`} /></span>
           </div>
         ))}
         {unassigned > 0 && (

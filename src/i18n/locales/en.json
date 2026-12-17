@@ -252,7 +252,8 @@
       "OVERDUE": "Overdue",
       "SOLVED": "Solved",
       "CLOSED": "Closed",
-      "VISITS": "Branch visits"
+      "VISITS": "Branch visits",
+      "VAGUE": "Unclear resolution"
     },
     "studentParent": "Student / Parent",
     "parentMessages": "Parent Messages",
@@ -747,7 +748,8 @@
       "CLOSED": "Closed",
       "OPEN": "Open",
       "OVERDUE": "Overdue / escalated",
-      "UNASSIGNED": "Unassigned"
+      "UNASSIGNED": "Unassigned",
+      "VAGUE": "Unclear resolution"
     },
     "ticketNumber": "Ticket #",
     "problemType": "Problem Type",
@@ -1398,7 +1400,12 @@
       "noReply": "No solution reply recorded"
     },
     "allStages": "All grades",
-    "allClasses": "All classes"
+    "allClasses": "All classes",
+    "solverColumn": "Solved by",
+    "backfillButton": "Fill «solved by» for old records",
+    "backfillHint": "Reads who wrote the solution from the activity log and saves it on records solved before",
+    "backfillMore": "{{done}} filled — {{left}} left (press again)",
+    "backfillDone": "{{done}} records filled"
   },
   "techSupportDetails": {
     "viaPublicLink": "Via public link",
@@ -1898,7 +1905,9 @@
       "arrivedAt": "Arrived at",
       "interest": "Interest after the visit (optional)",
       "recordedBy": "Recorded by {{name}}",
-      "receiveHint": "The visit is recorded on the lead, its stage moves to «Visited», and a follow-up is set for the registration officer in a day."
+      "receiveHint": "The visit is recorded on the lead, its stage moves to «Visited», and a follow-up is set for the registration officer in a day.",
+      "undoArrived": "Undo arrival",
+      "undoArrivedConfirm": "Was \"family arrived\" pressed by mistake? The visit goes back to its previous status."
     },
     "flow": {
       "title": "New-customer visit flow",
@@ -1941,7 +1950,8 @@
       "waWhy": {
         "phone": "the officer has no mobile number on the Users page",
         "template": "the «visit notice» template is not set in the WhatsApp settings",
-        "api": "the WhatsApp API is not enabled"
+        "api": "the WhatsApp API is not enabled",
+        "disabled": "WhatsApp API is not enabled in settings"
       },
       "notifySent": "The in-system notice and the WhatsApp message were sent.",
       "notifyInApp": "The in-system notice was sent. No WhatsApp message: {{why}}.",
@@ -3248,7 +3258,13 @@
         "qr": "Download QR code",
         "customTitle": "New link with a source you choose",
         "customHint": "Pick the branch and source and name the campaign (optional); the source and name are recorded in every file registered through this link.",
-        "customLabel": "Campaign name / source detail (optional)"
+        "customLabel": "Campaign name / source detail (optional)",
+        "save": "Save this link",
+        "alreadySaved": "This link is saved",
+        "savedTitle": "Saved links",
+        "remove": "Remove from the list",
+        "removeConfirm": "Remove \"{{name}}\" from the saved links? (The link itself keeps working for anyone who has it.)",
+        "allShort": "All branches"
       },
       "registeredBranch": "Registered at",
       "setStage": "Set stage manually",
@@ -3357,7 +3373,8 @@
         "all": "Show all ({{n}})",
         "less": "Show less",
         "split": "Answered {{answered}} · no answer {{noAnswer}} · call again {{callback}}"
-      }
+      },
+      "noContact": "Files not contacted"
     },
     "students": {
       "title": "Current students",
@@ -7855,7 +7872,8 @@
       "openVisits": "Visits not closed",
       "trips": "Trips today",
       "programmes": "Programme groups today",
-      "maintenance": "Open maintenance"
+      "maintenance": "Open maintenance",
+      "vague": "Unclear resolution"
     },
     "feedback": "Feedback and complaints",
     "tech": "Technician",
@@ -7907,7 +7925,12 @@
       "solved": "Solved: {{n}}",
       "onTime": "Within deadline: {{n}}",
       "thanks": "Thank you for your outstanding effort 🌟"
-    }
+    },
+    "vague": "Unclear resolution",
+    "vagueSub": "Feedback and tickets solved in the last 7 days whose resolution does not say what was done (e.g. \"Solved\"). The details should be written.",
+    "solvedBefore": "{{n}} day(s) ago",
+    "replyLabel": "Written",
+    "solver": "Solved by"
   },
   "branchReportSettings": {
     "title": "Branches' daily report (WhatsApp)",
@@ -8674,7 +8697,8 @@
       "EXAM_FEE": "Exam fee payment",
       "SEAT_BOOKING": "Seat booking",
       "PARTIAL_PAYMENT": "Partial fee payment",
-      "FULL_PAYMENT": "Full fee payment"
+      "FULL_PAYMENT": "Full fee payment",
+      "EXCEPTION": "Exception"
     },
     "results": {
       "REGISTERED": "Registered",
@@ -8684,7 +8708,18 @@
     "registeredConfirm": "The customer’s file will be moved to «Enrolled». Confirm?",
     "notePh": "Accountant’s notes (optional)",
     "save": "Save outcome",
-    "update": "Update outcome"
+    "update": "Update outcome",
+    "exceptionTitle": "Exception details",
+    "exceptionPh": "Write what the exception is and who approved it…",
+    "search": {
+      "day": "Day",
+      "branch": "Branch",
+      "staff": "Staff (accountant)",
+      "student": "Student or parent name",
+      "studentPh": "Student, parent or mobile",
+      "all": "All",
+      "clear": "Clear search"
+    }
   },
   "visitsDailySettings": {
     "title": "Branch visits daily report (WhatsApp)",
@@ -8802,5 +8837,10 @@
     "sheetVisits": "Visit details",
     "empty": "No meetings in this period.",
     "note": "Completed new-customer visits in the period. “Registered” = any child of the family has a registered file by now. Press a name to see the customers."
+  },
+  "vagueResolution": {
+    "label": "Unclear resolution",
+    "hint": "The resolution text does not say what was done (e.g. \"Solved\" or \"Parent contacted\") — write the details",
+    "reportNote": "{{count}} record(s) with an unclear resolution in this report — the text gives no detail of what was done."
   }
 }

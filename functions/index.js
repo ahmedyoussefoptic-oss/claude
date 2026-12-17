@@ -5585,9 +5585,10 @@ async function applyLeadVisitOutcome(visitRef, visit, status, actor, { reason = 
   const now = Timestamp.now();
   const upd = { status, statusAt: now, statusByName: actor.name, updatedAt: now };
   if (status === "ARRIVED") {
-    Object.assign(upd, { arrivedAt: now, arrivedByName: actor.name });
+    // arrivalPrev: the status before, to go back to when the arrival was pressed by mistake (action undoArrived).
+    Object.assign(upd, { arrivedAt: now, arrivedByName: actor.name, arrivalPrev: visit.status || "SCHEDULED", arrivalQueueNew: false });
     // Number in the day's queue (kept when the family already got one today through the branch link).
-    if (!(visit.queueNo && visit.queueDay === riyadhDay())) Object.assign(upd, { queueNo: await nextQueueNo(visit.branch, riyadhDay()), queueDay: riyadhDay() });
+    if (!(visit.queueNo && visit.queueDay === riyadhDay())) Object.assign(upd, { queueNo: await nextQueueNo(visit.branch, riyadhDay()), queueDay: riyadhDay(), arrivalQueueNew: true });
   }
   if (status === "ATTENDED") {
     Object.assign(upd, { metAt: now, ...(metBy ? { metByIds: metBy.map((m) => m.id), metByName: metBy.map((m) => m.name).join("، ") } : {}), ...(interest ? { interest } : {}), ...(academic ? { academicMet: academic } : {}), ...(academicSkipped ? { academicSkipped } : {}) });
@@ -5735,7 +5736,7 @@ exports.listBranchLeadVisits = onCall(async (request) => {
 exports.leadVisitAction = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
   const { visitId, action } = request.data || {};
-  const map = { arrived: "ARRIVED", attended: "ATTENDED", noShow: "NO_SHOW", confirmed: "CONFIRMED", cancel: "CANCELLED", release: null };
+  const map = { arrived: "ARRIVED", attended: "ATTENDED", noShow: "NO_SHOW", confirmed: "CONFIRMED", cancel: "CANCELLED", release: null, undoArrived: null };
   if (!(action in map)) throw new HttpsError("invalid-argument", "طلب غير صالح.");
   const u = (await db.collection("users").doc(request.auth.uid).get()).data();
   if (!u || u.active === false) throw new HttpsError("permission-denied", "لا تملك صلاحية تنفيذ هذا الإجراء.");
@@ -5745,7 +5746,7 @@ exports.leadVisitAction = onCall(async (request) => {
   const platform = hasPage(u, "leads");
   const branchStaff = seesVisits(u) && coversBranch(u, visit.branch);
   const manager = canManageAppointment(u, { branch: visit.branch, assignedTo: [] }, request.auth.uid);
-  const allowed = platform || (["arrived", "attended", "noShow"].includes(action) ? branchStaff : action !== "release" && branchStaff && manager);
+  const allowed = platform || (["arrived", "attended", "noShow", "undoArrived"].includes(action) ? branchStaff : action !== "release" && branchStaff && manager);
   if (!allowed) throw new HttpsError("permission-denied", "لا تملك صلاحية تنفيذ هذا الإجراء على زيارات هذا الفرع.");
   const actor = { uid: request.auth.uid, name: u.name || "مستخدم" };
   const now = Timestamp.now();
@@ -5753,6 +5754,24 @@ exports.leadVisitAction = onCall(async (request) => {
   if (action === "release") {
     if (visit.appointmentId) await db.collection("appointments").doc(visit.appointmentId).update({ status: "CANCELLED", cancelledAt: now }).catch(() => {});
     await visitRef.update({ appointmentId: null, updatedAt: now });
+    return { ok: true };
+  }
+  // «وصلت الأسرة» pressed by mistake: the visit goes back to what it was before, as long as nobody
+  // from the branch has been notified for it yet.
+  if (action === "undoArrived") {
+    if (visit.status !== "ARRIVED") throw new HttpsError("failed-precondition", "حالة الزيارة تغيّرت — حدّث الصفحة.");
+    const started = Object.values(visit.flow?.tracks || {}).some((x) => x && x.userId) || visit.flow?.doneAt;
+    if (started) throw new HttpsError("failed-precondition", "بدأت إجراءات هذه الزيارة (تم إشعار مسؤول) فلا يمكن التراجع عن الوصول.");
+    const back = ["REQUESTED", "SCHEDULED", "CONFIRMED", "NO_SHOW"].includes(visit.arrivalPrev) ? visit.arrivalPrev : "SCHEDULED";
+    await visitRef.update({
+      status: back, statusAt: now, statusByName: actor.name, arrivedAt: null, arrivedByName: "", arrivalPrev: null,
+      ...(visit.arrivalQueueNew === true ? { queueNo: null, queueDay: null } : {}), arrivalQueueNew: false, updatedAt: now,
+    });
+    if (visit.appointmentId) await db.collection("appointments").doc(visit.appointmentId).update({ status: back === "NO_SHOW" ? "NO_SHOW" : "CONFIRMED" }).catch(() => {});
+    if (visit.leadId) {
+      const when = visit.at?.toMillis ? formatRiyadh(visit.at.toMillis()) : "";
+      await db.collection("leads").doc(visit.leadId).collection("activity").add({ type: "VISIT", text: `تم التراجع عن تأكيد وصول الأسرة (${LEAD_VISIT_TYPES[visit.type] || ""} — ${when})`, byName: actor.name, byId: actor.uid, at: now }).catch(() => {});
+    }
     return { ok: true };
   }
   const status = map[action];
@@ -9324,6 +9343,36 @@ const joinAssist = require("./joinAssist")({
   getToken: async () => (await applicationDefault().getAccessToken()).access_token,
 });
 Object.assign(exports, joinAssist.exports);
+
+// «القائم بالحل» for records solved before the field existed: the name is read from the
+// record's activity log (the last solution / resolution written). The owner runs it from the
+// reports page; each call handles a batch and says how many are left.
+exports.backfillSolvers = onCall({ timeoutSeconds: 300, memory: "512MiB" }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
+  const u = (await db.collection("users").doc(request.auth.uid).get()).data();
+  if (!u || u.active === false || !(u.isOwner === true || u.role === "ADMIN")) throw new HttpsError("permission-denied", "للمالك ومدير النظام فقط.");
+  const BATCH = 200;
+  let done = 0;
+  let left = 0;
+  const jobs = [
+    { col: "complaints", actions: ["SOLUTION_ADDED"] },
+    { col: "techSupportTickets", actions: ["CREDENTIALS_PREPARED"] },
+  ];
+  for (const { col, actions } of jobs) {
+    const snap = await db.collection(col).where("status", "in", ["SOLVED", "CLOSED"]).get();
+    const todo = snap.docs.filter((x) => { const r = x.data(); return !r.solvedByName && !(r.solutions || []).length && !r.visitMetByName && !r.deletedAt && r.solvedBackfill !== true; });
+    const room = Math.max(0, BATCH - done);
+    left += Math.max(0, todo.length - room);
+    for (const x of todo.slice(0, room)) {
+      const logs = await x.ref.collection("activityLog").where("action", "in", actions).get();
+      const last = logs.docs.map((l) => l.data()).filter((l) => l.actorName).sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0))[0];
+      // Records with no named solver are marked so the next call does not read them again.
+      await x.ref.update(last ? { solvedBy: last.actorId || null, solvedByName: String(last.actorName).slice(0, 80), solvedBackfill: true } : { solvedBackfill: true });
+      done++;
+    }
+  }
+  return { done, left };
+});
 
 // Contacts per new customer, and who met / toured the visiting families.
 Object.assign(exports, require("./leadReports")({

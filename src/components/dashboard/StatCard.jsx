@@ -24,7 +24,7 @@ export default function StatCard({ title, value, icon: Icon, trend, trendLabel, 
       <SlabGhost icon={Icon} />
       <div className={`relative flex items-start justify-between gap-3 ${navy ? 'p-5' : 'p-5'}`}>
         <div className="min-w-0">
-          <p className="text-sm font-medium text-white/90 mb-1 truncate">{title}</p>
+          <p className="text-sm font-medium text-white/90 mb-1 leading-snug break-words">{title}</p>
           <h3 className="text-4xl font-black tabular-nums leading-none drop-shadow-[0_3px_3px_rgba(0,0,0,.25)]">{value}</h3>
           {trend != null && (
             <div className="mt-2 flex items-center gap-1.5">
