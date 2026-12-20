@@ -10,13 +10,15 @@ export function roleTables(rows, nameOf = (b) => b) {
   STAFF_ROLES.forEach((role) => {
     const branches = new Map();
     (rows || []).forEach((r) => {
-      const name = String(r[role] || '').trim();
-      if (!name) return;
-      const b = r.branch || '';
-      if (!branches.has(b)) branches.set(b, { branch: b, people: new Map() });
-      const people = branches.get(b).people;
-      if (!people.has(name)) people.set(name, { name, rows: [] });
-      people.get(name).rows.push(r);
+      // The academic meeting may have had more than one officer (r.academicAlso): each is credited with the visit.
+      const names = [...new Set([r[role], ...(r[`${role}Also`] || [])].map((x) => String(x || '').trim()).filter(Boolean))];
+      names.forEach((name) => {
+        const b = r.branch || '';
+        if (!branches.has(b)) branches.set(b, { branch: b, people: new Map() });
+        const people = branches.get(b).people;
+        if (!people.has(name)) people.set(name, { name, rows: [] });
+        people.get(name).rows.push(r);
+      });
     });
     out[role] = [...branches.values()].map((br) => {
       const people = [...br.people.values()].map((p) => {

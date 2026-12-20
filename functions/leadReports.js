@@ -91,6 +91,7 @@ module.exports = ({ db, HttpsError, onCall, hasPage, callRoleOf }) => {
       rows.push({
         id: v.id, leadId: v.leadId || "", code: v.leadCode || "", day: v.dayKey, branch: v.branch || "", parent: v.parentName || "", students: v.students || "", phone: v.phone || "",
         academic: tracks.academic?.doneAt ? tracks.academic.userName || "" : v.academicMet?.name || "",
+        academicAlso: tracks.academic?.doneAt ? (tracks.academic.also || []).map((x) => x.userName || "").filter(Boolean) : [],
         admin: tracks.admin?.doneAt ? tracks.admin.userName || "" : "",
         accounting: tracks.accounting?.doneAt ? tracks.accounting.userName || "" : "",
         tour: v.tourGuide || "",

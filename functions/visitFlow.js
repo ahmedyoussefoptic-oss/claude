@@ -17,7 +17,9 @@
 // All of it is stored on leadVisits/{id}.flow:
 //   { reason, reasonAt, reasonByName, needsCerts, doneAt, doneByName,
 //     tracks: { academic|admin: { userId, userName, notifiedAt, notifiedByName,
-//       notifyCount, wa, ackAt, ackByName, checks: {key: true}, comment, doneAt, doneByName } } }
+//       notifyCount, wa, ackAt, ackByName, checks: {key: true}, comment, doneAt, doneByName,
+//       also: [{ userId, userName, notifiedAt, notifiedByName, wa, ackAt, ackByName }] (academic only: the other
+//       academic officers who join the same meeting — optional, at most MAX_ALSO) } } }
 //   5. Finishing sends the parent a thank-you message with a rating link
 //      (WhatsApp, template visitFeedback) and writes the visit's result to the
 //      lead's timeline. The parent's rating page (/visit-feedback/:token) stores
@@ -33,6 +35,9 @@ const REASON_AR = { TOUR: "جولة مدرسية", ACADEMIC: "مقابلة أك�
 // administrative meeting is never required (only when reception notified an officer).
 const REASON_TRACKS = { TOUR: ["academic"], ACADEMIC: ["academic"], FINANCE: ["accounting"], FULL: ["academic"], INQUIRY: [] };
 const TRACKS = ["academic", "admin", "accounting"];
+// More academic officers may join the academic meeting (optional); the first one is the officer of the meeting.
+const MAX_ALSO = 3;
+const alsoOf = (flow) => (Array.isArray(flow?.tracks?.academic?.also) ? flow.tracks.academic.also : []);
 // The tracks the parent rates (the accounting desk is not one of them).
 const RATED_TRACKS = ["academic", "admin"];
 const TRACK_AR = { academic: "الأكاديمي", admin: "الإداري", accounting: "المحاسب" };
@@ -128,7 +133,7 @@ function flowOut(v) {
       return [t, {
         userId: x.userId, userName: x.userName || "", notifiedAt: ms(x.notifiedAt), notifiedByName: x.notifiedByName || "", notifyCount: x.notifyCount || 0, wa: x.wa?.status || "", waError: x.wa?.error || "", waWhy: x.wa?.why || "",
         ackAt: ms(x.ackAt), ackByName: x.ackByName || "", checks: x.checks || {}, comment: x.comment || "", doneAt: ms(x.doneAt), doneByName: x.doneByName || "",
-        ...(t === "academic" ? { evals: x.evals || {} } : {}),
+        ...(t === "academic" ? { evals: x.evals || {}, also: (x.also || []).map((a) => ({ userId: a.userId, userName: a.userName || "", notifiedAt: ms(a.notifiedAt), notifiedByName: a.notifiedByName || "", wa: a.wa?.status || "", ackAt: ms(a.ackAt), ackByName: a.ackByName || "" })) } : {}),
         ...(t === "accounting" ? { payReason: x.payReason || "", exceptionNote: x.exceptionNote || "", result: x.result || "" } : {}),
       }];
     })),
@@ -225,7 +230,7 @@ module.exports = function visitFlowModule(d) {
     const m = flow.tracks?.admin?.doneAt ? flow.tracks.admin : null;
     const c = flow.tracks?.accounting?.doneAt ? flow.tracks.accounting : null;
     const academic = a ? { id: a.userId, name: a.userName || "", note: a.comment || "", at: a.doneAt, byName: a.doneByName || "", byId: null } : null;
-    const metBy = [a, m, c].filter(Boolean).map((x) => ({ id: x.userId, name: x.userName || "" }));
+    const metBy = [a, m, c].filter(Boolean).map((x) => ({ id: x.userId, name: x.userName || "" })).concat(a ? (a.also || []).map((x) => ({ id: x.userId, name: x.userName || "" })) : []);
     const academicSkipped = skip ? { byName: actor.name, byId: actor.uid, at: now } : null;
     // Each child's evaluation is written on the file first: the files are split per child when the visit ends.
     const evals = a?.evals || {};
@@ -243,7 +248,7 @@ module.exports = function visitFlowModule(d) {
     let fb = { wa: { status: "failed" } };
     try { fb = await sendFeedback(visitRef, { ...visit, flow: { ...flow, doneAt: now } }, now); } catch (err) { console.error("visit feedback", err.message); }
     if (visit.leadId) {
-      const part = (x, track) => `${track === "academic" ? "المقابلة الأكاديمية" : "المقابلة الإدارية"} (${x.userName}): ${x.comment || "تمّت المقابلة"}`;
+      const part = (x, track) => `${track === "academic" ? "المقابلة الأكاديمية" : "المقابلة الإدارية"} (${[x.userName, ...(track === "academic" ? (x.also || []).map((y) => y.userName) : [])].filter(Boolean).join("، ")}): ${x.comment || "تمّت المقابلة"}`;
       const lines = [
         `نتيجة زيارة العميل الجديد — ${REASON_AR[flow.reason]}`,
         ...(a ? [part(a, "academic")] : []),
@@ -299,7 +304,7 @@ module.exports = function visitFlowModule(d) {
     const actor = { uid, name: u.name || "مستخدم" };
     const now = Timestamp.now();
     // The officer a track was sent to, the branch's principal, platform users.
-    const canAct = (t) => platform || flow.tracks?.[t]?.userId === uid || (u.isPrincipal === true && coversBranch(u, visit.branch));
+    const canAct = (t) => platform || flow.tracks?.[t]?.userId === uid || (t === "academic" && alsoOf(flow).some((a) => a.userId === uid)) || (u.isPrincipal === true && coversBranch(u, visit.branch));
     const action = String(dd.action || "");
     if (action === "resend" || action === "link") {
       if (!manage) throw new HttpsError("permission-denied", "رسالة التقييم لموظف الاستقبال أو مدير الفرع.");
@@ -395,6 +400,36 @@ module.exports = function visitFlowModule(d) {
       return { ok: true };
     }
 
+    // Another academic officer joins the academic meeting (optional): notified like the first one, then he may
+    // confirm receipt and run the meeting with him (one comment, one evaluation, one «finish» for the meeting).
+    if (action === "addAlso" || action === "removeAlso") {
+      if (!manage) throw new HttpsError("permission-denied", "إشعار المسؤولين لموظف الاستقبال.");
+      const main = flow.tracks?.academic;
+      if (!main?.userId) throw new HttpsError("failed-precondition", "أشعر الأكاديمي الأول أولاً.");
+      if (main.doneAt) throw new HttpsError("failed-precondition", "أنهى الأكاديمي مقابلته.");
+      const list = alsoOf(flow);
+      if (action === "removeAlso") {
+        await visitRef.update({ "flow.tracks.academic.also": list.filter((a) => a.userId !== dd.userId), updatedAt: now });
+        return { ok: true };
+      }
+      if (list.length >= MAX_ALSO) throw new HttpsError("failed-precondition", `الحد الأقصى ${MAX_ALSO} أكاديميين إضافيين.`);
+      const pool = staffPool(await loadActiveUsers(), visit.branch, "academic");
+      const target = pool.find((x) => x.id === dd.userId);
+      if (!target) throw new HttpsError("invalid-argument", "اختر الأكاديمي من القائمة.");
+      if (target.id === main.userId || list.some((a) => a.userId === target.id)) throw new HttpsError("failed-precondition", "هذا الأكاديمي مضاف بالفعل.");
+      const wa = await sendStaffWa(target, { visit, branchName: await branchName(), track: "academic", reason: flow.reason });
+      await visitRef.update({
+        "flow.tracks.academic.also": [...list, { userId: target.id, userName: target.name || "", notifiedAt: now, notifiedByName: actor.name, wa: { status: wa.status, at: wa.at, ...(wa.error ? { error: wa.error } : {}), ...(wa.why ? { why: wa.why } : {}) }, ackAt: null, ackByName: "" }],
+        updatedAt: now,
+      });
+      await notifyUsers([target.id], {
+        title: "عميل جديد ينتظر في الاستقبال",
+        body: `${visit.queueNo ? `رقم ${visit.queueNo} — ` : ""}${visit.parentName || ""} — ${visit.students || ""} — ${REASON_AR[flow.reason]}. المطلوب المشاركة في المقابلة ${MEETING_AR.academic} مع ${main.userName || "الأكاديمي"}؛ أكّد الاستلام من «زيارات الفروع».`,
+        complaintId: visitRef.id, type: "LEAD_VISIT_TRACK",
+      }).catch(() => {});
+      return { ok: true, wa: wa.status, why: wa.why || "" };
+    }
+
     if (action === "notify") {
       if (!manage) throw new HttpsError("permission-denied", "إشعار المسؤولين لموظف الاستقبال.");
       if (!flow.reason) throw new HttpsError("failed-precondition", "اختر سبب الزيارة أولاً.");
@@ -409,7 +444,7 @@ module.exports = function visitFlowModule(d) {
       const wa = await sendStaffWa(target, { visit, branchName: names, track, reason: flow.reason });
       await visitRef.update({
         [`flow.tracks.${track}`]: {
-          ...(same ? prev : {}), userId: target.id, userName: target.name || "", notifiedAt: now, notifiedByName: actor.name, notifyCount: (same ? prev.notifyCount || 0 : 0) + 1,
+          ...(same ? prev : { also: prev.also || [] }), userId: target.id, userName: target.name || "", notifiedAt: now, notifiedByName: actor.name, notifyCount: (same ? prev.notifyCount || 0 : 0) + 1,
           wa: { status: wa.status, at: wa.at, ...(wa.error ? { error: wa.error } : {}), ...(wa.why ? { why: wa.why } : {}) }, ...(same ? {} : { ackAt: null, ackByName: "", checks: {}, comment: "", evals: {} }),
         },
         updatedAt: now,
@@ -425,6 +460,15 @@ module.exports = function visitFlowModule(d) {
     if (action === "ack") {
       const x = needTrack();
       if (!canAct(track)) throw new HttpsError("permission-denied", "التأكيد للمسؤول الذي وصله الإشعار.");
+      // An extra academic confirms his own receipt (and starts the meeting when nobody has yet).
+      const mineAlso = track === "academic" && flow.tracks.academic.userId !== uid ? alsoOf(flow).find((a) => a.userId === uid) : null;
+      if (mineAlso) {
+        await visitRef.update({
+          "flow.tracks.academic.also": alsoOf(flow).map((a) => (a.userId === uid && !a.ackAt ? { ...a, ackAt: now, ackByName: actor.name } : a)),
+          ...(x.ackAt ? {} : { "flow.tracks.academic.ackAt": now, "flow.tracks.academic.ackByName": actor.name }), updatedAt: now,
+        });
+        return { ok: true };
+      }
       if (!x.ackAt) await visitRef.update({ [`flow.tracks.${track}.ackAt`]: now, [`flow.tracks.${track}.ackByName`]: actor.name, updatedAt: now });
       return { ok: true };
     }
@@ -642,3 +686,4 @@ module.exports.kidKey = kidKey;
 module.exports.visitKids = visitKids;
 module.exports.splitFamilyFiles = splitFamilyFiles;
 module.exports.RATINGS = RATINGS;
+module.exports.alsoOf = alsoOf;

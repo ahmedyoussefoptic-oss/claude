@@ -9,7 +9,7 @@ const GAP_MS = 6 * 3600e3; // the server refuses a second message to the same fi
 
 // The "no answer" WhatsApp (API) message of a new customer's file. Its wording
 // follows the file: «استفسار جديد» gets the enquiry wording, every later stage
-// (from «تم التأهيل») the qualified wording.
+// (from «تم التواصل») the qualified wording.
 export default function NoAnswerWaButton({ lead, compact = false }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);

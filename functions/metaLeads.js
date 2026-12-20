@@ -51,6 +51,7 @@ const curriculumOf = (value) => {
 const enrollOf = (value) => {
   const v = norm(value);
   return /(فصل|ترم|term|semester).{0,12}(ثاني|2|second)|second (term|semester)/.test(v) ? "TERM2"
+    : /(عام|سنه|year).{0,24}(حالي|current|this)|(current|this).{0,12}year/.test(v) ? "CURRENT_YEAR"
     : /(عام|سنه|year).{0,24}(جديد|قادم|مقبل|next|new)|(next|new).{0,12}year/.test(v) ? "NEXT_YEAR" : "";
 };
 // The branch the parent chose, when exactly one of ours matches the words.

@@ -91,6 +91,10 @@ module.exports = function callReportModule(d) {
   // button (DIAL / WA_OPEN). A press with its result written counts once.
   const TOUCHES = ["CALL", "NO_ANSWER", "CALLBACK", "WHATSAPP", "DIAL", "WA_OPEN"];
   const presses = (list) => list.reduce((acc, at) => (at - acc.last >= 120000 ? { n: acc.n + 1, last: at } : acc), { n: 0, last: 0 }).n;
+  // A new customer = a family (the parent's mobile, last 8 digits; else the file itself), and its students
+  // (each child in the file, at least one) — the same counting as the pages (src/utils/leadCounts.js).
+  const familyOf = (id, l) => { const p = String(l.phone || "").replace(/\D/g, ""); return p.length >= 8 ? p.slice(-8) : `file:${id}`; };
+  const studentsOf = (l) => Math.max(1, (l.students || []).length);
   // The staff entries on the new customers' files between two moments: one row
   // per file and person.
   async function leadRows(start, end) {
@@ -116,7 +120,7 @@ module.exports = function callReportModule(d) {
           const callback = of("CALLBACK").length;
           const unlogged = Math.max(0, presses(of("DIAL").map((x) => ms(x.at))) - answered - noAnswer - callback);
           const whatsapp = Math.max(of("WHATSAPP").length, presses(of("WA_OPEN").map((x) => ms(x.at))));
-          rows.push({ leadId: file.id, branch: file.data().branch || "", byId, byName: list[list.length - 1].byName || "", answered, noAnswer, unlogged, whatsapp, attempts: answered + noAnswer + callback + unlogged, day });
+          rows.push({ leadId: file.id, family: familyOf(file.id, file.data()), students: studentsOf(file.data()), branch: file.data().branch || "", byId, byName: list[list.length - 1].byName || "", answered, noAnswer, unlogged, whatsapp, attempts: answered + noAnswer + callback + unlogged, day });
         });
       }));
     }
@@ -133,8 +137,11 @@ module.exports = function callReportModule(d) {
       leads.where("stage", "==", "INQUIRY").get(),
     ]);
     const closed = (l) => ["LOST", "UNQUALIFIED"].includes(l.sideStatus);
-    const waiting = never.docs.map((x) => x.data()).filter((l) => !closed(l) && !l.firstResponseAt && !l.lastContactAt && !l.callActivityAt && !(l.noAnswerCount > 0) && !l.onSiteAt && !l.visitedAt).length;
-    return { rows, newToday: created.size, waiting };
+    const waitingDocs = never.docs.filter((x) => { const l = x.data(); return !closed(l) && !l.firstResponseAt && !l.lastContactAt && !l.callActivityAt && !(l.noAnswerCount > 0) && !l.onSiteAt && !l.visitedAt; });
+    // Customers (families) and their students.
+    const fam = (docs) => new Set(docs.map((x) => familyOf(x.id, x.data()))).size;
+    const stu = (docs) => docs.reduce((n, x) => n + studentsOf(x.data()), 0);
+    return { rows, newToday: fam(created.docs), newTodayStudents: stu(created.docs), waiting: fam(waitingDocs), waitingStudents: stu(waitingDocs) };
   }
 
   // --- the report for one day -------------------------------------------------
@@ -214,7 +221,7 @@ module.exports = function callReportModule(d) {
 
     // The new customers' calls count with the day's calls, and are also shown apart.
     const fresh = await leadCalls(day).catch((err) => { console.error("new customers calls", err); return null; });
-    const blankLead = () => ({ attempts: 0, answered: 0, noAnswer: 0, unlogged: 0, whatsapp: 0, files: new Set() });
+    const blankLead = () => ({ attempts: 0, answered: 0, noAnswer: 0, unlogged: 0, whatsapp: 0, files: new Map() });
     const leadTotal = blankLead();
     const leadAgents = {};
     const leadBranches = {};
@@ -223,15 +230,16 @@ module.exports = function callReportModule(d) {
       const there = (leadBranches[x.branch] ||= { id: x.branch, name: branchName[x.branch] || x.branch || "—", ...blankLead() });
       [leadTotal, mine, there].forEach((r) => {
         ["attempts", "answered", "noAnswer", "unlogged", "whatsapp"].forEach((k) => { r[k] += x[k]; });
-        if (x.attempts || x.whatsapp) r.files.add(x.leadId);
+        if (x.attempts || x.whatsapp) r.files.set(x.leadId, x);
       });
       const rows = [agent(x.byId, x.byName), branch(x.branch), total];
       ["attempts", "answered", "noAnswer", "whatsapp"].forEach((k) => bump(rows, k, x[k]));
       rows.forEach((r) => { r.newCalls = (r.newCalls || 0) + x.attempts; r.unlogged = (r.unlogged || 0) + x.unlogged; });
     });
-    const counted = ({ files, ...r }) => ({ ...r, customers: files.size });
+    // customers = families reached, students = the children of the files reached.
+    const counted = ({ files, ...r }) => ({ ...r, customers: new Set([...files.values()].map((x) => x.family)).size, students: [...files.values()].reduce((n, x) => n + (x.students || 1), 0) });
     const byWork = (m) => Object.values(m).map(counted).filter((r) => r.attempts || r.whatsapp).sort((a, b) => b.attempts - a.attempts || b.whatsapp - a.whatsapp);
-    const newCustomers = fresh && { ...counted(leadTotal), newToday: fresh.newToday, waiting: fresh.waiting, agents: byWork(leadAgents), branches: byWork(leadBranches) };
+    const newCustomers = fresh && { ...counted(leadTotal), newToday: fresh.newToday, newTodayStudents: fresh.newTodayStudents, waiting: fresh.waiting, waitingStudents: fresh.waitingStudents, agents: byWork(leadAgents), branches: byWork(leadBranches) };
 
     const calls = await analyse(day).catch((err) => { console.error("call analysis", err); return { available: false }; });
     // A press without a written result says nothing about the answer.
@@ -377,7 +385,7 @@ module.exports = function callReportModule(d) {
       id, name: name || "", active: true, matched: true, ...extra, days: new Set(),
       tasks: { attempts: 0, answered: 0, noAnswer: 0, callback: 0, wrong: 0, done: 0, failed: 0, whatsapp: 0, complaints: 0, talkSec: 0, talked: 0 },
       bev: { answered: 0, outbound: 0, talkSec: 0, talked: 0 },
-      leads: { attempts: 0, answered: 0, noAnswer: 0, unlogged: 0, whatsapp: 0, files: new Set() },
+      leads: { attempts: 0, answered: 0, noAnswer: 0, unlogged: 0, whatsapp: 0, files: new Map() },
     });
     users.filter((u) => u.active !== false && u.callRoles?.agent === true).forEach((u) => staff(u.id, u.name));
 
@@ -417,13 +425,14 @@ module.exports = function callReportModule(d) {
       const r = staff(x.byId, x.byName);
       const l = r.leads;
       ["attempts", "answered", "noAnswer", "unlogged", "whatsapp"].forEach((k) => { l[k] += x[k]; });
-      if (x.attempts || x.whatsapp) l.files.add(x.leadId);
+      if (x.attempts || x.whatsapp) l.files.set(x.leadId, x);
       if (x.attempts) { r.days.add(x.day); dayRow(x.day).leads += x.attempts; }
     });
     // Names for accounts that only appear through their entries.
     users.forEach((u) => { if (per[u.id]) { per[u.id].name = u.name || per[u.id].name; per[u.id].active = u.active !== false; } });
 
-    const agents = Object.values(per).map(({ days, leads, ...r }) => ({ ...r, leads: { ...leads, files: leads.files.size }, activeDays: days.size }))
+    // leads.files = the customers (families) reached, leads.students = their children.
+    const agents = Object.values(per).map(({ days, leads, ...r }) => ({ ...r, leads: { ...leads, files: new Set([...leads.files.values()].map((x) => x.family)).size, students: [...leads.files.values()].reduce((n, x) => n + (x.students || 1), 0) }, activeDays: days.size }))
       .filter((r) => r.tasks.attempts || r.tasks.done || r.tasks.failed || r.tasks.whatsapp || r.bev.answered || r.bev.outbound || r.leads.attempts || r.leads.whatsapp || r.active)
       .map((r) => ({ ...r, logged: r.tasks.attempts + r.leads.attempts }))
       .sort((a, b) => b.logged - a.logged || (b.bev.answered + b.bev.outbound) - (a.bev.answered + a.bev.outbound));
@@ -431,7 +440,7 @@ module.exports = function callReportModule(d) {
     const totals = {
       tasks: Object.fromEntries(["attempts", "answered", "noAnswer", "callback", "wrong", "done", "failed", "whatsapp", "complaints", "talkSec", "talked"].map((k) => [k, sum((r) => r.tasks[k])])),
       bev: Object.fromEntries(["answered", "outbound", "talkSec", "talked"].map((k) => [k, sum((r) => r.bev[k])])),
-      leads: Object.fromEntries(["attempts", "answered", "noAnswer", "unlogged", "whatsapp", "files"].map((k) => [k, sum((r) => r.leads[k])])),
+      leads: Object.fromEntries(["attempts", "answered", "noAnswer", "unlogged", "whatsapp", "files", "students"].map((k) => [k, sum((r) => r.leads[k])])),
       logged: sum((r) => r.logged),
     };
     return { from: fromDay, to: toDay, agents, totals, days: Object.values(daily).sort((a, b) => (a.day < b.day ? -1 : 1)), leadsAvailable: rows !== null, bevAvailable: bevTotal > 0 || callsSnap.size > 0 };

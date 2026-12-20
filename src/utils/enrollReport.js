@@ -2,26 +2,54 @@
 // the figures the dashboard shows for the filters and period on screen, as a
 // list of sections (figures, bars, tables) that functions/enrollReport.js
 // keeps and opens by link. Counts only: no parent names, phones or IDs.
+import { headcountRows, tileSub } from './leadCounts';
 const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '—');
 // New customers are counted by students (a file = the students in it, at least one).
 const cnt = (list) => (list || []).reduce((a, l) => a + Math.max(1, (l.students || []).length), 0);
 const sum = (list, k) => list.reduce((a, r) => a + (r[k] || 0), 0);
 
-// { t, periodText, filters, L, R, E, stu, W, perf, RS, VS (staff table of the tours and meetings), branchName, deptName, reasonLabel } → report
-export function makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf, RS, VS, branchName, deptName, reasonLabel }) {
+// { t, periodText, filters, L, R, E, V (booked visits ahead), stu, W, perf, RS, VS (staff table of the tours and meetings), branchName, deptName, reasonLabel } → report
+export function makeEnrollReport({ t, periodText, filters, L, R, E, V, stu, W, perf, RS, VS, branchName, deptName, reasonLabel }) {
   const sections = [];
   const add = (id, section) => sections.push({ id, ...section });
 
   // 1. The figures
   const kpis = [
     { label: t('enrollDash.kpi.students'), value: stu.total, tone: 'emerald' },
-    { label: t('enrollDash.kpi.leads'), value: L.n.all, sub: t('enrollDash.headcount', L.head), tone: 'sky' },
-    { label: t('enrollDash.prospects.open'), value: L.n.open, sub: t('enrollDash.kpi.prospectsSub', { n: L.overdue }), tone: 'amber' },
-    { label: t('enrollDash.kpi.enrolled'), value: L.n.enrolled, sub: `${t('enrollDash.headcount', L.headEnrolled)} · ${t('enrollDash.kpi.conversion', { pct: pct(L.n.enrolled, L.n.all) })}`, tone: 'teal' },
-    { label: t('enrollDash.kpi.lost'), value: L.n.lost, sub: t('enrollDash.kpi.lostSub', { pct: pct(L.n.lost, L.n.all) }), tone: 'rose' },
+    { label: t('enrollDash.kpi.leads'), value: L.n.all, sub: tileSub(t, L.head), tone: 'sky' },
+    { label: t('enrollDash.prospects.open'), value: L.n.open, sub: `${tileSub(t, L.headOpen)} · ${t('enrollDash.kpi.prospectsSub', { n: L.overdue })}`, tone: 'amber' },
+    { label: t('enrollDash.kpi.enrolled'), value: L.n.enrolled, sub: `${tileSub(t, L.headEnrolled)} · ${t('enrollDash.kpi.conversion', { pct: pct(L.n.enrolled, L.n.all) })}`, tone: 'teal' },
+    { label: t('enrollDash.kpi.lost'), value: L.n.lost, sub: `${tileSub(t, L.headLost)} · ${t('enrollDash.kpi.lostSub', { pct: pct(L.n.lost, L.n.all) })}`, tone: 'rose' },
+    { label: t('enrollDash.lost.unqualified'), value: L.unqualified, sub: tileSub(t, L.headUnq), tone: 'slate' },
   ];
   if (W) kpis.push({ label: t('enrollDash.kpi.withdrawals'), value: W.reqs.length, sub: t('enrollDash.kpi.withdrawalsSub', { n: W.active }), tone: 'violet' });
   add('summary', { title: t('enrollReport.summary'), kpis });
+
+  // 1b. How the new customers are counted: customers (families) and students side by side, state by state.
+  {
+    const { main, extra } = headcountRows(t, L.B, V);
+    add('headcount', {
+      title: t('headcount.title'),
+      hint: t('headcount.subtitle'),
+      tables: [
+        {
+          head: [t('headcount.col.item'), t('headcount.col.families'), t('headcount.col.students'), t('headcount.col.note')],
+          rows: [...main, ...extra].map((r) => [r.label, r.families, r.students, r.note]),
+        },
+        { title: t('headcount.how.title'), head: [t('headcount.how.title')], rows: t('headcount.how.items', { returnObjects: true }).map((x) => [x]) },
+      ],
+    });
+  }
+
+  // 1c. The visit appointments: customers who have one, and the booked visits still ahead.
+  add('appointments', {
+    title: t('headcount.visits.title'),
+    kpis: [
+      { label: t('headcount.visits.appointed'), value: L.B.appointed.students, sub: tileSub(t, L.B.appointed), tone: 'sky' },
+      { label: t('headcount.visits.scheduled'), value: V.students, sub: `${tileSub(t, V)} · ${t('headcount.visits.visitsN', { n: V.visits })}`, tone: 'violet' },
+      { label: t('headcount.visits.visited'), value: L.B.visited.students, sub: tileSub(t, L.B.visited), tone: 'teal' },
+    ],
+  });
 
   // 2. By what they register for
   add('regType', {
@@ -122,7 +150,7 @@ export function makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf
       { title: t('enrollDash.enrolled.byBranch'), total: R.students, rows: R.byBranch.map(([b, n]) => ({ label: branchName(b), value: n })) },
       { title: t('enrollDash.enrolled.byStage'), total: R.students, rows: R.byStage.map(([k, n]) => ({ label: t(`platform.leads.schoolStage.${k}`), value: n })) },
       { title: t('enrollDash.enrolled.byCurriculum'), total: R.students, rows: R.byCurriculum.map(([c, n]) => ({ label: deptName(c), value: n })) },
-      ...(R.docsByType.length ? [{ title: t('enrollDash.docs.byType'), total: R.files.length, rows: R.docsByType.map(([k, list]) => ({ label: t(`platform.leads.docs.${k}`), value: list.length })) }] : []),
+      ...(R.docsByType.length ? [{ title: t('enrollDash.docs.byType'), total: R.students, rows: R.docsByType.map(([k, list]) => ({ label: t(`platform.leads.docs.${k}`), value: cnt(list) })) }] : []),
     ],
     tables: R.students ? [
       { title: t('enrollDash.enrolled.matrixBranch'), key: R.branchMatrix.map((r) => ({ ...r, label: branchName(r.key) })) },
@@ -149,13 +177,21 @@ export function makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf
     });
   }
 
-  // 6. Lost customers
-  if (L.n.lost) {
+  // 6. Lost and unqualified customers, and why
+  if (L.n.lost || L.unqualified) {
+    const why = (name, h) => `${name} · ${t('headcount.reasons.families', { n: h.families })}`;
     add('lost', {
-      title: t('enrollDash.lost.title'),
+      title: `${t('enrollDash.lost.title')} — ${t('headcount.reasons.unq')}`,
+      kpis: [
+        { label: t('enrollDash.kpi.lost'), value: L.n.lost, sub: tileSub(t, L.headLost), tone: 'rose' },
+        { label: t('enrollDash.lost.unqualified'), value: L.unqualified, sub: tileSub(t, L.headUnq), tone: 'slate' },
+      ],
       bars: [
-        { title: t('enrollDash.lost.reasons'), total: L.n.lost, rows: L.reasons.map(([r, n]) => ({ label: r ? t(`platform.leads.loss.${r}`, r) : t('enrollDash.lost.noReason'), value: n })) },
-        { title: t('enrollDash.lost.atStage'), total: L.n.lost, rows: L.lostAt.map(([s, n]) => ({ label: t(`platform.leads.stages.${s}`), value: n })) },
+        ...(L.n.lost ? [
+          { title: t('headcount.reasons.lost'), total: L.n.lost, rows: L.reasons.map(([r, n, h]) => ({ label: why(r ? t(`platform.leads.loss.${r}`, r) : t('enrollDash.lost.noReason'), h), value: n })) },
+          { title: t('enrollDash.lost.atStage'), total: L.n.lost, rows: L.lostAt.map(([s, n]) => ({ label: t(`platform.leads.stages.${s}`), value: n })) },
+        ] : []),
+        ...(L.unqualified ? [{ title: t('headcount.reasons.unq'), total: L.unqualified, rows: L.unqReasons.map(([r, n, h]) => ({ label: why(r || t('headcount.reasons.none'), h), value: n })) }] : []),
       ],
     });
   }
@@ -184,7 +220,7 @@ export function makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf
   // The three lines of the WhatsApp message.
   const csTotals = perf?.staff?.length ? { attempts: sum(perf.staff, 'attempts'), whatsapp: sum(perf.staff, 'whatsapp'), overdue: sum(perf.staff, 'overdue'), never: sum(perf.staff, 'neverContacted') } : null;
   const lines = [
-    t('enrollReport.line1', { leads: L.n.all, open: L.n.open, enrolled: L.n.enrolled, lost: L.n.lost, rate: pct(L.n.enrolled, L.n.all) }),
+    t('enrollReport.line1', { leads: L.n.all, families: L.head.families, open: L.n.open, enrolled: L.n.enrolled, lost: L.n.lost, unq: L.unqualified, rate: pct(L.n.enrolled, L.n.all) }),
     t('enrollReport.line2', { students: R.students, families: R.families, branches: R.byBranch.slice(0, 4).map(([b, n]) => `${branchName(b)} ${n}`).join('، ') || '—' }),
     csTotals ? t('enrollReport.line3', csTotals) : t('enrollReport.line3None'),
   ];

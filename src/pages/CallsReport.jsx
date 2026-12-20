@@ -98,21 +98,21 @@ export default function CallsReport() {
             <div className="space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
-                  [t('callsReport.leads.customers'), N.customers, 'text-teal-700'],
+                  [t('callsReport.leads.customers'), N.customers, 'text-teal-700', N.students],
                   [t('callsReport.tile.attempts'), N.attempts, 'text-sky-700'],
                   [t('callsReport.tile.answered'), N.answered, 'text-emerald-700'],
                   [t('callsReport.tile.noAnswer'), N.noAnswer, 'text-amber-700'],
                   [t('callsReport.leads.unlogged'), N.unlogged, 'text-rose-700'],
                   [t('callsReport.tile.whatsapp'), N.whatsapp, 'text-green-700'],
-                  [t('callsReport.leads.newToday'), N.newToday, 'text-violet-700'],
-                  [t('callsReport.leads.waiting'), N.waiting, 'text-rose-700'],
-                ].map(([label, n, tone]) => (
-                  <div key={label} className="rounded-xl border border-slate-200 p-3 text-center"><p className={`text-xl font-bold ${tone}`}>{n}</p><p className="text-xs text-slate-600 mt-0.5">{label}</p></div>
+                  [t('callsReport.leads.newToday'), N.newToday, 'text-violet-700', N.newTodayStudents],
+                  [t('callsReport.leads.waiting'), N.waiting, 'text-rose-700', N.waitingStudents],
+                ].map(([label, n, tone, students]) => (
+                  <div key={label} className="rounded-xl border border-slate-200 p-3 text-center"><p className={`text-xl font-bold ${tone}`}>{n}</p><p className="text-xs text-slate-600 mt-0.5">{label}</p>{students != null && <p className="text-[11px] text-slate-400">{t('callsReport.leads.students', { n: students })}</p>}</div>
                 ))}
               </div>
               {[[t('callsReport.agent'), N.agents], [t('callsReport.branch'), N.branches]].map(([first, list]) => (
                 <AnTable key={first} title={first} head={[first, t('callsReport.leads.customers'), t('callsReport.col.attempts'), t('callsReport.col.answered'), t('callsReport.col.noAnswer'), t('callsReport.leads.unlogged'), t('callsReport.col.whatsapp')]}
-                  rows={list.map((x) => [x.name || '—', x.customers, x.attempts, x.answered, x.noAnswer, x.unlogged, x.whatsapp])} />
+                  rows={list.map((x) => [x.name || '—', x.students != null ? `${x.customers} (${t('callsReport.leads.students', { n: x.students })})` : x.customers, x.attempts, x.answered, x.noAnswer, x.unlogged, x.whatsapp])} />
               ))}
               {!N.agents.length && <p className="text-sm text-slate-400">{t('callsReport.leads.none')}</p>}
               <p className="text-xs text-slate-500">{t('callsReport.leads.note')}</p>

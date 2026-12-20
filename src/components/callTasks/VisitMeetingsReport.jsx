@@ -49,7 +49,7 @@ export default function VisitMeetingsReport() {
     })))), ), t('visitMeetings.sheetPeople').slice(0, 31));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.map((r) => ({
       [t('visitMeetings.date')]: r.day, [t('common.branch')]: branchName(r.branch), [t('visitMeetings.parent')]: r.parent, [t('visitMeetings.students')]: r.students,
-      [t('visitMeetings.phone')]: r.phone, [t('platform.code')]: r.code, [t('visitMeetings.kinds.academic')]: r.academic, [t('visitMeetings.kinds.admin')]: r.admin,
+      [t('visitMeetings.phone')]: r.phone, [t('platform.code')]: r.code, [t('visitMeetings.kinds.academic')]: [r.academic, ...(r.academicAlso || [])].filter(Boolean).join('، '), [t('visitMeetings.kinds.admin')]: r.admin,
       [t('visitMeetings.kinds.tour')]: r.tour, [t('visitMeetings.kinds.accounting')]: r.accounting, [t('visitMeetings.result')]: status(r), [t('visitMeetings.admission')]: r.tested ? t(`visitMeetings.tested.${r.tested}`) + (r.testedNames ? ` (${r.testedNames})` : '') : '', [t('visitMeetings.enrolledStudents')]: r.enrolled,
     }))), t('visitMeetings.sheetVisits').slice(0, 31));
     XLSX.writeFile(wb, `visit-meetings-${range[0]}-${range[1]}.xlsx`);
@@ -59,7 +59,7 @@ export default function VisitMeetingsReport() {
     const e = escapeHtml;
     const head = (cols) => `<thead><tr>${cols.map((c) => `<th>${e(c)}</th>`).join('')}</tr></thead>`;
     const people = STAFF_ROLES.map((k) => (byRole[k].length ? `<h3>${e(t(`visitMeetings.kinds.${k}`))}</h3>${byRole[k].map((br) => `<p><b>${e(branchName(br.branch))}</b> — ${e(t('enrollDash.staff.branchSummary', { n: br.count, reg: br.registered }))}</p><table>${head([t('visitMeetings.person'), t('enrollDash.staff.col.count'), t('visitMeetings.registered'), t('visitMeetings.notRegistered'), t('visitMeetings.rate')])}<tbody>${br.people.map((p) => `<tr><td>${e(p.name)}</td><td>${p.count}</td><td>${p.registered}</td><td>${p.notRegistered}</td><td>${ratePct(p.registered, p.count)}</td></tr>`).join('')}</tbody></table>`).join('')}` : '')).join('');
-    const list = `<h3>${e(t('visitMeetings.sheetVisits'))}</h3><table>${head([t('visitMeetings.date'), t('common.branch'), t('visitMeetings.parent'), t('visitMeetings.students'), ...KINDS.map(([k]) => t(`visitMeetings.kinds.${k}`)), t('visitMeetings.result')])}<tbody>${rows.map((r) => `<tr><td dir="ltr">${r.day}</td><td>${e(branchName(r.branch))}</td><td>${e(r.parent)}</td><td>${e(r.students)}</td>${KINDS.map(([k]) => `<td>${e(r[k] || '—')}</td>`).join('')}<td>${e(status(r))}</td></tr>`).join('')}</tbody></table>`;
+    const list = `<h3>${e(t('visitMeetings.sheetVisits'))}</h3><table>${head([t('visitMeetings.date'), t('common.branch'), t('visitMeetings.parent'), t('visitMeetings.students'), ...KINDS.map(([k]) => t(`visitMeetings.kinds.${k}`)), t('visitMeetings.result')])}<tbody>${rows.map((r) => `<tr><td dir="ltr">${r.day}</td><td>${e(branchName(r.branch))}</td><td>${e(r.parent)}</td><td>${e(r.students)}</td>${KINDS.map(([k]) => `<td>${e([r[k], ...(r[`${k}Also`] || [])].filter(Boolean).join('، ') || '—')}</td>`).join('')}<td>${e(status(r))}</td></tr>`).join('')}</tbody></table>`;
     printPage({
       title: t('visitMeetings.title'), subtitle: `${range[0]} — ${range[1]}${branch ? ` · ${branchName(branch)}` : ''}`,
       school: t('trips.print.school'), dir: i18n.dir(), lang: i18n.language, landscape: true, body: `${people}${list}`,

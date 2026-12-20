@@ -25,7 +25,7 @@ export const PICKUP_RELATIONS = ['FATHER', 'MOTHER', 'BROTHER', 'SISTER', 'UNCLE
 export const LEAD_STAGES = ['INQUIRY', 'QUALIFIED', 'VISIT_BOOKED', 'VISITED', 'TEST', 'RESULT', 'DOCUMENTS', 'PAYMENT', 'ENROLLED'];
 export const LEAD_SIDE = ['POSTPONED', 'LOST', 'UNQUALIFIED', 'WAITLIST'];
 export const LOSS_REASONS = ['PRICE', 'DISTANCE', 'OTHER_SCHOOL', 'NO_SEAT', 'BAD_SERVICE', 'NO_ANSWER', 'OTHER'];
-export const LEAD_SOURCES = ['CALL_CENTER', 'WHATSAPP', 'WALK_IN', 'WEBSITE', 'CAMPAIGN', 'META', 'REFERRAL', 'OTHER'];
+export const LEAD_SOURCES = ['CALL_CENTER', 'WHATSAPP', 'WALK_IN', 'WEBSITE', 'CAMPAIGN', 'META', 'REFERRAL', 'GROUP', 'OTHER'];
 // Interest after the visit: high interest, interested, hesitant (needs follow-up), does not wish to register.
 export const INTEREST_LEVELS = ['HIGH', 'MEDIUM', 'HESITANT', 'LOW'];
 // The levels plus «not recorded», for the filters and the split.
@@ -36,8 +36,8 @@ export const INTEREST_STYLES = {
   HESITANT: 'bg-amber-50 text-amber-800 border-amber-200', LOW: 'bg-rose-50 text-rose-700 border-rose-200',
 };
 // What the family registers for (leads.enrollFor). Mirrored in functions/index.js.
-export const ENROLL_FOR = ['TERM2', 'NEXT_YEAR'];
-export const ENROLL_FOR_STYLES = { TERM2: 'bg-orange-50 text-orange-800 border-orange-200', NEXT_YEAR: 'bg-teal-50 text-teal-800 border-teal-200' };
+export const ENROLL_FOR = ['CURRENT_YEAR', 'TERM2', 'NEXT_YEAR'];
+export const ENROLL_FOR_STYLES = { CURRENT_YEAR: 'bg-sky-50 text-sky-800 border-sky-200', TERM2: 'bg-orange-50 text-orange-800 border-orange-200', NEXT_YEAR: 'bg-teal-50 text-teal-800 border-teal-200' };
 export const ACTIVITY_TYPES = ['CALL', 'WHATSAPP', 'VISIT', 'NOTE', 'NO_ANSWER', 'CALLBACK'];
 export const TEST_RESULTS = ['ACCEPTED', 'CONDITIONAL', 'REJECTED'];
 export const LEAD_DOCUMENTS = ['nationalId', 'birthCertificate', 'vaccination', 'lastCertificate'];

@@ -14,6 +14,8 @@ import { dayKeyOf } from '../platform/LeadVisits';
 import { Tile, Pill } from '../platform/ui';
 import PhoneLink from '../common/PhoneLink';
 import { logLeadTouch } from '../../utils/leadContact';
+import { headOf, studentsIn, tileSub, scheduledVisits } from '../../utils/leadCounts';
+import HeadcountPanel from '../platform/HeadcountPanel';
 import useAuthStore from '../../stores/useAuthStore';
 
 const NO_ONE = '__none__';
@@ -77,39 +79,44 @@ export default function NewCustomersDashboard() {
       if (!staff.has(name)) staff.set(name, { name, open: 0, newWeek: 0, dueToday: 0, overdue: 0, visits: 0, visitsToday: 0, noContact: 0, enrolled: 0, lastContact: 0 });
       return staff.get(name);
     };
+    // Counted in students, like every other new-customer figure (a family file counts each child).
     list.forEach((l) => {
       const r = row(ownerOf(l));
-      if (created(l) >= weekStart) r.newWeek++;
-      if (enrolledMonth(l)) r.enrolled++;
+      const w = studentsIn(l);
+      if (created(l) >= weekStart) r.newWeek += w;
+      if (enrolledMonth(l)) r.enrolled += w;
       r.lastContact = Math.max(r.lastContact, tsMs(l.lastContactAt));
       if (!leadOpen(l)) return;
-      r.open++;
-      if (dueToday(l)) r.dueToday++;
-      if (late(l)) r.overdue++;
-      if (noContact(l)) r.noContact++;
+      r.open += w;
+      if (dueToday(l)) r.dueToday += w;
+      if (late(l)) r.overdue += w;
+      if (noContact(l)) r.noContact += w;
     });
     vis.forEach((v) => { const r = row(visitOwner(v)); r.visits++; if (visitsToday.includes(v)) r.visitsToday++; });
     const staffRows = [...staff.values()].filter((r) => r.open || r.visits || r.newWeek || r.enrolled)
       .sort((a, b) => (a.name === NO_ONE) - (b.name === NO_ONE) || b.overdue - a.overdue || b.dueToday - a.dueToday || b.open - a.open);
 
     return {
-      open: open.length,
-      newToday: list.filter((l) => created(l) >= todayStart).length,
-      newWeek: list.filter((l) => created(l) >= weekStart).length,
-      dueToday: open.filter(dueToday).length,
-      overdue: open.filter(late).length,
-      unassigned: open.filter((l) => !l.assignedTo && !l.assignedToName).length,
-      noContact: open.filter(noContact).length,
-      enrolledMonth: list.filter(enrolledMonth).length,
+      // Each figure in students ({ families, students }); the tile shows the students with the families under them.
+      list,
+      sched: (() => { const next = {}; vis.filter((v) => v.leadId && ['REQUESTED', 'SCHEDULED', 'CONFIRMED'].includes(v.status)).forEach((v) => { if (!next[v.leadId] || tsMs(v.at) < tsMs(next[v.leadId].at)) next[v.leadId] = v; }); return scheduledVisits(list, next, vis.filter((v) => ['REQUESTED', 'SCHEDULED', 'CONFIRMED'].includes(v.status))); })(),
+      open: headOf(open),
+      newToday: headOf(list.filter((l) => created(l) >= todayStart)),
+      newWeek: headOf(list.filter((l) => created(l) >= weekStart)),
+      dueToday: headOf(open.filter(dueToday)),
+      overdue: headOf(open.filter(late)),
+      unassigned: headOf(open.filter((l) => !l.assignedTo && !l.assignedToName)),
+      noContact: headOf(open.filter(noContact)),
+      enrolledMonth: headOf(list.filter(enrolledMonth)),
       visitsToday: visitsToday.length,
       visitsAttended: visitsToday.filter((v) => v.status === 'ATTENDED').length,
       visitsLeft: visitsToday.filter((v) => ['SCHEDULED', 'CONFIRMED', 'REQUESTED', 'ARRIVED'].includes(v.status)).length,
       reminders, visits: vis, staffRows, byId, ownerOf, visitOwner, late, todayStart,
-      stages: LEAD_STAGES.filter((s) => s !== 'ENROLLED').map((s) => [s, open.filter((l) => l.stage === s && !l.sideStatus).length]),
-      side: open.filter((l) => l.sideStatus).length,
+      stages: LEAD_STAGES.filter((s) => s !== 'ENROLLED').map((s) => [s, headOf(open.filter((l) => l.stage === s && !l.sideStatus)).students]),
+      side: headOf(open.filter((l) => l.sideStatus)).students,
       enroll: [...ENROLL_FOR, 'NONE'].map((k) => {
         const of = (l) => (l.enrollFor || 'NONE') === k;
-        return [k, open.filter(of).length, list.filter((l) => of(l) && l.stage === 'ENROLLED').length];
+        return [k, headOf(open.filter(of)).students, headOf(list.filter((l) => of(l) && l.stage === 'ENROLLED')).students];
       }),
     };
   }, [leads, visits, branch, track, settings, slaCfg, now]);
@@ -149,15 +156,16 @@ export default function NewCustomersDashboard() {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3">
-        <Tile label={t('dashboard.leads.open')} value={d.open} icon={UserPlus} tone="text-sky-700" onClick={() => navigate('/platform/leads')} />
-        <Tile label={t('dashboard.leads.newToday')} value={d.newToday} sub={t('dashboard.leads.newWeekSub', { n: d.newWeek })} icon={Sparkles} tone="text-indigo-700" />
-        <Tile label={t('dashboard.leads.dueToday')} value={d.dueToday} icon={BellRing} tone="text-amber-600" />
-        <Tile label={t('dashboard.leads.overdue')} value={d.overdue} icon={AlertTriangle} tone={d.overdue ? 'text-rose-600' : 'text-slate-900'} />
+        <Tile label={t('dashboard.leads.open')} value={d.open.students} sub={tileSub(t, d.open)} icon={UserPlus} tone="text-sky-700" onClick={() => navigate('/platform/leads')} />
+        <Tile label={t('dashboard.leads.newToday')} value={d.newToday.students} sub={`${tileSub(t, d.newToday)} · ${t('dashboard.leads.newWeekSub', { n: d.newWeek.students })}`} icon={Sparkles} tone="text-indigo-700" />
+        <Tile label={t('dashboard.leads.dueToday')} value={d.dueToday.students} sub={tileSub(t, d.dueToday)} icon={BellRing} tone="text-amber-600" />
+        <Tile label={t('dashboard.leads.overdue')} value={d.overdue.students} sub={tileSub(t, d.overdue)} icon={AlertTriangle} tone={d.overdue.students ? 'text-rose-600' : 'text-slate-900'} />
         <Tile label={t('dashboard.leads.visitsToday')} value={d.visitsToday} sub={t('dashboard.leads.visitsSub', { a: d.visitsAttended, r: d.visitsLeft })} icon={CalendarCheck} tone="text-cyan-700" onClick={() => navigate('/platform/leads?view=visits')} />
-        <Tile label={t('dashboard.leads.unassigned')} value={d.unassigned} icon={UserX} tone={d.unassigned ? 'text-rose-600' : 'text-slate-900'} />
-        <Tile label={t('dashboard.leads.noContact')} value={d.noContact} sub={t('dashboard.leads.noContactSub')} icon={PhoneOff} tone={d.noContact ? 'text-orange-600' : 'text-slate-900'} />
-        <Tile label={t('dashboard.leads.enrolledMonth')} value={d.enrolledMonth} icon={GraduationCap} tone="text-emerald-700" />
+        <Tile label={t('dashboard.leads.unassigned')} value={d.unassigned.students} sub={tileSub(t, d.unassigned)} icon={UserX} tone={d.unassigned.students ? 'text-rose-600' : 'text-slate-900'} />
+        <Tile label={t('dashboard.leads.noContact')} value={d.noContact.students} sub={`${tileSub(t, d.noContact)} · ${t('dashboard.leads.noContactSub')}`} icon={PhoneOff} tone={d.noContact.students ? 'text-orange-600' : 'text-slate-900'} />
+        <Tile label={t('dashboard.leads.enrolledMonth')} value={d.enrolledMonth.students} sub={tileSub(t, d.enrolledMonth)} icon={GraduationCap} tone="text-emerald-700" />
       </div>
+      <HeadcountPanel leads={d.list} sched={d.sched} collapsible defaultOpen={false} />
 
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="text-slate-500 font-medium">{t('platform.enrollFor.title')}:</span>

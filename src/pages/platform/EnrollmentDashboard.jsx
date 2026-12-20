@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { collection, getDocs, onSnapshot } from 'firebase/firestore';
+import { collection, getDocs, onSnapshot, query, where } from 'firebase/firestore';
 import {
   ListOrdered, Headset, FileText, GaugeCircle, GraduationCap, UserPlus, Target, UserCheck, UserX, FileMinus2, Share2, Filter, TrendingUp, Building2, School, ArrowLeft, Loader2, AlertTriangle, CalendarRange, LayoutDashboard, Star,
 } from 'lucide-react';
@@ -14,9 +14,11 @@ import VisitStaffPanel from '../../components/platform/enrollDash/VisitStaffPane
 import { roleTables } from '../../utils/visitStaff';
 import EnrollReportModal from '../../components/platform/EnrollReportModal';
 import { useBranches, useDepartments } from '../../hooks/useOrgData';
-import { schoolStageOf, SCHOOL_STAGES, topPreviousSchools, leadHeadcount, leadsOfSchool, studentCount as cnt, studentCountBy } from '../../utils/leadStudents';
+import { schoolStageOf, SCHOOL_STAGES, topPreviousSchools, leadsOfSchool, studentCount as cnt, studentCountBy } from '../../utils/leadStudents';
+import { breakdown, headOf, groupHead, reasonKey, scheduledVisits, tileSub } from '../../utils/leadCounts';
+import HeadcountPanel from '../../components/platform/HeadcountPanel';
 import { useSlaSettings } from '../../utils/businessTime';
-import { LEAD_DOCUMENTS, usePlatformSettings, isSpecialLead, isSpecialBranch, ENROLL_FOR, ENROLL_FOR_STYLES, LEAD_STAGES, LOSS_REASONS, LEAD_SOURCES, INTEREST_LEVELS, STAGE_COLORS, interestOf } from '../../config/platform';
+import { LEAD_DOCUMENTS, usePlatformSettings, isSpecialLead, isSpecialBranch, ENROLL_FOR, ENROLL_FOR_STYLES, LEAD_STAGES, LEAD_SOURCES, INTEREST_LEVELS, STAGE_COLORS, interestOf } from '../../config/platform';
 import { callW, W_STATUSES, W_ACTIVE } from '../../config/withdrawals';
 import { W_REASON_AR } from '../../utils/withdrawalForm';
 import { leadOpen, reached, visitedLead, stageOverdue, followUpOverdue, contactedLead, docsIncomplete, missingDocs, docsStudents, tsMs } from '../../components/platform/leadUtils';
@@ -36,7 +38,7 @@ import { summariseRatings } from '../../utils/visitRatings';
 // student roster and the withdrawals list the platform already holds.
 
 const SOURCE_HEX = {
-  CALL_CENTER: '#0ea5e9', WHATSAPP: '#10b981', WALK_IN: '#14b8a6', WEBSITE: '#6366f1', CAMPAIGN: '#d946ef', META: '#2563eb', REFERRAL: '#f59e0b', OTHER: '#94a3b8',
+  CALL_CENTER: '#0ea5e9', WHATSAPP: '#10b981', WALK_IN: '#14b8a6', WEBSITE: '#6366f1', CAMPAIGN: '#d946ef', META: '#2563eb', REFERRAL: '#f59e0b', GROUP: '#8b5cf6', OTHER: '#94a3b8',
 };
 const W_PATH = ['NEW', 'THINKING', 'EXEC', 'APPROVED', 'READY', 'HANDED'];
 const W_BAR = { NEW: 'bg-sky-500', THINKING: 'bg-amber-500', EXEC: 'bg-violet-500', APPROVED: 'bg-indigo-500', READY: 'bg-teal-500', HANDED: 'bg-slate-600', RETAINED: 'bg-emerald-500', CANCELLED: 'bg-slate-300' };
@@ -84,22 +86,25 @@ function Matrix({ title, stages, rows, t }) {
 // A figure that opens the records behind it (a dash when there are none).
 const Cell = ({ n, onClick }) => (n ? <button type="button" onClick={onClick} className="underline decoration-dotted underline-offset-4 hover:text-primary">{num(n)}</button> : <span>{num(n)}</span>);
 
+// Under a student figure: the customers (families) behind it.
+const Fam = ({ n, t }) => <span className="block text-[10px] font-normal text-slate-400">{t('headcount.reasons.families', { n })}</span>;
+
 // The customer-service table: their calls and WhatsApp on the new customers, and where their files stand.
-function CsTable({ staff, t, onDrill }) {
+function CsTable({ staff, t, onDrill, heads }) {
   const sum = (k) => staff.reduce((a, r) => a + (r[k] || 0), 0);
   const rate = (r) => (r.attempts ? `${Math.round((100 * r.answered) / r.attempts)}%` : '—');
-  const heads = ['employee', 'owned', 'overdue', 'never', 'attempts', 'answered', 'noAnswer', 'rate', 'whatsapp', 'api', 'touched', 'enrolled', 'response'];
+  const cols = ['employee', 'owned', 'overdue', 'never', 'attempts', 'answered', 'noAnswer', 'rate', 'whatsapp', 'api', 'touched', 'enrolled', 'response'];
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
-        <thead className="text-xs text-slate-500 bg-slate-50"><tr>{heads.map((h) => <th key={h} className={`px-2 py-2 font-medium ${h === 'employee' ? 'text-start' : 'text-center'}`}>{t(`enrollDash.cs.${h}`)}</th>)}</tr></thead>
+        <thead className="text-xs text-slate-500 bg-slate-50"><tr>{cols.map((h) => <th key={h} className={`px-2 py-2 font-medium ${h === 'employee' ? 'text-start' : 'text-center'}`}>{t(`enrollDash.cs.${h}`)}</th>)}</tr></thead>
         <tbody className="divide-y divide-slate-100">
-          {staff.map((r) => (
+          {staff.map((r) => { const h = heads(r); return (
             <tr key={r.id}>
               <td className="px-2 py-2 font-medium text-slate-800 whitespace-nowrap">{r.name}</td>
-              <td className="px-2 py-2 text-center tabular-nums"><Cell n={r.owned} onClick={() => onDrill(r, 'owned')} /></td>
-              <td className={`px-2 py-2 text-center tabular-nums ${r.overdue ? 'text-rose-600 font-bold' : ''}`}><Cell n={r.overdue} onClick={() => onDrill(r, 'overdue')} /></td>
-              <td className={`px-2 py-2 text-center tabular-nums ${r.neverContacted ? 'text-amber-600 font-bold' : ''}`}><Cell n={r.neverContacted} onClick={() => onDrill(r, 'never')} /></td>
+              <td className="px-2 py-2 text-center tabular-nums"><Cell n={h.owned.students} onClick={() => onDrill(r, 'owned')} /><Fam n={h.owned.families} t={t} /></td>
+              <td className={`px-2 py-2 text-center tabular-nums ${h.overdue.students ? 'text-rose-600 font-bold' : ''}`}><Cell n={h.overdue.students} onClick={() => onDrill(r, 'overdue')} /><Fam n={h.overdue.families} t={t} /></td>
+              <td className={`px-2 py-2 text-center tabular-nums ${h.never.students ? 'text-amber-600 font-bold' : ''}`}><Cell n={h.never.students} onClick={() => onDrill(r, 'never')} /><Fam n={h.never.families} t={t} /></td>
               <td className="px-2 py-2 text-center tabular-nums font-bold text-slate-900">{num(r.attempts)}</td>
               <td className="px-2 py-2 text-center tabular-nums text-emerald-700">{num(r.answered)}</td>
               <td className="px-2 py-2 text-center tabular-nums text-rose-600">{num(r.noAnswer)}</td>
@@ -107,17 +112,19 @@ function CsTable({ staff, t, onDrill }) {
               <td className="px-2 py-2 text-center tabular-nums font-bold text-slate-900">{num(r.whatsapp)}</td>
               <td className="px-2 py-2 text-center tabular-nums text-emerald-700">{num(r.apiMessages)}</td>
               <td className="px-2 py-2 text-center tabular-nums">{num(r.filesTouched)}</td>
-              <td className="px-2 py-2 text-center tabular-nums text-teal-700 font-medium"><Cell n={r.enrolled} onClick={() => onDrill(r, 'enrolled')} /></td>
+              <td className="px-2 py-2 text-center tabular-nums text-teal-700 font-medium"><Cell n={h.enrolled.students} onClick={() => onDrill(r, 'enrolled')} /><Fam n={h.enrolled.families} t={t} /></td>
               <td className="px-2 py-2 text-center tabular-nums">{r.avgFirstResponseH == null ? '—' : t('enrollDash.cs.hours', { n: r.avgFirstResponseH })}</td>
             </tr>
-          ))}
+          ); })}
         </tbody>
         <tfoot className="border-t-2 border-slate-200 bg-slate-50 text-slate-900 font-bold">
           <tr>
             <td className="px-2 py-2">{t('enrollDash.cs.total')}</td>
-            {['owned', 'overdue', 'neverContacted', 'attempts', 'answered', 'noAnswer'].map((k) => <td key={k} className="px-2 py-2 text-center tabular-nums">{num(sum(k))}</td>)}
+            {['owned', 'overdue', 'never'].map((k) => <td key={k} className="px-2 py-2 text-center tabular-nums">{num(staff.reduce((a, r) => a + heads(r)[k].students, 0))}<Fam n={headOf(staff.flatMap((r) => heads(r)[k].rows)).families} t={t} /></td>)}
+            {['attempts', 'answered', 'noAnswer'].map((k) => <td key={k} className="px-2 py-2 text-center tabular-nums">{num(sum(k))}</td>)}
             <td className="px-2 py-2 text-center tabular-nums">{sum('attempts') ? `${Math.round((100 * sum('answered')) / sum('attempts'))}%` : '—'}</td>
-            {['whatsapp', 'apiMessages', 'filesTouched', 'enrolled'].map((k) => <td key={k} className="px-2 py-2 text-center tabular-nums">{num(sum(k))}</td>)}
+            {['whatsapp', 'apiMessages', 'filesTouched'].map((k) => <td key={k} className="px-2 py-2 text-center tabular-nums">{num(sum(k))}</td>)}
+            <td className="px-2 py-2 text-center tabular-nums">{num(staff.reduce((a, r) => a + heads(r).enrolled.students, 0))}<Fam n={headOf(staff.flatMap((r) => heads(r).enrolled.rows)).families} t={t} /></td>
             <td />
           </tr>
         </tfoot>
@@ -153,8 +160,14 @@ export default function EnrollmentDashboard() {
   const [vm, setVm] = useState(null); // who ran the tours / meetings of the finished visits, and who registered
   const [vmError, setVmError] = useState(null);
   const [drill, setDrill] = useState(null); // the records behind a clicked figure
+  const [aheadVisits, setAheadVisits] = useState([]); // the booked visits from today on (REQUESTED / SCHEDULED / CONFIRMED)
 
   useEffect(() => onSnapshot(collection(db, 'leads'), (s) => setLeads(s.docs.map((d) => ({ id: d.id, ...d.data() }))), () => setLeads([])), []);
+  useEffect(() => {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(Date.now());
+    return onSnapshot(query(collection(db, 'leadVisits'), where('dayKey', '>=', today)),
+      (s) => setAheadVisits(s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((v) => v.leadId && ['REQUESTED', 'SCHEDULED', 'CONFIRMED'].includes(v.status) && v.at?.toMillis)), () => {});
+  }, []);
   useEffect(() => { getDocs(collection(db, 'students')).then((s) => setStudents(s.docs.map((d) => d.data()).filter((x) => x.nationalId && x.active !== false && !x.withdrawn))).catch(() => setStudents([])); }, []);
   useEffect(() => { callW('withdrawalList').then(setWData).catch((err) => setWError(err.message)); }, []);
 
@@ -257,7 +270,8 @@ export default function EnrollmentDashboard() {
     });
     return {
       all, open, enrolled, lost, unq, sourcePath, lateFollow, lateStage, overdueList, never,
-      head: leadHeadcount(all), headEnrolled: leadHeadcount(enrolled), headOpen: leadHeadcount(open), headLost: leadHeadcount(lost),
+      B: breakdown(all),
+      head: headOf(all), headEnrolled: headOf(enrolled), headOpen: headOf(open), headLost: headOf(lost), headUnq: headOf(unq),
       sources: [...sources, ...(other ? [['OTHER', other]] : [])].sort((a, b) => b[1] - a[1]), funnel, months,
       schools: topPreviousSchools(all, 10), schoolsEnrolled: topPreviousSchools(enrolled, 10),
       unqualified: cnt(unq),
@@ -267,7 +281,9 @@ export default function EnrollmentDashboard() {
       n: { all: cnt(all), open: cnt(open), enrolled: cnt(enrolled), lost: cnt(lost), never: cnt(never), lateFollow: cnt(lateFollow), lateStage: cnt(lateStage) },
       byStage: LEAD_STAGES.filter((s) => s !== 'ENROLLED').map((s) => [s, cnt(open.filter((l) => l.stage === s))]),
       byInterest: [...INTEREST_LEVELS, ''].map((k) => [k, cnt(open.filter((l) => (l.interest || '') === k))]),
-      reasons: [...LOSS_REASONS, ''].map((r) => [r, cnt(lost.filter((l) => (l.sideReason || '') === r))]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]),
+      // Why they were lost (a reason code) and why they were unqualified (the employee's own words): students, with the families.
+      reasons: groupHead(lost, reasonKey).map(([r, h, rows]) => [r, h.students, h, rows]),
+      unqReasons: groupHead(unq, reasonKey).map(([r, h, rows]) => [r, h.students, h, rows]),
       lostAt: LEAD_STAGES.map((s) => [s, cnt(lost.filter((l) => l.stage === s))]).filter(([, n]) => n),
       lostBySource: Object.entries(studentCountBy(lost, (l) => l.source || 'OTHER')).sort((a, b) => b[1] - a[1]),
     };
@@ -280,9 +296,16 @@ export default function EnrollmentDashboard() {
       const list = base.filter((l) => (l.enrollFor || 'NONE') === k);
       const sources = Object.entries(studentCountBy(list, (l) => l.source || 'OTHER')).sort((a, b) => b[1] - a[1]).slice(0, 3);
       const lists = { total: list, open: list.filter(leadOpen), visited: list.filter(visitedLead), enrolled: list.filter((l) => l.stage === 'ENROLLED'), lost: list.filter((l) => l.stage !== 'ENROLLED' && l.sideStatus === 'LOST') };
-      return { k, total: cnt(list), share: pct(cnt(list), cnt(base)), open: cnt(lists.open), enrolled: cnt(lists.enrolled), lost: cnt(lists.lost), visited: cnt(lists.visited), sources, lists, head: leadHeadcount(list) };
+      return { k, total: cnt(list), share: pct(cnt(list), cnt(base)), open: cnt(lists.open), enrolled: cnt(lists.enrolled), lost: cnt(lists.lost), visited: cnt(lists.visited), sources, lists, head: headOf(list) };
     });
   }, [leads, branch, track, since, until]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The booked visits ahead of the files on screen: how many appointments, and for how many customers (families) and students.
+  const V = useMemo(() => {
+    const next = {};
+    aheadVisits.forEach((v) => { if (!next[v.leadId] || v.at.toMillis() < next[v.leadId].at.toMillis()) next[v.leadId] = v; });
+    return scheduledVisits(L.all, next, aheadVisits);
+  }, [L, aheadVisits]);
 
   // --- withdrawals ----------------------------------------------------------
   const tally = (rows, key) => Object.entries(rows.reduce((m, r) => { const k = key(r); if (k) m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
@@ -327,13 +350,13 @@ export default function EnrollmentDashboard() {
       && (track === 'ALL' || isSpecialLead(l) === (track === 'SPECIAL')) && (!enroll || (l.enrollFor || 'NONE') === enroll)
       && inRange(tsMs(l.enrolledAt)));
     return {
-      files, filesOf, families: leadHeadcount(files).families, students: rows.length, stages,
+      files, filesOf, families: headOf(files).families, students: rows.length, stages,
       byBranch: branchIds.map((b) => [b, rows.filter((r) => r.branch === b).length]),
       byStage: stages.map((k) => [k, rows.filter((r) => r.stage === k).length]),
       byCurriculum: currIds.map((c) => [c, rows.filter((r) => r.curriculum === c).length]),
       branchMatrix: branchIds.map((b) => ({ key: b, cells: cell(rows.filter((r) => r.branch === b)) })),
       currMatrix: currIds.map((c) => ({ key: c, cells: cell(rows.filter((r) => r.curriculum === c)) })),
-      inPeriod, inPeriodHead: leadHeadcount(inPeriod),
+      inPeriod, inPeriodHead: headOf(inPeriod),
       // Registered students whose documents are not complete (the file's checklist), and what is missing.
       docsFiles: files.filter(docsIncomplete),
       docsStudents: files.filter(docsIncomplete).reduce((n, l) => n + docsStudents(l).length, 0),
@@ -360,6 +383,17 @@ export default function EnrollmentDashboard() {
   const showOverdue = () => showLeads(t('enrollDash.prospects.overdue'), L.overdueList, t('enrollDash.def.overdue'), whyLate(L.overdueList));
   const showVisits = (title, rows, hint) => setDrill({ kind: 'visits', title, hint, rows });
   const showW = (title, rows, hint) => setDrill({ kind: 'withdrawals', title, hint, rows });
+  // The files of one customer-service employee, counted in customers (families) and students: those they follow up,
+  // the late ones, the ones nobody has been in touch with, and the ones registered in the period.
+  const staffHeads = (r) => {
+    const mine = (leads || []).filter((l) => l.assignedTo === r.id && (!branch || l.branch === branch));
+    const open = mine.filter(leadOpen);
+    const lists = {
+      owned: open, overdue: open.filter((l) => followUpOverdue(l)), never: open.filter((l) => !contactedLead(l)),
+      enrolled: mine.filter((l) => l.stage === 'ENROLLED' && tsMs(l.enrolledAt) >= since && (!until || tsMs(l.enrolledAt) <= until)),
+    };
+    return Object.fromEntries(Object.entries(lists).map(([k, rows]) => [k, { rows, ...headOf(rows) }]));
+  };
   // A customer-service employee's files (the server's counts, listed): the branch filter applies, the period does not.
   const showStaff = (r, what) => {
     const mine = (leads || []).filter((l) => l.assignedTo === r.id && (!branch || l.branch === branch));
@@ -385,7 +419,7 @@ export default function EnrollmentDashboard() {
       track !== 'ALL' ? t(`enrollDash.track.${track}`) : '',
       enroll ? t(`platform.enrollFor.${enroll}`) : '',
     ].filter(Boolean);
-    return makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf, RS, VS: vm ? roleTables(vm.rows, branchName) : null, branchName, deptName, reasonLabel: (k) => W_REASON_AR[k] || k });
+    return makeEnrollReport({ t, periodText, filters, L, R, E, V, stu, W, perf, RS, VS: vm ? roleTables(vm.rows, branchName) : null, branchName, deptName, reasonLabel: (k) => W_REASON_AR[k] || k });
   }, [reportOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const chip = (active, onClick, label) => (
     <button key={label} onClick={onClick} className={`px-3 py-1.5 rounded-lg text-sm whitespace-nowrap transition-colors ${active ? 'bg-primary text-white font-medium' : 'text-slate-600 hover:bg-slate-100'}`}>{label}</button>
@@ -473,9 +507,9 @@ export default function EnrollmentDashboard() {
           </div>
           <div className="flex-1 grid grid-cols-2 md:grid-cols-4 gap-3">
             {[
-              [t('enrollDash.kpi.leads'), num(L.n.all), t('enrollDash.headcount', L.head), () => showLeads(t('enrollDash.kpi.leads'), L.all, t('enrollDash.def.leads'))],
-              [t('enrollDash.kpi.enrolled'), num(L.n.enrolled), `${t('enrollDash.headcount', L.headEnrolled)} · ${t('enrollDash.kpi.conversion', { pct: pct(L.n.enrolled, L.n.all) })}`, () => showLeads(t('enrollDash.kpi.enrolled'), L.enrolled, t('enrollDash.def.enrolled'))],
-              [t('enrollDash.kpi.prospects'), num(L.n.open), t('enrollDash.kpi.prospectsSub', { n: L.overdue }), () => showLeads(t('enrollDash.kpi.prospects'), L.open, t('enrollDash.def.open'))],
+              [t('enrollDash.kpi.leads'), num(L.n.all), tileSub(t, L.head), () => showLeads(t('enrollDash.kpi.leads'), L.all, t('enrollDash.def.leads'))],
+              [t('enrollDash.kpi.enrolled'), num(L.n.enrolled), `${tileSub(t, L.headEnrolled)} · ${t('enrollDash.kpi.conversion', { pct: pct(L.n.enrolled, L.n.all) })}`, () => showLeads(t('enrollDash.kpi.enrolled'), L.enrolled, t('enrollDash.def.enrolled'))],
+              [t('enrollDash.kpi.prospects'), num(L.n.open), `${tileSub(t, L.headOpen)} · ${t('enrollDash.kpi.prospectsSub', { n: L.overdue })}`, () => showLeads(t('enrollDash.kpi.prospects'), L.open, t('enrollDash.def.open'))],
               [t('enrollDash.ratings.title'), RS?.avg != null ? `\u2066${RS.avg} / 5\u2069` : '—', RS ? t('enrollDash.hero.ratingSub', { n: RS.answered, v: RS.attended }) : '', () => setTab('visits')],
             ].map(([label, value, sub, go]) => (
               <button key={label} type="button" onClick={go} className="text-start rounded-2xl bg-white/[0.07] border border-white/10 backdrop-blur px-4 py-3 hover:bg-white/[0.12] transition">
@@ -534,27 +568,20 @@ export default function EnrollmentDashboard() {
               )}
               <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
                 <Kpi icon={GraduationCap} accent="emerald" label={t('enrollDash.kpi.students')} value={num(stu.total)} sub={t('enrollDash.kpi.studentsSub')} to="/platform/students" />
-                <Kpi icon={UserPlus} accent="sky" label={t('enrollDash.kpi.leads')} value={num(L.n.all)} sub={`${t('enrollDash.headcount', L.head)} — ${t('enrollDash.kpi.leadsSub')}`} onClick={() => showLeads(t('enrollDash.kpi.leads'), L.all, t('enrollDash.def.leads'))} />
-                <Kpi icon={Target} accent="indigo" label={t('enrollDash.kpi.prospects')} value={num(L.n.open)} sub={`${t('enrollDash.kpi.prospectsSub', { n: L.overdue })} — ${t('enrollDash.kpi.prospectsDef')}`} onClick={() => showLeads(t('enrollDash.kpi.prospects'), L.open, t('enrollDash.def.open'))} />
-                <Kpi icon={UserCheck} accent="teal" label={t('enrollDash.kpi.enrolled')} value={num(L.n.enrolled)} sub={`${t('enrollDash.headcount', L.headEnrolled)} — ${t('enrollDash.kpi.conversion', { pct: pct(L.n.enrolled, L.n.all) })}`} onClick={() => showLeads(t('enrollDash.kpi.enrolled'), L.enrolled, t('enrollDash.def.enrolled'))} />
-                <Kpi icon={UserX} accent="rose" label={t('enrollDash.kpi.lost')} value={num(L.n.lost)} sub={`${t('enrollDash.kpi.lostSub', { pct: pct(L.n.lost, L.n.all) })} — ${t('enrollDash.kpi.lostDef')}`} onClick={() => showLeads(t('enrollDash.kpi.lost'), L.lost, t('enrollDash.def.lost'))} />
+                <Kpi icon={UserPlus} accent="sky" label={t('enrollDash.kpi.leads')} value={num(L.n.all)} sub={tileSub(t, L.head)} onClick={() => showLeads(t('enrollDash.kpi.leads'), L.all, t('enrollDash.def.leads'))} />
+                <Kpi icon={Target} accent="indigo" label={t('enrollDash.kpi.prospects')} value={num(L.n.open)} sub={`${tileSub(t, L.headOpen)} — ${t('enrollDash.kpi.prospectsSub', { n: L.overdue })}`} onClick={() => showLeads(t('enrollDash.kpi.prospects'), L.open, t('enrollDash.def.open'))} />
+                <Kpi icon={UserCheck} accent="teal" label={t('enrollDash.kpi.enrolled')} value={num(L.n.enrolled)} sub={`${tileSub(t, L.headEnrolled)} — ${t('enrollDash.kpi.conversion', { pct: pct(L.n.enrolled, L.n.all) })}`} onClick={() => showLeads(t('enrollDash.kpi.enrolled'), L.enrolled, t('enrollDash.def.enrolled'))} />
+                <Kpi icon={UserX} accent="rose" label={t('enrollDash.kpi.lost')} value={num(L.n.lost)} sub={`${tileSub(t, L.headLost)} — ${t('enrollDash.kpi.lostSub', { pct: pct(L.n.lost, L.n.all) })}`} onClick={() => showLeads(t('enrollDash.kpi.lost'), L.lost, t('enrollDash.def.lost'))} />
                 <Kpi icon={FileMinus2} accent="amber" label={t('enrollDash.kpi.withdrawals')} value={W ? num(W.reqs.length) : wError ? '—' : '…'} sub={W ? `${t('enrollDash.kpi.withdrawalsSub', { n: W.active })} — ${t('enrollDash.kpi.withdrawalsDef')}` : ''} onClick={W ? () => showW(t('enrollDash.kpi.withdrawals'), W.reqs, t('enrollDash.def.withdrawals')) : undefined} to={W ? undefined : '/platform/withdrawals'} />
               </div>
-              <p className="text-xs text-slate-500 bg-white border border-slate-100 rounded-2xl px-4 py-2.5 leading-relaxed">
-                <b className="text-slate-700">{num(L.n.all)}</b> {t('enrollDash.kpi.leads')} =
-                {' '}<button type="button" onClick={() => showLeads(t('enrollDash.kpi.prospects'), L.open, t('enrollDash.def.open'))} className="underline decoration-dotted underline-offset-4 hover:text-primary"><b>{num(L.n.open)}</b> {t('enrollDash.kpi.prospects')}</button> +
-                {' '}<button type="button" onClick={() => showLeads(t('enrollDash.kpi.enrolled'), L.enrolled, t('enrollDash.def.enrolled'))} className="underline decoration-dotted underline-offset-4 hover:text-primary"><b>{num(L.n.enrolled)}</b> {t('enrollDash.kpi.enrolled')}</button> +
-                {' '}<button type="button" onClick={() => showLeads(t('enrollDash.kpi.lost'), L.lost, t('enrollDash.def.lost'))} className="underline decoration-dotted underline-offset-4 hover:text-primary"><b>{num(L.n.lost)}</b> {t('enrollDash.kpi.lost')}</button> +
-                {' '}<button type="button" onClick={() => showLeads(t('enrollDash.lost.unqualified'), L.unq, t('enrollDash.def.unq'))} className="underline decoration-dotted underline-offset-4 hover:text-primary"><b>{num(L.unqualified)}</b> {t('enrollDash.lost.unqualified')}</button>
-                <span className="text-slate-400"> — {t('enrollDash.reconcile')}</span>
-              </p>
+              <HeadcountPanel leads={L.all} sched={V} onShow={(title, rows, hint) => showLeads(title, rows, hint)} />
 
               <Panel title={t('platform.leads.interestSplit.title')} icon={Target} accent="indigo" hint={t('platform.leads.interestSplit.dashHint', { n: L.n.open })}>
                 <InterestSplit rows={L.open} onPick={(k) => showLeads(`${t('enrollDash.prospects.byInterest')} — ${k === 'NONE' ? t('platform.leads.interestSplit.none') : t(`platform.leads.interest.${k}`)}`, L.open.filter((l) => interestOf(l) === k), t('enrollDash.def.interest'))} />
               </Panel>
 
               <Panel title={t('enrollDash.enroll.title')} icon={CalendarRange} accent="teal" hint={t('enrollDash.enroll.hint')}>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                   {E.map((x) => (
                     <div key={x.k} className={`text-start rounded-2xl border p-4 transition ${enroll === x.k ? 'border-primary ring-2 ring-primary/20' : 'border-slate-100'} bg-slate-50/50`}>
                       <div className="flex items-start justify-between gap-2">
@@ -563,7 +590,7 @@ export default function EnrollmentDashboard() {
                       </div>
                       <button type="button" onClick={() => showLeads(t(`platform.enrollFor.${x.k}`), x.lists.total, t('enrollDash.def.leads'))} className="block text-start mt-3 hover:text-primary">
                         <span className="text-4xl font-extrabold text-slate-900 tabular-nums">{num(x.total)}</span><span className="text-sm font-normal text-slate-400 ms-2">{t('enrollDash.enroll.unit')}</span>
-                        <span className="block text-[11px] text-slate-400 mt-0.5">{t('enrollDash.headcount', x.head)}</span>
+                        <span className="block text-[11px] text-slate-400 mt-0.5">{tileSub(t, x.head)}</span>
                       </button>
                       <div className="grid grid-cols-4 gap-1.5 mt-4 text-center">
                         {[['open', t('enrollDash.enroll.open'), x.open, 'text-indigo-700', 'open'], ['visited', t('enrollDash.enroll.visited'), x.visited, 'text-teal-700', 'visited'], ['enrolled', t('enrollDash.enroll.enrolled'), x.enrolled, 'text-emerald-700', 'enrolled'], ['lost', t('enrollDash.enroll.lost'), x.lost, 'text-rose-600', 'lost']].map(([k, label, n, c, def]) => (
@@ -671,8 +698,12 @@ export default function EnrollmentDashboard() {
                       <Stat key={label} label={label} value={v} tone={c} sub={sub} className="text-center" onClick={go} />
                     ))}
                   </div>
-                  <p className="text-xs font-bold text-slate-500 mb-3">{t('enrollDash.lost.reasons')}</p>
-                  <Bars rows={L.reasons.map(([r, n]) => ({ key: r || 'none', label: r ? t(`platform.leads.loss.${r}`, r) : t('enrollDash.lost.noReason'), value: n, color: 'bg-rose-500', onClick: () => showLeads(`${t('enrollDash.lost.reasons')} — ${r ? t(`platform.leads.loss.${r}`, r) : t('enrollDash.lost.noReason')}`, L.lost.filter((l) => (l.sideReason || '') === r), t('enrollDash.def.lost')) }))} total={L.n.lost} empty={t('enrollDash.lost.none')} />
+                  <p className="text-xs font-bold text-slate-500 mb-1">{t('headcount.reasons.lost')}</p>
+                  <p className="text-[11px] text-slate-400 mb-3">{tileSub(t, L.headLost)}</p>
+                  <Bars rows={L.reasons.map(([r, n, h, rows]) => { const name = r ? t(`platform.leads.loss.${r}`, r) : t('enrollDash.lost.noReason'); return { key: r || 'none', label: `${name} · ${t('headcount.reasons.families', { n: h.families })}`, value: n, color: 'bg-rose-500', onClick: () => showLeads(`${t('headcount.reasons.lost')} — ${name}`, rows, t('enrollDash.def.lost')) }; })} total={L.n.lost} empty={t('enrollDash.lost.none')} />
+                  <p className="text-xs font-bold text-slate-500 mt-6 mb-1">{t('headcount.reasons.unq')}</p>
+                  <p className="text-[11px] text-slate-400 mb-3">{tileSub(t, L.headUnq)}</p>
+                  <Bars rows={L.unqReasons.map(([r, n, h, rows]) => { const name = r || t('headcount.reasons.none'); return { key: r || 'none', label: `${name} · ${t('headcount.reasons.families', { n: h.families })}`, value: n, color: 'bg-slate-500', onClick: () => showLeads(`${t('headcount.reasons.unq')} — ${name}`, rows, t('enrollDash.def.unq')) }; })} total={L.unqualified} empty={t('headcount.reasons.noneUnq')} />
                   <div className="mt-5 space-y-2">
                     {L.lostAt.length > 0 && <Collapse title={t('enrollDash.lost.atStage')}><Bars rows={L.lostAt.map(([s, n]) => ({ key: s, label: stageName(s), value: n, color: 'bg-rose-300', onClick: () => showLeads(`${t('enrollDash.lost.atStage')} — ${stageName(s)}`, L.lost.filter((l) => l.stage === s), t('enrollDash.def.lostAt')) }))} total={L.n.lost} /></Collapse>}
                     {L.lostBySource.length > 0 && <Collapse title={t('enrollDash.lost.bySource')}><Bars rows={L.lostBySource.map(([s, n]) => ({ key: s, label: t(`platform.leads.sources.${s}`, s), value: n, color: 'bg-orange-400', onClick: () => showLeads(`${t('enrollDash.lost.bySource')} — ${t(`platform.leads.sources.${s}`, s)}`, L.lost.filter((l) => (l.source || 'OTHER') === s), t('enrollDash.def.lost')) }))} total={L.n.lost} /></Collapse>}
@@ -699,6 +730,15 @@ export default function EnrollmentDashboard() {
 
           {tab === 'visits' && (
             <div className="space-y-5">
+              <Panel title={t('headcount.visits.title')} icon={CalendarRange} accent="sky" hint={t('headcount.notes.appointed')}>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {[
+                    [t('headcount.visits.appointed'), L.B.appointed, 'text-sky-700', t('headcount.notes.appointed')],
+                    [t('headcount.visits.scheduled'), V, 'text-indigo-700', t('headcount.notes.scheduled', { n: V.visits })],
+                    [t('headcount.visits.visited'), L.B.visited, 'text-teal-700', t('headcount.notes.visited')],
+                  ].map(([label, h, c, sub]) => <Stat key={label} label={label} value={num(h.students)} tone={c} sub={`${tileSub(t, h)} — ${sub}`} onClick={() => showLeads(label, h.rows, sub)} />)}
+                </div>
+              </Panel>
               <VisitStaffPanel data={vm} error={vmError} branchName={branchName} t={t} />
               <VisitRatingsPanel s={RS} state={{ error: fbError }} branchName={branchName} t={t} onVisits={showVisits} />
             </div>
@@ -707,10 +747,9 @@ export default function EnrollmentDashboard() {
           {tab === 'enrolled' && (
             <div className="space-y-5">
               <Panel title={t('enrollDash.enrolled.title')} icon={UserCheck} accent="emerald" hint={t('enrollDash.enrolled.hint')}>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-6">
                   <Stat label={t('enrollDash.enrolled.students')} value={num(R.students)} tone="text-emerald-700" sub={t('enrollDash.def.rStudents')} onClick={() => showLeads(t('enrollDash.enrolled.students'), R.files, t('enrollDash.def.rStudents'))} />
                   <Stat label={t('enrollDash.enrolled.families')} value={num(R.families)} tone="text-teal-700" sub={t('enrollDash.def.rFamilies')} onClick={() => showLeads(t('enrollDash.enrolled.families'), R.files, t('enrollDash.def.rFamilies'))} />
-                  <Stat label={t('enrollDash.enrolled.files')} value={num(R.files.length)} sub={t('enrollDash.def.rFiles')} onClick={() => showLeads(t('enrollDash.enrolled.files'), R.files, t('enrollDash.def.rFiles'))} />
                   <Stat label={t('enrollDash.enrolled.inPeriod')} value={num(R.inPeriod.length)} tone="text-indigo-700" sub={t('enrollDash.enrolled.inPeriodSub', R.inPeriodHead)} onClick={() => showLeads(t('enrollDash.enrolled.inPeriod'), R.inPeriod, t('enrollDash.def.inPeriod'))} />
                 </div>
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -728,11 +767,11 @@ export default function EnrollmentDashboard() {
               <Panel title={t('enrollDash.docs.title')} icon={ListOrdered} accent="amber" hint={t('enrollDash.docs.hint')}>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-5">
                   <Stat label={t('enrollDash.docs.students')} value={num(R.docsStudents)} tone="text-amber-700" sub={t('enrollDash.docs.studentsSub')} onClick={() => showLeads(t('enrollDash.docs.students'), R.docsFiles, t('enrollDash.docs.studentsSub'), Object.fromEntries(R.docsFiles.map((l) => [l.id, `${t('platform.leads.docsMissing')}: ${missingDocs(l).map((k) => t(`platform.leads.docs.${k}`)).join('، ')}`])))} />
-                  <Stat label={t('enrollDash.docs.files')} value={num(R.docsFiles.length)} sub={t('enrollDash.docs.filesSub', { total: R.files.length })} onClick={() => showLeads(t('enrollDash.docs.files'), R.docsFiles, t('enrollDash.docs.filesSub', { total: R.files.length }))} />
-                  <Stat label={t('enrollDash.docs.complete')} value={num(R.files.length - R.docsFiles.length)} tone="text-emerald-700" sub={t('enrollDash.docs.completeSub')} onClick={() => showLeads(t('enrollDash.docs.complete'), R.files.filter((l) => !docsIncomplete(l)), t('enrollDash.docs.completeSub'))} />
+                  <Stat label={t('enrollDash.docs.files')} value={num(headOf(R.docsFiles).families)} sub={t('enrollDash.docs.filesSub', { total: R.families })} onClick={() => showLeads(t('enrollDash.docs.files'), R.docsFiles, t('enrollDash.docs.filesSub', { total: R.families }))} />
+                  <Stat label={t('enrollDash.docs.complete')} value={num(headOf(R.files.filter((l) => !docsIncomplete(l))).families)} tone="text-emerald-700" sub={t('enrollDash.docs.completeSub')} onClick={() => showLeads(t('enrollDash.docs.complete'), R.files.filter((l) => !docsIncomplete(l)), t('enrollDash.docs.completeSub'))} />
                 </div>
                 <p className="text-xs font-bold text-slate-500 mb-3">{t('enrollDash.docs.byType')}</p>
-                <Bars rows={R.docsByType.map(([k, list]) => ({ key: k, label: t(`platform.leads.docs.${k}`), value: list.length, color: 'bg-amber-500', onClick: () => showLeads(`${t('enrollDash.docs.missing')}: ${t(`platform.leads.docs.${k}`)}`, list, t('enrollDash.docs.byType')) }))} total={R.files.length} empty={t('enrollDash.docs.allIn')} />
+                <Bars rows={R.docsByType.map(([k, list]) => ({ key: k, label: t(`platform.leads.docs.${k}`), value: cnt(list), color: 'bg-amber-500', onClick: () => showLeads(`${t('enrollDash.docs.missing')}: ${t(`platform.leads.docs.${k}`)}`, list, t('enrollDash.docs.byType')) }))} total={R.students} empty={t('enrollDash.docs.allIn')} />
               </Panel>
               <Panel title={t('enrollDash.students.title')} icon={GraduationCap} accent="teal" hint={t('enrollDash.students.hint')}>
                 <p className="text-4xl font-extrabold text-slate-900 tabular-nums mb-1">{num(stu.total)}<span className="text-sm font-normal text-slate-400 ms-2">{t('enrollDash.students.unit')}</span></p>
@@ -749,7 +788,7 @@ export default function EnrollmentDashboard() {
             <Panel title={t('enrollDash.cs.title')} icon={Headset} accent="sky" hint={t('enrollDash.cs.hint')}>
               {perfError ? <p className="text-sm text-rose-600 py-4 text-center">{perfError}</p>
                 : !perf ? <div className="py-8 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
-                  : !perf.staff.length ? <p className="text-sm text-slate-400 py-4 text-center">{t('enrollDash.cs.empty')}</p> : <CsTable staff={perf.staff} t={t} onDrill={showStaff} />}
+                  : !perf.staff.length ? <p className="text-sm text-slate-400 py-4 text-center">{t('enrollDash.cs.empty')}</p> : <><p className="text-[11px] text-slate-400 mb-2">{t('headcount.csHint')}</p><CsTable staff={perf.staff} t={t} onDrill={showStaff} heads={staffHeads} /></>}
             </Panel>
           )}
 

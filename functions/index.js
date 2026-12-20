@@ -5277,10 +5277,10 @@ exports.deleteLeaveRequest = onCall(async (request) => {
 });
 
 // --- New customers / enrollment follow-up (العملاء الجدد) --------------------
-const LEAD_SOURCES = ["CALL_CENTER", "WHATSAPP", "WALK_IN", "WEBSITE", "CAMPAIGN", "META", "REFERRAL", "OTHER"];
+const LEAD_SOURCES = ["CALL_CENTER", "WHATSAPP", "WALK_IN", "WEBSITE", "CAMPAIGN", "META", "REFERRAL", "GROUP", "OTHER"];
 const normalizePhone = (p) => toIntlNumber(p);
 // What the family registers for; mirrored in src/config/platform.js.
-const ENROLL_FOR_LABELS = { TERM2: "تسجيل للترم الثاني", NEXT_YEAR: "تسجيل للعام الدراسي الجديد" };
+const ENROLL_FOR_LABELS = { CURRENT_YEAR: "تسجيل للعام الحالي", TERM2: "تسجيل للترم الثاني", NEXT_YEAR: "تسجيل للعام الدراسي الجديد" };
 
 // The students typed on a public form. The ID number and the previous school are required.
 function publicStudents(raw) {
@@ -5757,7 +5757,7 @@ exports.listBranchLeadVisits = onCall(async (request) => {
         tourGuideSkip: v.tourGuideSkip?.reason ? { reason: v.tourGuideSkip.reason, byName: v.tourGuideSkip.byName || "" } : null,
         admissionTest: v.admissionTest ? { taken: v.admissionTest.taken === true, byName: v.admissionTest.byName || "", at: ms(v.admissionTest.at), names: v.admissionTest.names || [] } : null,
         walkIn: v.walkIn === true, flow: visitFlowModule.flowOut(v), tourGuide: v.tourGuide || "", academicSkipped: v.academicSkipped ? { byName: v.academicSkipped.byName || "" } : null,
-        can: { override: canOverrideVisit(u), manage: flowManager(u, v.branch), academic: platform || v.flow?.tracks?.academic?.userId === uid || (u.isPrincipal === true && coversBranch(u, v.branch)), admin: platform || v.flow?.tracks?.admin?.userId === uid || (u.isPrincipal === true && coversBranch(u, v.branch)), accounting: hasPage(u, "accounting") || v.flow?.tracks?.accounting?.userId === uid },
+        can: { override: canOverrideVisit(u), manage: flowManager(u, v.branch), academic: platform || v.flow?.tracks?.academic?.userId === uid || visitFlowModule.alsoOf(v.flow).some((x) => x.userId === uid) || (u.isPrincipal === true && coversBranch(u, v.branch)), admin: platform || v.flow?.tracks?.admin?.userId === uid || (u.isPrincipal === true && coversBranch(u, v.branch)), accounting: hasPage(u, "accounting") || v.flow?.tracks?.accounting?.userId === uid },
         id: v.id, leadId: platform ? v.leadId : null, leadCode: v.leadCode || "", type: v.type, at: ms(v.at), dayKey: v.dayKey, branch: v.branch,
         status: v.status, parentName: v.parentName || "", phone: v.phone || "", students: v.students || "", host: v.host || "", notes: v.notes || "",
         source: v.source || "", assignedToName: v.assignedToName || "", enrollFor: v.enrollFor || "", arrivedAt: ms(v.arrivedAt), arrivedByName: v.arrivedByName || "",

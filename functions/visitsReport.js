@@ -33,7 +33,7 @@ const LIST_MAX = 40;
 const SCHEDULED = ["SCHEDULED", "CONFIRMED"]; // booked and expected (REQUESTED = waiting for the school's confirmation)
 const RATING_AR = { EXCELLENT: "ممتاز", GOOD: "جيد", FAIR: "مقبول", WEAK: "يحتاج دعماً", ABSENT: "لم يحضر" };
 const INTEREST_AR = { HIGH: "مهتم جداً", MEDIUM: "مهتم", HESITANT: "متردد", LOW: "لا يرغب" };
-const STAGE_AR = { INQUIRY: "استفسار", QUALIFIED: "مؤهل", VISIT_BOOKED: "زيارة محجوزة", VISITED: "تمت الزيارة", TEST: "اختبار القبول", RESULT: "نتيجة الاختبار", DOCUMENTS: "المستندات", PAYMENT: "الرسوم", ENROLLED: "تم التسجيل" };
+const STAGE_AR = { INQUIRY: "استفسار", QUALIFIED: "تم التواصل", VISIT_BOOKED: "زيارة محجوزة", VISITED: "تمت الزيارة", TEST: "اختبار القبول", RESULT: "نتيجة الاختبار", DOCUMENTS: "المستندات", PAYMENT: "الرسوم", ENROLLED: "تم التسجيل" };
 const SIDE_AR = { POSTPONED: "مؤجل", LOST: "لم يسجل (مفقود)", UNQUALIFIED: "غير مؤهل", WAITLIST: "قائمة انتظار" };
 const PAY_REASON_AR = { FEE_INQUIRY: "الاستفسار عن الرسوم", EXAM_FEE: "سداد رسوم الاختبار", SEAT_BOOKING: "حجز مقعد", PARTIAL_PAYMENT: "سداد رسوم جزئي", FULL_PAYMENT: "سداد رسوم كلي", EXCEPTION: "استثناء" };
 const VISITED_MAX = 200;

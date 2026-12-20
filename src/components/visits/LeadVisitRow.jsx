@@ -129,7 +129,7 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, s
             {FLOW_TRACKS.filter((tr) => flow.tracks?.[tr]).map((tr) => {
               const st = trackState(flow.tracks[tr]);
               const Icon = tr === 'academic' ? GraduationCap : tr === 'accounting' ? Calculator : Briefcase;
-              return <span key={tr} className={`px-2 py-0.5 rounded-md border inline-flex items-center gap-1 ${st === 'DONE' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : st === 'ACK' ? 'bg-sky-50 border-sky-200 text-sky-700' : 'bg-amber-50 border-amber-200 text-amber-700'}`}><Icon className="w-3 h-3" />{flow.tracks[tr].userName} · {t(`branchVisits.flow.state.${st}`)}</span>;
+              return <span key={tr} className={`px-2 py-0.5 rounded-md border inline-flex items-center gap-1 ${st === 'DONE' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : st === 'ACK' ? 'bg-sky-50 border-sky-200 text-sky-700' : 'bg-amber-50 border-amber-200 text-amber-700'}`}><Icon className="w-3 h-3" />{[flow.tracks[tr].userName, ...(tr === 'academic' ? (flow.tracks[tr].also || []).map((a) => a.userName) : [])].filter(Boolean).join('، ')} · {t(`branchVisits.flow.state.${st}`)}</span>;
             })}
           </p>
         )}

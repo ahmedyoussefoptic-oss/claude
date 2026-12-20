@@ -24,5 +24,7 @@ export const trackState = (x) => (!x ? 'NONE' : x.doneAt ? 'DONE' : x.ackAt ? 'A
 export const allTracksDone = (flow) => !!flow?.reason && requiredTracks(flow).every((t) => flow.tracks?.[t]?.doneAt && flow.tracks[t].userId);
 // The officers whose meeting with the family has started (receipt confirmed) and is not finished: the family is «في المقابلة الآن».
 // Works on the raw visit (Timestamps) and on listBranchLeadVisits' output (milliseconds).
-export const officersInMeeting = (flow) => FLOW_TRACKS.filter((t) => flow?.tracks?.[t]?.ackAt && !flow.tracks[t].doneAt).map((t) => flow.tracks[t].userName).filter(Boolean);
+// The extra academic officers of the academic meeting (who confirmed receipt) are in it too.
+export const officersInMeeting = (flow) => FLOW_TRACKS.filter((t) => flow?.tracks?.[t]?.ackAt && !flow.tracks[t].doneAt)
+  .flatMap((t) => [flow.tracks[t].userName, ...(t === 'academic' ? (flow.tracks[t].also || []).filter((a) => a.ackAt).map((a) => a.userName) : [])]).filter(Boolean);
 export const inMeetingNow = (flow) => FLOW_TRACKS.some((t) => flow?.tracks?.[t]?.ackAt && !flow.tracks[t].doneAt);

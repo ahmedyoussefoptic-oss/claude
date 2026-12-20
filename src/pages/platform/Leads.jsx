@@ -7,6 +7,8 @@ import { format, isThisWeek, isThisMonth } from 'date-fns';
 import { db } from '../../config/firebase';
 import { useBranches, useDepartments } from '../../hooks/useOrgData';
 import { schoolStageOf, studentSearchText, studentCount as cnt } from '../../utils/leadStudents';
+import { headOf, scheduledVisits } from '../../utils/leadCounts';
+import HeadcountPanel from '../../components/platform/HeadcountPanel';
 import { useSlaSettings } from '../../utils/businessTime';
 import { LEAD_STAGES, LEAD_SOURCES, INTEREST_STYLES, STAGE_COLORS, SIDE_STYLES, SPECIAL_ED_STYLE, usePlatformSettings, branchLabel, isSpecialLead, ENROLL_FOR, ENROLL_FOR_STYLES, INTEREST_KEYS, interestOf, useSavedJoinLinks, matchesJoinLink, joinLinkName } from '../../config/platform';
 import { Tile, Pill, btn } from '../../components/platform/ui';
@@ -129,13 +131,17 @@ export default function Leads() {
     const isLost = (l) => l.stage !== 'ENROLLED' && l.sideStatus === 'LOST';
     return {
       total: cnt(filtered),
-      files: filtered.length,
-      families: new Set(filtered.map((l) => l.phone || l.id)).size,
+      heads: {
+        total: headOf(filtered), open: headOf(filtered.filter(leadOpen)), waitlist: headOf(filtered.filter((l) => leadOpen(l) && l.sideStatus === 'WAITLIST')),
+        enrolled: headOf(filtered.filter((l) => l.stage === 'ENROLLED')), lost: headOf(filtered.filter(isLost)),
+        currentYear: headOf(baseFiltered.filter((l) => l.enrollFor === 'CURRENT_YEAR')), term2: headOf(baseFiltered.filter((l) => l.enrollFor === 'TERM2')), nextYear: headOf(baseFiltered.filter((l) => l.enrollFor === 'NEXT_YEAR')),
+      },
       open: cnt(filtered.filter(leadOpen)),
       waitlist: cnt(filtered.filter((l) => leadOpen(l) && l.sideStatus === 'WAITLIST')),
       enrolled: cnt(filtered.filter((l) => l.stage === 'ENROLLED')),
       lost: cnt(filtered.filter(isLost)),
       unqualified: cnt(filtered.filter((l) => l.stage !== 'ENROLLED' && l.sideStatus === 'UNQUALIFIED')),
+      currentYear: cnt(baseFiltered.filter((l) => l.enrollFor === 'CURRENT_YEAR')),
       term2: cnt(baseFiltered.filter((l) => l.enrollFor === 'TERM2')),
       nextYear: cnt(baseFiltered.filter((l) => l.enrollFor === 'NEXT_YEAR')),
       noEnrollFor: cnt(baseFiltered.filter((l) => !l.enrollFor)),
@@ -211,6 +217,7 @@ export default function Leads() {
       />
 
       <LeadsOverview c={overview} quick={quick} enrollFor={enrollFor} onPick={setQuick} onEnroll={setEnrollFor} />
+      <HeadcountPanel leads={filtered} sched={scheduledVisits(filtered, upcoming, Object.values(upcoming))} collapsible defaultOpen={false} />
 
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
         <Tile label={t('platform.leads.statOpen')} value={stats.open} icon={UserPlus} onClick={() => setQuick('OPEN')} active={quick === 'OPEN'} />

@@ -3,9 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { httpsCallable } from 'firebase/functions';
 import { FileDown, Loader2 } from 'lucide-react';
 import { functions } from '../../config/firebase';
-import { LEAD_STAGES, LOSS_REASONS, STAGE_COLORS, ENROLL_FOR } from '../../config/platform';
+import { LEAD_STAGES, STAGE_COLORS, ENROLL_FOR } from '../../config/platform';
 import { reached, leadOpen, stageOverdue, followUpOverdue, docsIncomplete, missingDocs, tsMs } from './leadUtils';
 import { btn } from './ui';
+import HeadcountPanel from './HeadcountPanel';
+import { breakdown, headOf, headcountRows, studentsIn, isLost, isUnqualified, groupHead, reasonKey } from '../../utils/leadCounts';
 
 const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '—');
 const avg = (list) => (list.length ? list.reduce((s, v) => s + v, 0) / list.length : null);
@@ -14,8 +16,11 @@ const avg = (list) => (list.length ? list.reduce((s, v) => s + v, 0) / list.leng
 // times, loss reasons, sources, staff and seats.
 export default function LeadsReport({ leads, settings, slaCfg, branchName }) {
   const { t } = useTranslation();
+  // Counted in students, with the customers (families) beside them — see utils/leadCounts.js.
+  const S = (list) => list.reduce((a, l) => a + studentsIn(l), 0);
   const enrolled = leads.filter((l) => l.stage === 'ENROLLED');
-  const lost = leads.filter((l) => l.sideStatus === 'LOST');
+  const lost = leads.filter(isLost);
+  const unq = leads.filter(isUnqualified);
   const open = leads.filter(leadOpen);
   // Registered, with documents still missing.
   const docsOpen = enrolled.filter(docsIncomplete);
@@ -23,19 +28,23 @@ export default function LeadsReport({ leads, settings, slaCfg, branchName }) {
   const overdue = open.filter((l) => stageOverdue(l, settings, slaCfg) || followUpOverdue(l));
   const firstResp = leads.filter((l) => l.firstResponseAt).map((l) => (tsMs(l.firstResponseAt) - tsMs(l.createdAt)) / 3600e3);
   const journey = enrolled.filter((l) => l.enrolledAt).map((l) => (tsMs(l.enrolledAt) - tsMs(l.createdAt)) / 86400e3);
-  const funnel = LEAD_STAGES.map((s) => ({ s, n: leads.filter((l) => reached(l, s)).length }));
+  const funnel = LEAD_STAGES.map((s) => ({ s, n: S(leads.filter((l) => reached(l, s))) }));
   const maxN = Math.max(1, funnel[0]?.n || 0);
-  const lossRows = LOSS_REASONS.map((r) => [r, lost.filter((l) => l.sideReason === r).length]).filter(([, n]) => n);
+  const lossRows = groupHead(lost, reasonKey);
+  const unqRows = groupHead(unq, reasonKey);
   const group = (key) => {
     const m = {};
     leads.forEach((l) => {
       const k = key(l) || '—';
-      m[k] = m[k] || { total: 0, enrolled: 0, lost: 0, overdue: 0 };
-      m[k].total++;
-      if (l.stage === 'ENROLLED') m[k].enrolled++;
-      if (l.sideStatus === 'LOST') m[k].lost++;
-      if (leadOpen(l) && (stageOverdue(l, settings, slaCfg) || followUpOverdue(l))) m[k].overdue++;
+      m[k] = m[k] || { total: 0, enrolled: 0, lost: 0, overdue: 0, rows: [] };
+      const w = studentsIn(l);
+      m[k].rows.push(l);
+      m[k].total += w;
+      if (l.stage === 'ENROLLED') m[k].enrolled += w;
+      if (isLost(l)) m[k].lost += w;
+      if (leadOpen(l) && (stageOverdue(l, settings, slaCfg) || followUpOverdue(l))) m[k].overdue += w;
     });
+    Object.values(m).forEach((v) => { v.families = headOf(v.rows).families; });
     return Object.entries(m).sort((a, b) => b[1].total - a[1].total);
   };
   const bySource = group((l) => l.source);
@@ -48,7 +57,7 @@ export default function LeadsReport({ leads, settings, slaCfg, branchName }) {
   const byEnrollFor = group((l) => l.enrollFor || 'NONE');
   const branchEnroll = byBranch.map(([b, v]) => [b, v.total, enrollKeys.map((k) => {
     const list = leads.filter((l) => (l.branch || '—') === b && (l.enrollFor || 'NONE') === k);
-    return { total: list.length, enrolled: list.filter((l) => l.stage === 'ENROLLED').length };
+    return { total: S(list), enrolled: S(list.filter((l) => l.stage === 'ENROLLED')) };
   })]);
 
   // Seats: enrolled students per branch+grade vs capacity in settings.
@@ -79,7 +88,7 @@ export default function LeadsReport({ leads, settings, slaCfg, branchName }) {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(leads.map((l) => ({
       [t('platform.code')]: l.code, [t('platform.leads.form.parentName')]: l.parentName, [t('platform.leads.form.phone')]: `0${String(l.phone).slice(3)}`, [t('join.emailShort')]: l.email || '',
-      [t('platform.leads.form.students')]: (l.students || []).map((s) => `${s.name} ${s.grade}`).join('، '), [t('common.branch')]: branchName(l.branch), [t('platform.enrollFor.title')]: enrollLabel(l.enrollFor || 'NONE'),
+      [t('platform.leads.form.students')]: (l.students || []).map((s) => `${s.name} ${s.grade}`).join('، '), [t('headcount.col.students')]: studentsIn(l), [t('common.branch')]: branchName(l.branch), [t('platform.enrollFor.title')]: enrollLabel(l.enrollFor || 'NONE'),
       [t('platform.leads.form.source')]: t(`platform.leads.sources.${l.source}`, l.source), [t('join.heardFrom')]: heardLabel(l), [t('platform.leads.stage')]: t(`platform.leads.stages.${l.stage}`),
       [t('platform.leads.sideTitle')]: l.sideStatus ? t(`platform.leads.side.${l.sideStatus}`) : '', [t('platform.leads.form.assignedTo')]: l.assignedToName || '',
       ...(l.stage === 'ENROLLED' ? { [t('platform.leads.docsMissing')]: docsText(l) || t('platform.leads.docsComplete') } : {}),
@@ -87,6 +96,10 @@ export default function LeadsReport({ leads, settings, slaCfg, branchName }) {
       [t('platform.createdAt')]: l.createdAt?.toDate ? l.createdAt.toDate().toISOString().slice(0, 10) : '',
       ...(counts ? Object.fromEntries(COLS.map((k) => [t(`platform.leads.contacts.${k}`), (counts[l.id] || none)[k]])) : {}),
     }))), 'Leads');
+    const { main, extra } = headcountRows(t, breakdown(leads));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([...main, ...extra].map((r) => ({
+      [t('headcount.col.item')]: r.label, [t('headcount.col.families')]: r.families, [t('headcount.col.students')]: r.students, [t('headcount.col.note')]: r.note,
+    }))), 'Headcount');
     XLSX.writeFile(wb, 'leads.xlsx');
   };
 
@@ -98,7 +111,7 @@ export default function LeadsReport({ leads, settings, slaCfg, branchName }) {
       <table className="w-full text-sm">
         <thead><tr className="border-b border-slate-100"><th className={th}>{label}</th><th className={th}>{t('platform.leads.report.total')}</th><th className={th}>{t('platform.leads.stages.ENROLLED')}</th><th className={th}>{t('platform.leads.report.conversion')}</th><th className={th}>{t('platform.leads.side.LOST')}</th><th className={th}>{t('platform.leads.report.overdue')}</th></tr></thead>
         <tbody>{rows.map(([k, v]) => (
-          <tr key={k} className="border-b border-slate-50"><td className="py-2 px-2 text-slate-800">{k}</td><td className={td}>{v.total}</td><td className={`${td} text-emerald-700`}>{v.enrolled}</td><td className={td}>{pct(v.enrolled, v.total)}</td><td className={`${td} text-rose-600`}>{v.lost}</td><td className={`${td} text-amber-700`}>{v.overdue}</td></tr>
+          <tr key={k} className="border-b border-slate-50"><td className="py-2 px-2 text-slate-800">{k}</td><td className={td}>{v.total}<span className="block text-[10px] text-slate-400">{t('headcount.reasons.families', { n: v.families })}</span></td><td className={`${td} text-emerald-700`}>{v.enrolled}</td><td className={td}>{pct(v.enrolled, v.total)}</td><td className={`${td} text-rose-600`}>{v.lost}</td><td className={`${td} text-amber-700`}>{v.overdue}</td></tr>
         ))}</tbody>
       </table>
     </section>
@@ -109,17 +122,18 @@ export default function LeadsReport({ leads, settings, slaCfg, branchName }) {
       <div className="flex justify-end"><button onClick={exportExcel} className={btn.ghost}><FileDown className="w-4 h-4" />{t('platform.exportExcel')}</button></div>
       <div className="grid grid-cols-2 lg:grid-cols-7 gap-3">
         {[
-          [t('platform.leads.report.total'), leads.length, ''],
-          [t('platform.leads.stages.ENROLLED'), enrolled.length, 'text-emerald-700'],
-          [t('platform.leads.report.conversion'), pct(enrolled.length, leads.length), 'text-emerald-700'],
+          [t('platform.leads.report.total'), S(leads), '', t('headcount.tileSub', { families: headOf(leads).families })],
+          [t('platform.leads.stages.ENROLLED'), S(enrolled), 'text-emerald-700', t('headcount.tileSub', { families: headOf(enrolled).families })],
+          [t('platform.leads.report.conversion'), pct(S(enrolled), S(leads)), 'text-emerald-700'],
           [t('platform.leads.report.firstResponse'), firstResp.length ? t('platform.hours', { n: avg(firstResp).toFixed(1) }) : '—', 'text-sky-700'],
           [t('platform.leads.report.journey'), journey.length ? t('platform.days', { n: avg(journey).toFixed(1) }) : '—', 'text-indigo-700'],
-          [t('platform.leads.report.overdue'), overdue.length, 'text-rose-600'],
+          [t('platform.leads.report.overdue'), S(overdue), 'text-rose-600', t('headcount.tileSub', { families: headOf(overdue).families })],
           [t('platform.leads.docsMissingKpi'), `${docsOpen.length} / ${enrolled.length}`, 'text-amber-700'],
-        ].map(([label, value, tone]) => (
-          <div key={label} className="bg-white border border-slate-100 rounded-2xl p-4"><p className="text-xs text-slate-500">{label}</p><p className={`text-2xl font-bold mt-1 ${tone}`}>{value}</p></div>
+        ].map(([label, value, tone, sub]) => (
+          <div key={label} className="bg-white border border-slate-100 rounded-2xl p-4"><p className="text-xs text-slate-500">{label}</p><p className={`text-2xl font-bold mt-1 ${tone}`}>{value}</p>{sub && <p className="text-[11px] text-slate-400 mt-0.5">{sub}</p>}</div>
         ))}
       </div>
+      <HeadcountPanel leads={leads} />
 
       {docsOpen.length > 0 && (
         <section className="border border-amber-200 bg-amber-50/40 rounded-2xl p-4 overflow-x-auto">
@@ -196,10 +210,15 @@ export default function LeadsReport({ leads, settings, slaCfg, branchName }) {
         {table(t('platform.leads.report.byBranch'), byBranch.map(([k, v]) => [branchName(k), v]), t('common.branch'))}
         {table(t('platform.leads.report.byStaff'), byStaff, t('platform.leads.form.assignedTo'))}
         <section className="border border-slate-100 rounded-2xl p-4">
-          <h3 className="font-bold text-slate-800 mb-2">{t('platform.leads.report.lossReasons')}</h3>
-          {lossRows.length === 0 ? <p className="text-sm text-slate-400">—</p> : (
-            <ul className="text-sm space-y-1">{lossRows.map(([r, n]) => <li key={r} className="flex justify-between border-b border-slate-50 py-1"><span>{t(`platform.leads.loss.${r}`)}</span><span>{n} ({pct(n, lost.length)})</span></li>)}</ul>
-          )}
+          {[[t('headcount.reasons.lost'), lossRows, lost, (r) => (r ? t(`platform.leads.loss.${r}`, r) : t('enrollDash.lost.noReason'))], [t('headcount.reasons.unq'), unqRows, unq, (r) => r || t('headcount.reasons.none')]].map(([title, rows, all, name], i) => (
+            <div key={title} className={i ? 'mt-5' : ''}>
+              <h3 className="font-bold text-slate-800">{title}</h3>
+              <p className="text-[11px] text-slate-400 mb-2">{t('headcount.pair', headOf(all))}</p>
+              {rows.length === 0 ? <p className="text-sm text-slate-400">—</p> : (
+                <ul className="text-sm space-y-1">{rows.map(([r, h]) => <li key={r || 'none'} className="flex justify-between gap-3 border-b border-slate-50 py-1"><span>{name(r)}</span><span className="tabular-nums whitespace-nowrap">{t('headcount.pair', h)} ({pct(h.students, S(all))})</span></li>)}</ul>
+              )}
+            </div>
+          ))}
         </section>
       </div>
 

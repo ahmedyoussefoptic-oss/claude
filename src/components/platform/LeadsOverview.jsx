@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Users, FolderOpen, Hourglass, GraduationCap, UserMinus, CalendarRange, CalendarPlus } from 'lucide-react';
+import { Users, FolderOpen, Hourglass, GraduationCap, UserMinus, CalendarRange, CalendarPlus, CalendarCheck } from 'lucide-react';
 
 // A raised, glossy tile: a coloured slab with a darker "edge" under it, a gloss
 // across the top, the icon on a lifted disc and a big ghost icon behind the
@@ -39,23 +39,26 @@ const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '0%');
 export default function LeadsOverview({ c, quick, enrollFor, onPick, onEnroll }) {
   const { t } = useTranslation();
   const k = (key, vars) => t(`platform.leads.overview.${key}`, vars);
+  const fam = (key) => t('headcount.tileSub', { families: c.heads[key].families });
   return (
     <div>
-      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-4 pb-2">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pb-2">
         <Tile3D label={k('total')} value={c.total} icon={Users} from="#6366f1" to="#4338ca" edge="#312e81" glow="rgba(67,56,202,.45)" onClick={() => { onPick('ALL'); onEnroll(''); }} active={quick === 'ALL' && !enrollFor}
-          sub={k('totalSub', { families: c.families, files: c.files })} title={k('totalHint')} />
+          sub={fam('total')} title={k('totalHint')} />
         <Tile3D label={k('open')} value={c.open} icon={FolderOpen} from="#38bdf8" to="#0369a1" edge="#075985" glow="rgba(3,105,161,.45)" onClick={() => onPick('OPEN')} active={quick === 'OPEN'}
-          sub={k('openSub', { n: c.waitlist })} title={k('openHint')} />
+          sub={`${fam('open')} · ${k('openSub', { n: c.waitlist })}`} title={k('openHint')} />
         <Tile3D label={k('waitlist')} value={c.waitlist} icon={Hourglass} from="#a78bfa" to="#6d28d9" edge="#4c1d95" glow="rgba(109,40,217,.45)" onClick={() => onPick('WAITLIST')} active={quick === 'WAITLIST'}
-          sub={k('waitlistSub')} title={k('waitlistHint')} />
+          sub={`${fam('waitlist')} · ${k('waitlistSub')}`} title={k('waitlistHint')} />
         <Tile3D label={k('enrolled')} value={c.enrolled} icon={GraduationCap} from="#34d399" to="#047857" edge="#065f46" glow="rgba(4,120,87,.45)" onClick={() => onPick('ENROLLED')} active={quick === 'ENROLLED'}
-          sub={k('rateSub', { p: pct(c.enrolled, c.total) })} title={k('enrolledHint')} />
+          sub={`${fam('enrolled')} · ${k('rateSub', { p: pct(c.enrolled, c.total) })}`} title={k('enrolledHint')} />
         <Tile3D label={k('lost')} value={c.lost} icon={UserMinus} from="#fb7185" to="#be123c" edge="#881337" glow="rgba(190,18,60,.45)" onClick={() => onPick('LOST')} active={quick === 'LOST'}
-          sub={k('rateSub', { p: pct(c.lost, c.total) })} title={k('lostHint')} />
+          sub={`${fam('lost')} · ${k('rateSub', { p: pct(c.lost, c.total) })}`} title={k('lostHint')} />
+        <Tile3D label={t('platform.enrollFor.CURRENT_YEAR')} value={c.currentYear} icon={CalendarCheck} from="#38bdf8" to="#0e7490" edge="#164e63" glow="rgba(14,116,144,.45)" onClick={() => onEnroll(enrollFor === 'CURRENT_YEAR' ? '' : 'CURRENT_YEAR')} active={enrollFor === 'CURRENT_YEAR'}
+          sub={`${fam('currentYear')} · ${k('forSub', { p: pct(c.currentYear, c.total) })}`} title={k('forHint')} />
         <Tile3D label={t('platform.enrollFor.TERM2')} value={c.term2} icon={CalendarRange} from="#fbbf24" to="#b45309" edge="#78350f" glow="rgba(180,83,9,.45)" onClick={() => onEnroll(enrollFor === 'TERM2' ? '' : 'TERM2')} active={enrollFor === 'TERM2'}
-          sub={k('forSub', { p: pct(c.term2, c.total) })} title={k('forHint')} />
+          sub={`${fam('term2')} · ${k('forSub', { p: pct(c.term2, c.total) })}`} title={k('forHint')} />
         <Tile3D label={t('platform.enrollFor.NEXT_YEAR')} value={c.nextYear} icon={CalendarPlus} from="#2dd4bf" to="#0f766e" edge="#134e4a" glow="rgba(15,118,110,.45)" onClick={() => onEnroll(enrollFor === 'NEXT_YEAR' ? '' : 'NEXT_YEAR')} active={enrollFor === 'NEXT_YEAR'}
-          sub={k('forSub', { p: pct(c.nextYear, c.total) })} title={k('forHint')} />
+          sub={`${fam('nextYear')} · ${k('forSub', { p: pct(c.nextYear, c.total) })}`} title={k('forHint')} />
       </div>
       <p className="text-[11px] text-slate-400 mt-2">{k('reconcile', { total: c.total, open: c.open, enrolled: c.enrolled, lost: c.lost, unq: c.unqualified, none: c.noEnrollFor })}</p>
     </div>

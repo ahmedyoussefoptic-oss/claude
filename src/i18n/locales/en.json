@@ -165,19 +165,19 @@
     "allAssigned": "Every complaint has an owner",
     "leads": {
       "title": "New customers",
-      "subtitle": "New enrolment files: follow-ups, visits and which customer-service agent follows each file",
+      "subtitle": "New customers in students (customers/families under each figure): follow-ups, visits and who follows each customer",
       "openAll": "Open new customers",
-      "open": "Open files",
-      "newToday": "New today",
+      "open": "Students being followed up",
+      "newToday": "New students today",
       "newWeekSub": "Last 7 days: {{n}}",
-      "dueToday": "Follow-ups today",
-      "overdue": "Overdue",
+      "dueToday": "Today's follow-ups (students)",
+      "overdue": "Late (students)",
       "visitsToday": "Visits today",
       "visitsSub": "Attended {{a}} · left {{r}}",
-      "unassigned": "No agent",
-      "noContact": "Not contacted",
+      "unassigned": "Unassigned (students)",
+      "noContact": "Not contacted (students)",
       "noContactSub": "No call or message yet",
-      "enrolledMonth": "Enrolled this month",
+      "enrolledMonth": "Students registered this month",
       "remindersTitle": "Today's reminders",
       "remindersHint": "Follow-ups due today and overdue ones from earlier days — open the file to log the follow-up",
       "noReminders": "No follow-ups today — every file is on schedule",
@@ -190,11 +190,11 @@
       "tomorrow": "Tomorrow",
       "todayN": "today {{n}}",
       "staffTitle": "Who follows up",
-      "staffHint": "Each agent's files, follow-ups and visits (by the agent on the file)",
+      "staffHint": "Each agent's figures in students: being followed up, follow-ups and visits (by the file's owner)",
       "noStaff": "No files yet",
       "unassignedName": "No agent",
-      "stagesTitle": "Open files by stage",
-      "sideNote": "plus {{n}} postponed or waitlisted",
+      "stagesTitle": "Students being followed up by stage",
+      "sideNote": "and {{n}} students postponed or on the waiting list",
       "col": {
         "agent": "Agent",
         "open": "Open",
@@ -1762,7 +1762,7 @@
       "visitorNotice": "Staff notice of a new customer at reception",
       "visitFeedback": "Parent thank-you and rating after the visit",
       "leadNoAnswerInquiry": "No-answer message — new enquiry",
-      "leadNoAnswerQualified": "No-answer message — qualified",
+      "leadNoAnswerQualified": "No-answer message — contacted",
       "enrollReport": "Registration follow-up report",
       "visitsDailyReport": "Branch visits report"
     },
@@ -1808,7 +1808,7 @@
     "clinicNoticeVars": "{{1}} student — {{2}} the subject (clinic visit / injury / health profile) — {{3}} branch — {{4}} the message (by the visit's decision: back to class / under observation / pick-up / hospital) — {{5}} the /health link. The message carries no medical detail. Plus the contact-the-branch button. Without it, the support or meeting notice template is used.",
     "visitorNoticeVars": "{{1}} the officer — {{2}} the subject (new-customer visit) — {{3}} branch — {{4}} the message (parent, students, reason for the visit and the meeting needed) — {{5}} the branch-visits page. Plus the contact-the-branch button. Sent to the academic or administrative officer when reception notifies them; never uses the parents' templates. If not set, the officer gets the in-system notice only.",
     "visitFeedbackVars": "{{1}} the student(s) — {{2}} the subject (your visit and rating) — {{3}} branch — {{4}} the thank-you text — {{5}} the rating page. Plus the contact-the-branch button. Sent to the parent automatically when a new customer's visit is ended; if not set it goes on the support or meetings notice template.",
-    "leadNoAnswerVars": "{{1}} the parent — {{2}} the student(s) — {{3}} the branch. Plus the contact-the-branch button. Sent with one click from a new customer's file when there is no answer: the enquiry template for files not yet qualified, the qualified one after that.",
+    "leadNoAnswerVars": "{{1}} the parent — {{2}} the student(s) — {{3}} the branch. Plus the contact-the-branch button. Sent with one click from a new customer's file when there is no answer: the enquiry template for files still at the enquiry stage, the contacted one after that.",
     "enrollReportVars": "{{1}} the period — {{2}} new customers and conversion — {{3}} the enrolled by branch — {{4}} customer-service activity — {{5}} link to the full report. No buttons.",
     "visitsReportVars": "{{1}} the day and date — {{2}} new registration customers' visits (came, did not come, closed, not closed) — {{3}} current students' parents' visits likewise — {{4}} the scheduled ones, the rating and the most responsive branches — {{5}} the full report link. No buttons."
   },
@@ -2036,7 +2036,16 @@
       },
       "autoFinished": "Your meeting is finished and the visit ended automatically (last meeting); the parent gets the thank-you and rating message when enabled.",
       "inMeeting": "In the meeting now",
-      "meetingSince": "for {{time}}"
+      "meetingSince": "for {{time}}",
+      "also": {
+        "title": "Additional academic officers",
+        "optional": " (optional)",
+        "pick": "Pick an academic officer",
+        "add": "Add and notify",
+        "remove": "Remove",
+        "acked": "Confirmed receipt {{time}}",
+        "hint": "One or more academic officers can join the same meeting. One comment is written and the meeting is finished once; everyone is counted in the meetings report."
+      }
     },
     "tourGuide": {
       "label": "School tour guide",
@@ -3107,7 +3116,7 @@
       },
       "stages": {
         "INQUIRY": "New inquiry",
-        "QUALIFIED": "Qualified",
+        "QUALIFIED": "Contacted",
         "VISIT_BOOKED": "Visit booked",
         "VISITED": "Visited",
         "TEST": "Admission test",
@@ -3155,6 +3164,7 @@
         "WEBSITE": "Website",
         "CAMPAIGN": "Ad campaign",
         "REFERRAL": "Parent referral",
+        "GROUP": "Group",
         "OTHER": "Other",
         "META": "Meta ads"
       },
@@ -3353,7 +3363,7 @@
         "confirm": "Send the no-answer WhatsApp (API) to {{name}}'s parent?\nWording: {{kind}}.",
         "kind": {
           "INQUIRY": "new enquiry",
-          "QUALIFIED": "qualified"
+          "QUALIFIED": "contacted"
         }
       },
       "enrolledConfirm": "This customer will be marked as enrolled and the follow-up file closed.",
@@ -3389,7 +3399,7 @@
         "rateSub": "{{p}} of the total",
         "forSub": "{{p}} of the total — click to filter",
         "forHint": "Files by «Registering for»",
-        "reconcile": "Total {{total}} = open {{open}} + enrolled {{enrolled}} + lost {{lost}} + unqualified {{unq}}. Files with no «Registering for»: {{none}}."
+        "reconcile": "By students: total {{total}} = open {{open}} + registered {{enrolled}} + lost {{lost}} + unqualified {{unq}}. With no registration type: {{none}}."
       },
       "upcomingVisits": "Upcoming visits follow-up",
       "interestSplit": {
@@ -3678,7 +3688,8 @@
       "byType": "By registration type",
       "byBranch": "Registration type per branch",
       "byBranchHint": "Files, with enrolled ones in brackets.",
-      "counts": "open {{open}} · enrolled {{enrolled}}"
+      "counts": "open {{open}} · enrolled {{enrolled}}",
+      "CURRENT_YEAR": "Registering for the current year"
     },
     "meta": {
       "title": "Meta ads connection",
@@ -4670,7 +4681,7 @@
       "byDay": "By day",
       "loggedSub": "Tasks {{t}} + new customers {{l}}",
       "answerRate": "Answer rate {{n}}%",
-      "leadsSub": "{{f}} files · WhatsApp {{w}}",
+      "leadsSub": "{{f}} families · {{s}} students · WhatsApp {{w}}",
       "bevSub": "Inbound {{i}} · Outbound {{o}}",
       "unmatchedShort": "phone-system name",
       "inactive": "Inactive",
@@ -4707,7 +4718,7 @@
           "noAnswer": "No answer",
           "unlogged": "Pressed, no result",
           "whatsapp": "WhatsApp",
-          "files": "Files"
+          "files": "Customers (families)"
         }
       }
     },
@@ -8096,12 +8107,13 @@
     },
     "leads": {
       "title": "New customers",
-      "customers": "Customers contacted",
+      "customers": "Customers reached (families)",
       "unlogged": "Calls with no result",
-      "newToday": "Arrived today",
-      "waiting": "Not contacted yet",
+      "newToday": "New customers today (families)",
+      "waiting": "Customers not contacted yet (families)",
       "none": "No contact with new customers recorded today.",
-      "note": "These calls are also in today's figures above. \"No result\" means the call button was pressed and nothing was written."
+      "note": "These calls are also in today's figures above. \"No result\" means the call button was pressed and nothing was written.",
+      "students": "{{n}} students"
     }
   },
   "callsReportSettings": {
@@ -8433,7 +8445,7 @@
     "enroll": {
       "title": "New customers by registration type",
       "hint": "Second term of this year, the new academic year, and not set. Click a card to filter the whole board by it.",
-      "unit": "customers",
+      "unit": "students",
       "open": "Open",
       "visited": "Visited",
       "enrolled": "Enrolled",
@@ -8581,7 +8593,7 @@
     },
     "sourcePath": {
       "title": "Sources and the registration path",
-      "hint": "For each source: how many files reached each real stage of the path (qualified, visit booked, visited, enrolled) and how many were lost. Click a number to see the files.",
+      "hint": "For each source: how many files reached each real stage of the path (contacted, visit booked, visited, enrolled) and how many were lost. Click a number to see the files.",
       "source": "Source",
       "visited": "Visited",
       "conv": "Enrolment rate",
@@ -8710,11 +8722,11 @@
       "hint": "Registered students whose documents are incomplete (ID, birth certificate, vaccinations, last certificate).",
       "students": "Students with missing documents",
       "studentsSub": "Students of registered files that have a missing document",
-      "files": "Files with missing documents",
-      "filesSub": "out of {{total}} registered files",
-      "complete": "Documents complete",
-      "completeSub": "Registered files with all documents in",
-      "byType": "Missing document (files)",
+      "files": "Customers (families) with missing documents",
+      "filesSub": "of {{total}} registered customers (families)",
+      "complete": "Customers (families) with all documents",
+      "completeSub": "Registered families whose documents are complete",
+      "byType": "Missing document (students)",
       "missing": "Missing",
       "allIn": "All documents are in."
     },
@@ -8745,8 +8757,8 @@
     "summary": "Summary",
     "registrationType": "Registration type",
     "conversionRate": "Conversion",
-    "line1": "New customers {{leads}} (open {{open}}, enrolled {{enrolled}}, lost {{lost}}) · conversion {{rate}}",
-    "line2": "Enrolled {{students}} students from {{families}} families: {{branches}}",
+    "line1": "New customers: {{families}} families — {{leads}} students ({{open}} prospects, {{enrolled}} registered, {{lost}} lost, {{unq}} unqualified) · conversion {{rate}}",
+    "line2": "Registered: {{students}} students from {{families}} families: {{branches}}",
     "line3": "Call attempts {{attempts}}, WhatsApp {{whatsapp}}, follow-ups late {{overdue}}, never contacted {{never}}",
     "line3None": "No customer-service data",
     "modal": {
@@ -9004,9 +9016,9 @@
     },
     "newLeads": {
       "name": "New customers",
-      "hint": "Students today, and the month's total students in the small line",
+      "hint": "Today's new students (big number) and from how many customers (families), plus the month in students and families",
       "label": "New students today",
-      "sub": "Month total {{n}} students"
+      "sub": "{{f}} families · month {{n}} students from {{fm}} families"
     },
     "followUps": {
       "name": "Today's follow-ups",
@@ -9016,9 +9028,9 @@
     },
     "enrolled": {
       "name": "Enrolled students",
-      "hint": "Enrolled this month (today in the small line)",
-      "label": "Enrolled (month)",
-      "sub": "today {{n}}"
+      "hint": "Students registered this month and from how many families, and today's",
+      "label": "Students registered this month",
+      "sub": "from {{f}} families · today {{n}}"
     },
     "leadVisits": {
       "name": "Branch visits by new customers",
@@ -9042,5 +9054,84 @@
       "name": "Clock and date",
       "hint": "Current time (Riyadh) and today's date"
     }
+  },
+  "headcount": {
+    "title": "New customer counts — families and students",
+    "subtitle": "Every figure is given in customers (families) and students together. «Files» are never shown: they differ from families once each child gets a file of his own.",
+    "unitFam": "customer (family)",
+    "unitStu": "student",
+    "pair": "{{families}} customer (family) · {{students}} student",
+    "tileSub": "students · {{families}} customer (family)",
+    "headline": "{{families}} new customers (families) with {{students}} students.",
+    "col": {
+      "item": "Item",
+      "families": "Customers (families)",
+      "students": "Students",
+      "note": "Meaning"
+    },
+    "rows": {
+      "total": "New customers (total)",
+      "open": "Prospects",
+      "enrolled": "Registered",
+      "lost": "Lost customers",
+      "unq": "Unqualified",
+      "postponed": "Postponed (of the prospects)",
+      "waitlist": "Waiting list (of the prospects)",
+      "split": "Students given their own file after the visit",
+      "appointed": "Have a visit appointment",
+      "scheduled": "Scheduled visits ahead",
+      "visited": "Visited the school"
+    },
+    "notes": {
+      "total": "Everyone who sent an inquiry or booked a visit within the chosen period and filters",
+      "open": "Not registered, not lost, not excluded: still being followed up",
+      "enrolled": "Registration complete (stage «Registered»)",
+      "lost": "Did not complete registration, with a recorded reason (price, distance, other school…)",
+      "unq": "Cannot be admitted (outside the age range, curriculum unavailable…)",
+      "postponed": "Postponed their decision; to be followed up later",
+      "waitlist": "No seat for them now; waiting",
+      "split": "After the family's visit each child gets a file of his own: these are the students whose files were opened after the visit (and their families)",
+      "appointed": "A visit was booked for them, or they came (includes those who visited)",
+      "scheduled": "{{n}} upcoming visit appointment(s) not due yet",
+      "visited": "Actually visited the school (stage «Visited» or later)"
+    },
+    "diff": "Note: the families of the states add up to {{sum}}, more than the {{total}} families in total, because {{n}} family(ies) have children in more than one state (e.g. one registered, one still a prospect). Students always add up to the total exactly.",
+    "sumOk": "Students = {{open}} prospects + {{enrolled}} registered + {{lost}} lost + {{unq}} unqualified = {{total}}.",
+    "how": {
+      "title": "How are these figures counted?",
+      "items": [
+        "A customer = one family, i.e. one parent told apart by the mobile number, however many children or files there are.",
+        "A student = each child written in the customer's file. A file without student names counts as one student.",
+        "Total = prospects + registered + lost + unqualified. Each student is in one state only, so the students add up to the total.",
+        "A family is counted once inside each item. If its children are in different states (one registered, one a prospect) it shows in both, so the families of the items may add up to more than the total.",
+        "After a family's visit its file is split into one file per child so each is followed up on his own. This does not change the number of families; the students concerned are shown in «given their own file after the visit».",
+        "«Have a visit appointment» = a visit was booked for them or they visited. «Scheduled visits» = upcoming appointments not due yet.",
+        "In the indicators the big number is the students, with the customers (families) underneath."
+      ]
+    },
+    "sentence": {
+      "total": "{{families}} new customers (families) — {{students}} students",
+      "open": "{{families}} prospective customers — {{students}} students",
+      "enrolled": "{{students}} students registered (from {{families}} families)",
+      "lost": "{{families}} lost customers — {{students}} students",
+      "unq": "{{families}} unqualified customers — {{students}} students",
+      "split": "{{students}} students given their own file after the visit, from {{families}} families"
+    },
+    "reasons": {
+      "lost": "Why customers were lost",
+      "unq": "Why customers were unqualified",
+      "none": "No reason recorded",
+      "families": "{{n}} families",
+      "noneUnq": "No unqualified customers."
+    },
+    "visits": {
+      "title": "Visit appointments",
+      "appointed": "Have a visit appointment",
+      "scheduled": "Scheduled visits ahead",
+      "visited": "Visited",
+      "visitsN": "{{n}} appointment(s)"
+    },
+    "show": "Show the files",
+    "csHint": "Figures are students, with the customers (families) behind them underneath."
   }
 }

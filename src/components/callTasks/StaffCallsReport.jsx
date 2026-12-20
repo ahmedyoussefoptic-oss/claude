@@ -94,7 +94,7 @@ export default function StaffCallsReport() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Tile label={t('callTasks.staff.logged')} value={data.totals.logged} sub={t('callTasks.staff.loggedSub', { t: tk.attempts, l: data.totals.leads.attempts })} tone="text-slate-900" />
             <Tile label={t('callTasks.staff.group.tasks')} value={tk.attempts} sub={t('callTasks.staff.answerRate', { n: pct(tk.answered, tk.attempts) })} tone="text-sky-700" />
-            <Tile label={t('callTasks.staff.group.leads')} value={data.totals.leads.attempts} sub={t('callTasks.staff.leadsSub', { f: data.totals.leads.files, w: data.totals.leads.whatsapp })} tone="text-emerald-700" />
+            <Tile label={t('callTasks.staff.group.leads')} value={data.totals.leads.attempts} sub={t('callTasks.staff.leadsSub', { f: data.totals.leads.files, s: data.totals.leads.students ?? '—', w: data.totals.leads.whatsapp })} tone="text-emerald-700" />
             <Tile label={t('callTasks.staff.group.bev')} value={data.totals.bev.answered + data.totals.bev.outbound} sub={t('callTasks.staff.bevSub', { i: data.totals.bev.answered, o: data.totals.bev.outbound })} tone="text-violet-700" />
           </div>
           {(!data.leadsAvailable || !data.bevAvailable) && (

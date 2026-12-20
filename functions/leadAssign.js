@@ -70,7 +70,7 @@ module.exports = function leadAssignModule(d) {
 
   // --- bulk change of the registration path (owner and system admins only) -----
   const STAGES = ["INQUIRY", "QUALIFIED", "VISIT_BOOKED", "VISITED", "TEST", "RESULT", "DOCUMENTS", "PAYMENT", "ENROLLED"];
-  const STAGE_AR = { INQUIRY: "استفسار جديد", QUALIFIED: "تم التأهيل", VISIT_BOOKED: "موعد زيارة", VISITED: "تمت الزيارة", TEST: "اختبار القبول", RESULT: "نتيجة القبول", DOCUMENTS: "المستندات", PAYMENT: "سداد الرسوم", ENROLLED: "مسجّل" };
+  const STAGE_AR = { INQUIRY: "استفسار جديد", QUALIFIED: "تم التواصل", VISIT_BOOKED: "موعد زيارة", VISITED: "تمت الزيارة", TEST: "اختبار القبول", RESULT: "نتيجة القبول", DOCUMENTS: "المستندات", PAYMENT: "سداد الرسوم", ENROLLED: "مسجّل" };
   out.bulkLeadStage = onCall(async (request) => {
     const caller = await ownerCaller(request, "leads");
     if (!canOverrideVisit(caller)) throw new HttpsError("permission-denied", "تغيير المسار الجماعي للمالك ومدير النظام فقط.");
@@ -227,7 +227,7 @@ module.exports = function leadAssignModule(d) {
 
   // --- "no answer" WhatsApp ----------------------------------------------------
   // Templates (settings/whatsappApi.templates): leadNoAnswerInquiry for a file
-  // still at «استفسار جديد», leadNoAnswerQualified from «تم التأهيل» onwards.
+  // still at «استفسار جديد», leadNoAnswerQualified from «تم التواصل» onwards.
   // Variables: {{1}} the parent, {{2}} the student(s), {{3}} the branch; and the
   // "contact the branch" button.
   out.sendLeadNoAnswerWa = onCall({ secrets: WA_SECRETS, timeoutSeconds: 60 }, async (request) => {
@@ -243,7 +243,7 @@ module.exports = function leadAssignModule(d) {
     const kind = l.stage === "INQUIRY" ? "INQUIRY" : "QUALIFIED";
     const ws = (await db.collection("settings").doc("whatsappApi").get()).data() || {};
     const name = String((ws.templates || {})[NO_ANSWER_KINDS[kind]] || "").trim();
-    if (!ws.enabled || !name) throw new HttpsError("failed-precondition", `أضف اسم قالب «${kind === "INQUIRY" ? "عدم الرد — استفسار" : "عدم الرد — تم التأهيل"}» في إعدادات واتساب API.`);
+    if (!ws.enabled || !name) throw new HttpsError("failed-precondition", `أضف اسم قالب «${kind === "INQUIRY" ? "عدم الرد — استفسار" : "عدم الرد — تم التواصل"}» في إعدادات واتساب API.`);
     const gap = Date.now() - ms(l.noAnswerWaAt);
     if (gap < RESEND_GAP_MS) throw new HttpsError("resource-exhausted", "أُرسلت رسالة لهذا العميل قبل أقل من 6 ساعات.");
     const branch = l.branch ? (await db.collection("branches").doc(l.branch).get()).data()?.name || "" : "";
@@ -263,7 +263,7 @@ module.exports = function leadAssignModule(d) {
     await ref.update({ noAnswerWaAt: now, noAnswerWaCount: FieldValue.increment(1), callActivityAt: now });
     await ref.collection("activity").add({
       type: "WHATSAPP", api: true, byId: caller.uid, byName: caller.name || "", at: now,
-      text: `رسالة واتساب (لم يرد — ${kind === "INQUIRY" ? "استفسار جديد" : "تم التأهيل"})`,
+      text: `رسالة واتساب (لم يرد — ${kind === "INQUIRY" ? "استفسار جديد" : "تم التواصل"})`,
     });
     return { ok: true, kind };
   });

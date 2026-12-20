@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { X, Search, ExternalLink } from 'lucide-react';
 import PhoneLink from '../../common/PhoneLink';
 import { STAGE_COLORS } from '../../../config/platform';
-import { leadHeadcount } from '../../../utils/leadStudents';
+import { headOf } from '../../../utils/leadCounts';
 import { tsMs, missingDocs } from '../leadUtils';
 import { W_REASON_AR } from '../../../utils/withdrawalForm';
 
@@ -21,7 +21,7 @@ export default function DrillDrawer({ drill, branchName, onClose }) {
   const q = term.trim().toLowerCase();
   const text = (r) => (kind === 'leads' ? `${r.code} ${r.parentName} ${r.phone} ${stud(r)} ${r.assignedToName || ''}` : kind === 'visits' ? `${r.parent} ${r.students} ${r.phone}` : `${r.code} ${r.student?.name || ''} ${r.parent?.name || ''}`).toLowerCase();
   const shown = useMemo(() => (q ? rows.filter((r) => text(r).includes(q)) : rows), [rows, q]); // eslint-disable-line react-hooks/exhaustive-deps
-  const head = kind === 'leads' ? leadHeadcount(shown) : null;
+  const head = kind === 'leads' ? headOf(shown) : null;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/30" onClick={onClose}>
@@ -31,7 +31,7 @@ export default function DrillDrawer({ drill, branchName, onClose }) {
             <h3 className="font-bold text-slate-900 leading-snug">{title}</h3>
             {hint && <p className="text-xs text-slate-400 mt-1 leading-relaxed">{hint}</p>}
             <p className="text-xs text-slate-600 mt-2 font-medium">
-              {kind === 'leads' ? t('enrollDash.drill.headcount', head) : t('enrollDash.drill.count', { n: shown.length })}
+              {kind === 'leads' ? t('headcount.pair', head) : t('enrollDash.drill.count', { n: shown.length })}
             </p>
           </div>
           <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 shrink-0" aria-label={t('common.close')}><X className="w-5 h-5 text-slate-500" /></button>

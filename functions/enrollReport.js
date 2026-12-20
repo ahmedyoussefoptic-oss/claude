@@ -27,7 +27,7 @@ module.exports = function enrollReportModule(d) {
   const ms = (t) => (t?.toMillis ? t.toMillis() : 0);
   const token = () => Array.from(crypto.randomBytes(24), (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
   const text = (v, max) => String(v ?? "").replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, max);
-  const cell = (v) => (typeof v === "number" && Number.isFinite(v) ? v : text(v, 80));
+  const cell = (v) => (typeof v === "number" && Number.isFinite(v) ? v : text(v, 200));
   const list = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
 
   // The report as the page sent it, cut to a safe shape.
@@ -36,8 +36,8 @@ module.exports = function enrollReportModule(d) {
     const sections = list(raw.sections, 14).map((s) => ({
       id: text(s?.id, 30).replace(/[^A-Za-z0-9_-]/g, ""),
       title: text(s?.title, 120),
-      hint: text(s?.hint, 240),
-      kpis: list(s?.kpis, 16).map((k) => ({ label: text(k?.label, 60), value: cell(k?.value), sub: text(k?.sub, 80), tone: TONES.includes(k?.tone) ? k.tone : "slate" })),
+      hint: text(s?.hint, 700),
+      kpis: list(s?.kpis, 16).map((k) => ({ label: text(k?.label, 60), value: cell(k?.value), sub: text(k?.sub, 120), tone: TONES.includes(k?.tone) ? k.tone : "slate" })),
       bars: list(s?.bars, 6).map((g) => ({
         title: text(g?.title, 80),
         total: Number(g?.total) > 0 ? Number(g.total) : 0,

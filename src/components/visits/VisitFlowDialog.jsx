@@ -4,6 +4,7 @@ import { httpsCallable } from 'firebase/functions';
 import { format } from 'date-fns';
 import { GraduationCap, Briefcase, Calculator, BellRing, CheckCircle2, Loader2, Flag, RotateCcw, ClipboardCheck, AlertTriangle, UserPlus, X, HeartHandshake } from 'lucide-react';
 import { functions } from '../../config/firebase';
+import useAuthStore from '../../stores/useAuthStore';
 import PhoneLink from '../common/PhoneLink';
 import TourGuideField from './TourGuideField';
 import AccountingForm from './AccountingForm';
@@ -39,6 +40,12 @@ function TrackCard({ track, v, staff, onRun, busy, onChanged }) {
   const mine = v.can[track];
   const waText = x?.wa ? t(`branchVisits.flow.wa.${x.wa}`, x.wa) : '';
   const kids = track === 'academic' ? v.kids || [] : [];
+  // More academic officers may join the academic meeting (optional).
+  const { user } = useAuthStore();
+  const also = track === 'academic' ? x?.also || [] : [];
+  const myAlso = also.find((a) => a.userId === user?.uid);
+  const [alsoPick, setAlsoPick] = useState('');
+  const alsoFree = staff.filter((s) => s.id !== x?.userId && !also.some((a) => a.userId === s.id));
   const unrated = kids.filter((k) => !x?.evals?.[k.key]?.rating).length;
   const [kidNotes, setKidNotes] = useState({});
   const kidNote = (k) => kidNotes[k.key] ?? x?.evals?.[k.key]?.note ?? '';
@@ -75,6 +82,37 @@ function TrackCard({ track, v, staff, onRun, busy, onChanged }) {
           {waText && <p className={x.wa === 'failed' ? 'text-rose-600' : 'text-slate-500'}>{waText}{x.wa === 'failed' && x.waError ? ` — ${x.waError}` : ''}{x.wa === 'skipped' && x.waWhy ? ` — ${t(`branchVisits.flow.waWhy.${x.waWhy}`, '')}` : ''}</p>}
           {x.ackAt && <p className="text-sky-700">{t('branchVisits.flow.ackedAt', { name: x.ackByName || x.userName, time: time(x.ackAt) })}</p>}
           {x.doneAt && <p className="text-emerald-700">{t('branchVisits.flow.doneAt', { name: x.doneByName || x.userName, time: time(x.doneAt) })}</p>}
+        </div>
+      )}
+
+      {track === 'academic' && x && (also.length > 0 || (v.can.manage && state !== 'DONE')) && (
+        <div className="rounded-xl bg-white/70 border border-indigo-100 p-2.5 space-y-1.5">
+          <p className="text-xs font-bold text-indigo-900 flex items-center gap-1.5"><UserPlus className="w-3.5 h-3.5" />{t('branchVisits.flow.also.title')}<span className="font-normal text-slate-500">{t('branchVisits.flow.also.optional')}</span></p>
+          {also.map((a) => (
+            <div key={a.userId} className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
+              <b>{a.userName}</b>
+              <span className="text-slate-500">{t('branchVisits.flow.notifiedAt', { time: time(a.notifiedAt), by: a.notifiedByName })}</span>
+              <span className={`px-1.5 py-0.5 rounded border ${a.ackAt ? STATE_PILL.ACK : STATE_PILL.SENT}`}>{a.ackAt ? t('branchVisits.flow.also.acked', { time: time(a.ackAt) }) : t('branchVisits.flow.state.SENT')}</span>
+              {v.can.manage && state !== 'DONE' && <button type="button" disabled={!!busy} onClick={() => onRun({ action: 'removeAlso', userId: a.userId }, `rm-${a.userId}`)} className="text-rose-600 hover:underline flex items-center gap-0.5"><X className="w-3 h-3" />{t('branchVisits.flow.also.remove')}</button>}
+            </div>
+          ))}
+          {myAlso && !myAlso.ackAt && (
+            <button type="button" disabled={!!busy} onClick={() => onRun({ action: 'ack', track }, `ack-${track}`)} className={`w-full py-2 rounded-xl text-sm font-medium text-white flex items-center justify-center gap-1.5 disabled:opacity-50 ${tone.btn}`}>
+              {busy === `ack-${track}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}{t('branchVisits.flow.ack')}
+            </button>
+          )}
+          {v.can.manage && state !== 'DONE' && also.length < 3 && alsoFree.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              <select value={alsoPick} onChange={(e) => setAlsoPick(e.target.value)} className="flex-1 min-w-[10rem] px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-sm">
+                <option value="">{t('branchVisits.flow.also.pick')}</option>
+                {alsoFree.map((s) => <option key={s.id} value={s.id}>{s.name}{s.jobTitle ? ` — ${s.jobTitle}` : ''}{s.other ? ` (${t('branchVisits.flow.otherBranch')})` : ''}</option>)}
+              </select>
+              <button type="button" disabled={!!busy || !alsoPick} onClick={() => { onRun({ action: 'addAlso', userId: alsoPick }, 'addAlso'); setAlsoPick(''); }} className={`px-3 py-1.5 rounded-xl text-sm font-medium text-white flex items-center gap-1.5 disabled:opacity-50 ${tone.btn}`}>
+                {busy === 'addAlso' ? <Loader2 className="w-4 h-4 animate-spin" /> : <BellRing className="w-4 h-4" />}{t('branchVisits.flow.also.add')}
+              </button>
+            </div>
+          )}
+          {also.length === 0 && <p className="text-[11px] text-slate-500">{t('branchVisits.flow.also.hint')}</p>}
         </div>
       )}
 
@@ -169,7 +207,7 @@ export default function VisitFlowDialog({ v, staff, onClose, onChanged }) {
     setInfo(null);
     try {
       const res = await call({ visitId: v.id, ...data });
-      if (data.action === 'notify') setInfo(res.wa === 'sent' ? t('branchVisits.flow.notifySent') : t('branchVisits.flow.notifyInApp', { why: t(`branchVisits.flow.waWhy.${res.why || 'template'}`, '') }));
+      if (data.action === 'notify' || data.action === 'addAlso') setInfo(res.wa === 'sent' ? t('branchVisits.flow.notifySent') : t('branchVisits.flow.notifyInApp', { why: t(`branchVisits.flow.waWhy.${res.why || 'template'}`, '') }));
       onChanged();
       if (data.action === 'finish') onClose();
       // The last meeting ended the visit by itself.
