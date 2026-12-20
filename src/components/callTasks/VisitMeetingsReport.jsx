@@ -7,6 +7,8 @@ import { useBranches } from '../../hooks/useOrgData';
 import { printPage, escapeHtml } from '../../utils/printPage';
 import PhoneLink from '../common/PhoneLink';
 import { Tile, inputCls, btn } from '../platform/ui';
+import { VisitStaffTable } from '../platform/enrollDash/VisitStaffPanel';
+import { staffTable, ratePct } from '../../utils/visitStaff';
 
 const riyadhDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(new Date());
 const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—');
@@ -49,6 +51,7 @@ export default function VisitMeetingsReport() {
   }, [range, branch]);
 
   const rows = useMemo(() => data?.rows || [], [data]);
+  const staff = useMemo(() => staffTable(rows), [rows]);
   const groups = useMemo(() => Object.fromEntries(KINDS.map(([k]) => [k, byPerson(rows, k)])), [rows]);
   const registered = rows.filter((r) => r.registered).length;
   const status = (r) => t(r.registered ? 'visitMeetings.registered' : 'visitMeetings.notRegistered');
@@ -56,6 +59,10 @@ export default function VisitMeetingsReport() {
   const exportExcel = async () => {
     const XLSX = await import('xlsx');
     const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(staff.map((p) => ({
+      [t('visitMeetings.person')]: p.name, [t('enrollDash.staff.col.tour')]: p.tour, [t('enrollDash.staff.col.academic')]: p.academic, [t('enrollDash.staff.col.admin')]: p.admin,
+      [t('enrollDash.staff.col.meetings')]: p.meetings, [t('visitMeetings.registered')]: p.registered, [t('visitMeetings.notRegistered')]: p.notRegistered, [t('visitMeetings.rate')]: ratePct(p.registered, p.families),
+    }))), t('enrollDash.staff.sheet').slice(0, 31));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(KINDS.flatMap(([k]) => groups[k].map((p) => ({
       [t('visitMeetings.kind')]: t(`visitMeetings.kinds.${k}`), [t('visitMeetings.person')]: p.name, [t('visitMeetings.met')]: p.met,
       [t('visitMeetings.registered')]: p.registered, [t('visitMeetings.notRegistered')]: p.met - p.registered, [t('visitMeetings.rate')]: pct(p.registered, p.met),
@@ -71,11 +78,12 @@ export default function VisitMeetingsReport() {
   const printReport = () => {
     const e = escapeHtml;
     const head = (cols) => `<thead><tr>${cols.map((c) => `<th>${e(c)}</th>`).join('')}</tr></thead>`;
+    const summary = staff.length ? `<h3>${e(t('enrollDash.staff.title'))}</h3><table>${head([t('visitMeetings.person'), ...['tour', 'academic', 'admin', 'meetings', 'registered', 'notRegistered', 'rate'].map((k) => t(`enrollDash.staff.col.${k}`))])}<tbody>${staff.map((p) => `<tr><td>${e(p.name)}</td><td>${p.tour}</td><td>${p.academic}</td><td>${p.admin}</td><td>${p.meetings}</td><td>${p.registered}</td><td>${p.notRegistered}</td><td>${ratePct(p.registered, p.families)}</td></tr>`).join('')}</tbody></table>` : '';
     const people = KINDS.map(([k]) => (groups[k].length ? `<h3>${e(t(`visitMeetings.kinds.${k}`))}</h3><table>${head([t('visitMeetings.person'), t('visitMeetings.met'), t('visitMeetings.registered'), t('visitMeetings.notRegistered'), t('visitMeetings.rate')])}<tbody>${groups[k].map((p) => `<tr><td>${e(p.name)}</td><td>${p.met}</td><td>${p.registered}</td><td>${p.met - p.registered}</td><td>${pct(p.registered, p.met)}</td></tr>`).join('')}</tbody></table>` : '')).join('');
     const list = `<h3>${e(t('visitMeetings.sheetVisits'))}</h3><table>${head([t('visitMeetings.date'), t('common.branch'), t('visitMeetings.parent'), t('visitMeetings.students'), ...KINDS.map(([k]) => t(`visitMeetings.kinds.${k}`)), t('visitMeetings.result')])}<tbody>${rows.map((r) => `<tr><td dir="ltr">${r.day}</td><td>${e(branchName(r.branch))}</td><td>${e(r.parent)}</td><td>${e(r.students)}</td>${KINDS.map(([k]) => `<td>${e(r[k] || '—')}</td>`).join('')}<td>${e(status(r))}</td></tr>`).join('')}</tbody></table>`;
     printPage({
       title: t('visitMeetings.title'), subtitle: `${range[0]} — ${range[1]}${branch ? ` · ${branchName(branch)}` : ''}`,
-      school: t('trips.print.school'), dir: i18n.dir(), lang: i18n.language, landscape: true, body: `${people}${list}`,
+      school: t('trips.print.school'), dir: i18n.dir(), lang: i18n.language, landscape: true, body: `${summary}${people}${list}`,
       css: 'table { width: 100%; border-collapse: collapse; font-size: 8.5pt; margin-bottom: 8px } th, td { border: 1px solid #cbd5e1; padding: 3px 5px; text-align: start } th { background: #f1f5f9 } h3 { margin: 10px 0 4px; font-size: 11pt; color: #0369a1 }',
     });
   };
@@ -103,6 +111,11 @@ export default function VisitMeetingsReport() {
             <Tile label={t('visitMeetings.notRegistered')} value={rows.length - registered} tone="text-amber-700" />
             <Tile label={t('visitMeetings.noTour')} value={rows.filter((r) => !r.tour).length} tone="text-slate-600" />
           </div>
+          <section className="bg-white rounded-2xl border border-slate-100 shadow-sm">
+            <p className="px-4 pt-3 text-sm font-bold text-slate-800">{t('enrollDash.staff.title')}</p>
+            <p className="px-4 text-xs text-slate-400 mb-2">{t('enrollDash.staff.hint')}</p>
+            <VisitStaffTable rows={rows} branchName={branchName} t={t} />
+          </section>
           {KINDS.map(([kind, Icon]) => (
             <section key={kind} className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-x-auto">
               <p className="px-4 pt-3 text-sm font-bold text-slate-800 flex items-center gap-1.5"><Icon className="w-4 h-4 text-primary" />{t(`visitMeetings.kinds.${kind}`)}</p>

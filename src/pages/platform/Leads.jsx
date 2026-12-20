@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { collection, onSnapshot, query, orderBy, where } from 'firebase/firestore';
-import { UserPlus, Plus, Loader2, Search, LayoutGrid, List, FileBarChart, AlertTriangle, CalendarClock, GraduationCap, TrendingUp, CalendarCheck } from 'lucide-react';
+import { UserPlus, Plus, Loader2, Search, LayoutGrid, List, FileBarChart, AlertTriangle, CalendarClock, GraduationCap, TrendingUp, CalendarCheck, ArrowDownUp } from 'lucide-react';
 import { format, isThisWeek, isThisMonth } from 'date-fns';
 import { db } from '../../config/firebase';
 import { useBranches, useDepartments } from '../../hooks/useOrgData';
@@ -50,6 +50,8 @@ export default function Leads() {
   const [source, setSource] = useState('');
   const [assignee, setAssignee] = useState('');
   const [enrollFor, setEnrollFor] = useState(''); // '' = all, NONE = not recorded
+  const [stage, setStage] = useState(''); // '' = every stage (classify the list by stage)
+  const [stageSort, setStageSort] = useState(false); // list view: order the files by their stage
   const [interest, setInterest] = useState(''); // '' = all, NONE = not recorded
   const [term, setTerm] = useState('');
   const [quick, setQuick] = useState('OPEN'); // OPEN | OVERDUE | FOLLOWUP_TODAY | WAITLIST | ENROLLED | LOST | CLOSED | ALL
@@ -110,7 +112,11 @@ export default function Leads() {
     // Registered, but the documents are not all in.
     DOCS_MISSING: docsIncomplete(l),
   }[quick]);
-  const shown = filtered.filter(inQuick).sort((a, b) => (quick === 'UPCOMING' ? visitMs(a) - visitMs(b) : 0));
+  const inQuickList = filtered.filter(inQuick);
+  const stageCount = Object.fromEntries(LEAD_STAGES.map((s) => [s, inQuickList.filter((l) => l.stage === s).length]));
+  const stageRank = (l) => LEAD_STAGES.indexOf(l.stage);
+  const shown = inQuickList.filter((l) => !stage || l.stage === stage)
+    .sort((a, b) => (quick === 'UPCOMING' ? visitMs(a) - visitMs(b) : 0) || (stageSort ? stageRank(a) - stageRank(b) : 0));
   // The interest split: the listed files under every other filter, so the levels can be compared.
   const splitRows = found.filter((l) => (!enrollFor || (l.enrollFor || 'NONE') === enrollFor) && inQuick(l));
   const quickOptions = [['OVERDUE', t('platform.leads.statOverdue')], ['FOLLOWUP_TODAY', t('platform.leads.statToday')], ['UPCOMING', t('platform.leads.upcomingVisits')], ['NO_CONTACT', t('platform.leads.noContact')], ['DOCS_MISSING', t('platform.leads.docsMissingFilter')], ['WAITLIST', t('platform.leads.overview.waitlist')], ['ENROLLED', t('platform.leads.overview.enrolled')], ['LOST', t('platform.leads.overview.lost')], ['CLOSED', t('platform.leads.closed')], ['ALL', t('platform.leads.all')]];
@@ -239,6 +245,7 @@ export default function Leads() {
           {select(assignee, setAssignee, assignees.map((a) => [a, a]), t('platform.leads.allAssignees'))}
           {select(interest, setInterest, INTEREST_KEYS.map((k) => [k, k === 'NONE' ? t('platform.leads.interestSplit.none') : t(`platform.leads.interest.${k}`)]), t('platform.leads.interestSplit.all'))}
           {select(enrollFor, setEnrollFor, [...ENROLL_FOR, 'NONE'].map((k) => [k, t(`platform.enrollFor.${k}`)]), t('platform.enrollFor.all'))}
+          {!['report', 'visits'].includes(view) && select(stage, setStage, LEAD_STAGES.map((k) => [k, `${t(`platform.leads.stages.${k}`)} (${stageCount[k]})`]), t('platform.leads.allStages'))}
           {!['report', 'visits'].includes(view) && select(quick === 'OPEN' ? '' : quick, (v) => setQuick(v || 'OPEN'), quickOptions, t('platform.leads.statOpen'))}
         </div>
 
@@ -265,7 +272,9 @@ export default function Leads() {
                 <table className="w-full text-sm">
                   <thead className="bg-slate-50 text-slate-500 text-xs"><tr>
                     <th className="px-3 py-2 w-8"><input type="checkbox" aria-label={t('platform.leads.bulk.all')} checked={shown.length > 0 && shown.every((l) => picked.includes(l.id))} onChange={(e) => setPicked(e.target.checked ? shown.map((l) => l.id) : [])} /></th>
-                    {[t('platform.code'), t('platform.leads.form.parentName'), t('platform.leads.form.students'), t('common.branch'), t('platform.enrollFor.title'), t('platform.leads.stage'), t('platform.leads.form.source'), t('platform.leads.form.assignedTo'), t('platform.leads.nextFollowUp')].map((h) => <th key={h} className="px-3 py-2 text-start font-medium">{h}</th>)}
+                    {[t('platform.code'), t('platform.leads.form.parentName'), t('platform.leads.form.students'), t('common.branch'), t('platform.enrollFor.title'), t('platform.leads.stage'), t('platform.leads.form.source'), t('platform.leads.form.assignedTo'), t('platform.leads.nextFollowUp')].map((h, i) => (i === 5
+                      ? <th key={h} className="px-3 py-2 text-start font-medium"><button type="button" onClick={() => setStageSort((v) => !v)} title={t('platform.leads.sortByStage')} className={`inline-flex items-center gap-1 ${stageSort ? 'text-primary font-bold' : ''}`}>{h}<ArrowDownUp className="w-3 h-3" /></button></th>
+                      : <th key={h} className="px-3 py-2 text-start font-medium">{h}</th>))}
                     <th className="px-3 py-2" />
                   </tr></thead>
                   <tbody className="divide-y divide-slate-100">

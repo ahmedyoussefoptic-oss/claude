@@ -5721,7 +5721,7 @@ exports.listBranchLeadVisits = onCall(async (request) => {
   // The children of the visits being met now (and the last two days), for the academic's evaluation.
   const kidsOf = {};
   for (const v of seen.filter((x) => x.leadId && (x.status === "ARRIVED" || (x.status === "ATTENDED" && x.dayKey >= riyadhDay(-1))))) {
-    kidsOf[v.id] = await visitFlowModule.visitKids(db, v);
+    kidsOf[v.id] = v.status === "ATTENDED" ? await visitFlowModule.visitKids(db, v, await visitFlowModule.splitFamilyFiles(db, v)) : await visitFlowModule.visitKids(db, v);
   }
   const guides = (await db.collection("platformSettings").doc("main").get()).data()?.tourGuides || [];
   // «القائمون بالجولة المدرسية» of a branch (platform settings).
@@ -5741,6 +5741,7 @@ exports.listBranchLeadVisits = onCall(async (request) => {
       .map((v) => ({
         queueNo: v.queueNo || null, prior: prior[v.id] || null, kids: kidsOf[v.id] || [], guides: guidesOf(v.branch),
         tourGuideSkip: v.tourGuideSkip?.reason ? { reason: v.tourGuideSkip.reason, byName: v.tourGuideSkip.byName || "" } : null,
+        admissionTest: v.admissionTest ? { taken: v.admissionTest.taken === true, byName: v.admissionTest.byName || "", at: ms(v.admissionTest.at), names: v.admissionTest.names || [] } : null,
         walkIn: v.walkIn === true, flow: visitFlowModule.flowOut(v), tourGuide: v.tourGuide || "", academicSkipped: v.academicSkipped ? { byName: v.academicSkipped.byName || "" } : null,
         can: { override: canOverrideVisit(u), manage: flowManager(u, v.branch), academic: platform || v.flow?.tracks?.academic?.userId === uid || (u.isPrincipal === true && coversBranch(u, v.branch)), admin: platform || v.flow?.tracks?.admin?.userId === uid || (u.isPrincipal === true && coversBranch(u, v.branch)), accounting: hasPage(u, "accounting") || v.flow?.tracks?.accounting?.userId === uid },
         id: v.id, leadId: platform ? v.leadId : null, leadCode: v.leadCode || "", type: v.type, at: ms(v.at), dayKey: v.dayKey, branch: v.branch,
@@ -5758,7 +5759,7 @@ exports.listBranchLeadVisits = onCall(async (request) => {
 exports.leadVisitAction = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
   const { visitId, action } = request.data || {};
-  const map = { arrived: "ARRIVED", attended: "ATTENDED", noShow: "NO_SHOW", confirmed: "CONFIRMED", cancel: "CANCELLED", release: null, undoArrived: null };
+  const map = { arrived: "ARRIVED", attended: "ATTENDED", noShow: "NO_SHOW", confirmed: "CONFIRMED", cancel: "CANCELLED", release: null, undoArrived: null, admissionTest: null };
   if (!(action in map)) throw new HttpsError("invalid-argument", "طلب غير صالح.");
   const u = (await db.collection("users").doc(request.auth.uid).get()).data();
   if (!u || u.active === false) throw new HttpsError("permission-denied", "لا تملك صلاحية تنفيذ هذا الإجراء.");
@@ -5768,7 +5769,7 @@ exports.leadVisitAction = onCall(async (request) => {
   const platform = hasPage(u, "leads");
   const branchStaff = seesVisits(u) && coversBranch(u, visit.branch);
   const manager = canManageAppointment(u, { branch: visit.branch, assignedTo: [] }, request.auth.uid);
-  const allowed = platform || (["arrived", "attended", "noShow", "undoArrived"].includes(action) ? branchStaff : action !== "release" && branchStaff && manager);
+  const allowed = platform || (["arrived", "attended", "noShow", "undoArrived", "admissionTest"].includes(action) ? branchStaff : action !== "release" && branchStaff && manager);
   if (!allowed) throw new HttpsError("permission-denied", "لا تملك صلاحية تنفيذ هذا الإجراء على زيارات هذا الفرع.");
   const actor = { uid: request.auth.uid, name: u.name || "مستخدم" };
   const now = Timestamp.now();
@@ -5801,6 +5802,38 @@ exports.leadVisitAction = onCall(async (request) => {
       await db.collection("leads").doc(visit.leadId).collection("activity").add({ type: "VISIT", text: `تم التراجع عن تأكيد وصول الأسرة (${LEAD_VISIT_TYPES[visit.type] || ""} — ${when})`, byName: actor.name, byId: actor.uid, at: now }).catch(() => {});
     }
     return { ok: true };
+  }
+  // «هل تم اختبار القبول؟» — asked by reception once the visit is finished. «نعم» moves the children's
+  // files (the ones ticked; all by default) to «نتيجة القبول» and is reflected in the reports; «لا» is only recorded.
+  if (action === "admissionTest") {
+    if (visit.status !== "ATTENDED") throw new HttpsError("failed-precondition", "يُسأل عن اختبار القبول بعد انتهاء الزيارة.");
+    const taken = request.data?.taken === true;
+    if (visit.admissionTest?.taken === true && !taken) throw new HttpsError("failed-precondition", "سُجّل أن الاختبار تم وانتقلت الملفات — عدّل المرحلة من ملف العميل إن لزم.");
+    const fileList = await visitFlowModule.splitFamilyFiles(db, visit);
+    const kids = await visitFlowModule.visitKids(db, visit, fileList);
+    const asked = (Array.isArray(request.data?.keys) ? request.data.keys : []).filter((k) => typeof k === "string");
+    const keys = asked.length ? kids.map((k) => k.key).filter((k) => asked.includes(k)) : kids.map((k) => k.key);
+    let moved = 0;
+    if (taken) {
+      for (const f of fileList) {
+        const lead = f.data();
+        if (!(lead.students || []).some((st) => keys.includes(visitFlowModule.kidKey(st)))) continue;
+        if (!leadIsOpen(lead) || LEAD_STAGE_ORDER.indexOf(lead.stage) >= LEAD_STAGE_ORDER.indexOf("RESULT")) continue;
+        await f.ref.update({
+          stage: "RESULT", stageEnteredAt: now, "stageHistory.RESULT": now, ...((lead.stageHistory || {}).TEST ? {} : { "stageHistory.TEST": now }),
+          sideStatus: null, sideReason: "", testAt: lead.testAt || now, nextFollowUp: Timestamp.fromMillis(Date.now() + 86400e3), updatedAt: now,
+        });
+        await f.ref.collection("activity").add({ type: "STAGE", stage: "RESULT", text: `نتيجة القبول — تم اختبار القبول (أكّده ${actor.name} من زيارات الفروع)`, byName: actor.name, byId: actor.uid, at: now });
+        moved += 1;
+      }
+    } else if (visit.leadId) {
+      await db.collection("leads").doc(visit.leadId).collection("activity").add({ type: "VISIT", text: `اختبار القبول: لم يتم (سجّله ${actor.name} بعد الزيارة)`, byName: actor.name, byId: actor.uid, at: now }).catch(() => {});
+    }
+    await visitRef.update({
+      admissionTest: { taken, keys: taken ? keys : [], names: taken ? kids.filter((k) => keys.includes(k.key)).map((k) => k.name).filter(Boolean) : [], moved, at: now, byId: actor.uid, byName: actor.name },
+      updatedAt: now,
+    });
+    return { ok: true, moved };
   }
   const status = map[action];
   const allowedFrom = {

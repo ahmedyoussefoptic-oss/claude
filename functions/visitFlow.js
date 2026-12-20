@@ -64,6 +64,15 @@ async function familyFiles(db, visit) {
   const snaps = await Promise.all(ids.map((id) => db.collection("leads").doc(id).get()));
   return snaps.filter((x) => x.exists);
 }
+// After the visit is finished a family's files are split (a file per child), so the children of a finished
+// visit are in the visit's own file plus the copies made from it (splitFromId).
+async function splitFamilyFiles(db, visit) {
+  const base = await familyFiles(db, visit);
+  const baseIds = new Set(base.map((f) => f.id));
+  const extra = [...new Set(base.flatMap((f) => (f.data().siblings || []).map((x) => x.id)).filter((id) => id && !baseIds.has(id)))];
+  const more = extra.length ? (await Promise.all(extra.map((id) => db.collection("leads").doc(id).get()))).filter((x) => x.exists && baseIds.has(x.data().splitFromId)) : [];
+  return [...base, ...more];
+}
 async function visitKids(db, visit, files) {
   const seen = new Map();
   (files || await familyFiles(db, visit)).forEach((f) => (f.data().students || []).forEach((s) => {
@@ -631,4 +640,5 @@ module.exports.flowOut = flowOut;
 module.exports.staffPool = staffPool;
 module.exports.kidKey = kidKey;
 module.exports.visitKids = visitKids;
+module.exports.splitFamilyFiles = splitFamilyFiles;
 module.exports.RATINGS = RATINGS;

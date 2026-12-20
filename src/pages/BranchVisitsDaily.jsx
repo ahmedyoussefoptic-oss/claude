@@ -222,12 +222,13 @@ export default function BranchVisitsDaily() {
                 <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-medium">{t('visitsDaily.visited.registered')}: {r.visited.registered}</span>
                 {r.visited.partial > 0 && <span className="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 font-medium">{t('visitsDaily.visited.partial')}: {r.visited.partial}</span>}
                 <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-medium">{t('visitsDaily.visited.notRegistered')}: {r.visited.notRegistered}</span>
+                {(r.visited.tested > 0 || r.visited.notTested > 0) && <span className="px-2.5 py-1 rounded-lg bg-teal-50 text-teal-700 font-medium">{t('visitsDaily.visited.testSummary', { yes: r.visited.tested || 0, no: r.visited.notTested || 0 })}</span>}
               </div>
             </div>
             {r.visited.rows.length === 0 ? <p className="text-sm text-slate-400 py-3">{t('visitsDaily.visited.none')}</p> : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead><tr>{['branch', 'time', 'family', 'purpose', 'registered', 'result'].map((k) => <th key={k} className={th}>{t(`visitsDaily.visited.col.${k}`)}</th>)}</tr></thead>
+                  <thead><tr>{['branch', 'time', 'family', 'purpose', 'test', 'registered', 'result'].map((k) => <th key={k} className={th}>{t(`visitsDaily.visited.col.${k}`)}</th>)}</tr></thead>
                   <tbody>
                     {r.visited.rows.map((x, i) => (
                       <tr key={i} className="print:break-inside-avoid">
@@ -235,6 +236,7 @@ export default function BranchVisitsDaily() {
                         <td className={td}><Time v={x.time} /></td>
                         <td className={td}><p className="font-medium text-slate-800">{x.name || '—'}</p>{x.students && <p className="text-xs text-slate-500">{x.students}</p>}</td>
                         <td className={td}>{x.purpose || '—'}{x.metBy && <p className="text-xs text-slate-500">{x.metBy}</p>}</td>
+                        <td className={td}>{x.tested ? <span className={`inline-block px-2 py-0.5 rounded-md text-xs font-medium whitespace-nowrap ${x.tested === 'YES' ? 'bg-teal-50 text-teal-700' : 'bg-slate-100 text-slate-600'}`}>{t(`visitsDaily.visited.test.${x.tested}`)}</span> : <span className="text-slate-400">—</span>}</td>
                         <td className={td}>
                           <span className={`inline-block px-2 py-0.5 rounded-md text-xs font-medium whitespace-nowrap ${x.registered === 'YES' ? 'bg-emerald-50 text-emerald-700' : x.registered === 'PART' ? 'bg-sky-50 text-sky-700' : 'bg-rose-50 text-rose-700'}`}>{t(`visitsDaily.visited.reg.${x.registered}`)}</span>
                           {x.status && <p className="text-xs text-slate-500 mt-0.5">{x.status}</p>}

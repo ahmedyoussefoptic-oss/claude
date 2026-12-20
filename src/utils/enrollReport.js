@@ -5,8 +5,8 @@
 const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '—');
 const sum = (list, k) => list.reduce((a, r) => a + (r[k] || 0), 0);
 
-// { t, periodText, filters, L, R, E, stu, W, perf, RS, branchName, deptName, reasonLabel } → report
-export function makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf, RS, branchName, deptName, reasonLabel }) {
+// { t, periodText, filters, L, R, E, stu, W, perf, RS, VS (staff table of the tours and meetings), branchName, deptName, reasonLabel } → report
+export function makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf, RS, VS, branchName, deptName, reasonLabel }) {
   const sections = [];
   const add = (id, section) => sections.push({ id, ...section });
 
@@ -88,6 +88,19 @@ export function makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf
           rows: RS.byBranch.map((b) => [branchName(b.branch), b.attended, b.answered, f1(b.avg), b.yes, b.no]),
         }] : []),
       ],
+    });
+  }
+
+  // 3d. Who ran the tours and the academic / administrative meetings, and who registered
+  if (VS?.length) {
+    add('staff', {
+      title: t('enrollDash.staff.title'),
+      hint: t('enrollDash.staff.hint'),
+      tables: [{
+        title: t('enrollDash.staff.title'),
+        head: [t('enrollDash.staff.person'), ...['tour', 'academic', 'admin', 'meetings', 'registered', 'notRegistered', 'rate'].map((k) => t(`enrollDash.staff.col.${k}`))],
+        rows: VS.map((p) => [p.name, p.tour, p.academic, p.admin, p.meetings, p.registered, p.notRegistered, pct(p.registered, p.families)]),
+      }],
     });
   }
 

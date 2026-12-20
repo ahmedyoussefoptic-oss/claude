@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { inMeetingNow, officersInMeeting } from '../visits/visitFlow';
 import { useTranslation } from 'react-i18next';
 import { collection, addDoc, doc, updateDoc, onSnapshot, query, where, Timestamp, increment, arrayUnion } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
@@ -230,7 +231,8 @@ export function VisitRow({ v, lead, tools, onOpenLead, showLead }) {
               : active && <span className="text-amber-700">{t('platform.visits.notReminded')}</span>}
             {v.confirmationSentAt && <span>{t('platform.visits.confirmationSent')}</span>}
             {v.rescheduledCount > 0 && <span>{t('platform.visits.rescheduled', { n: v.rescheduledCount })}</span>}
-            {v.arrivedAt?.toDate && <span className="text-rose-700">{t('platform.visits.arrivedAt', { time: `\u2066${format(v.arrivedAt.toDate(), 'h:mm a', { locale: dateLocale })}\u2069`, interpolation: { escapeValue: false }, name: v.arrivedByName || '' })}</span>}
+            {arrived && inMeetingNow(v.flow) && <span className="text-indigo-700 font-bold">{t('branchVisits.flow.inMeeting')}{officersInMeeting(v.flow).length > 0 && ` — ${officersInMeeting(v.flow).join('، ')}`}</span>}
+            {v.arrivedAt?.toDate && <span className={arrived && inMeetingNow(v.flow) ? 'text-slate-500' : 'text-rose-700'}>{t('platform.visits.arrivedAt', { time: `\u2066${format(v.arrivedAt.toDate(), 'h:mm a', { locale: dateLocale })}\u2069`, interpolation: { escapeValue: false }, name: v.arrivedByName || '' })}</span>}
             {v.metByName && <span className="text-emerald-700">{t('platform.visits.metByLine', { name: v.metByName })}</span>}
             {v.academicMet && <span className="text-indigo-700">{t('academicMeet.line', { name: v.academicMet.name })}: {v.academicMet.note}</span>}
           </p>

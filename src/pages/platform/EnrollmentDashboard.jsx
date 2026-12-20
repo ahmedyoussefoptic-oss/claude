@@ -10,6 +10,8 @@ import { db, functions } from '../../config/firebase';
 import useAuthStore from '../../stores/useAuthStore';
 import { canOverrideVisit } from '../../config/adminPermissions';
 import { makeEnrollReport } from '../../utils/enrollReport';
+import VisitStaffPanel from '../../components/platform/enrollDash/VisitStaffPanel';
+import { staffTable } from '../../utils/visitStaff';
 import EnrollReportModal from '../../components/platform/EnrollReportModal';
 import { useBranches, useDepartments } from '../../hooks/useOrgData';
 import { schoolStageOf, SCHOOL_STAGES, topPreviousSchools, leadHeadcount, leadsOfSchool } from '../../utils/leadStudents';
@@ -148,6 +150,8 @@ export default function EnrollmentDashboard() {
   const [tab, setTab] = useState('overview');
   const [fb, setFb] = useState(null);
   const [fbError, setFbError] = useState(null);
+  const [vm, setVm] = useState(null); // who ran the tours / meetings of the finished visits, and who registered
+  const [vmError, setVmError] = useState(null);
   const [drill, setDrill] = useState(null); // the records behind a clicked figure
 
   useEffect(() => onSnapshot(collection(db, 'leads'), (s) => setLeads(s.docs.map((d) => ({ id: d.id, ...d.data() }))), () => setLeads([])), []);
@@ -185,6 +189,20 @@ export default function EnrollmentDashboard() {
     httpsCallable(functions, 'enrollVisitFeedback')({ since, until }).then(({ data }) => { if (live) setFb(data); }).catch((err) => { if (live) setFbError(err.message); });
     return () => { live = false; };
   }, [since, until]);
+
+  // The tours and the academic / administrative meetings of the visits in the period, by employee.
+  useEffect(() => {
+    let live = true;
+    setVm(null);
+    setVmError(null);
+    const dayOf = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(ms);
+    const todayKey = dayOf(Date.now());
+    const fromKey = since ? dayOf(since) : dayOf(Date.now() - 800 * 86400e3);
+    const toKey = until ? dayOf(until) : todayKey;
+    httpsCallable(functions, 'visitMeetingsReport')({ from: fromKey, to: toKey < fromKey ? fromKey : toKey, branch })
+      .then(({ data }) => { if (live) setVm(data); }).catch((err) => { if (live) setVmError(err.message); });
+    return () => { live = false; };
+  }, [since, until, branch]);
 
   // --- students -------------------------------------------------------------
   const stu = useMemo(() => {
@@ -366,7 +384,7 @@ export default function EnrollmentDashboard() {
       track !== 'ALL' ? t(`enrollDash.track.${track}`) : '',
       enroll ? t(`platform.enrollFor.${enroll}`) : '',
     ].filter(Boolean);
-    return makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf, RS, branchName, deptName, reasonLabel: (k) => W_REASON_AR[k] || k });
+    return makeEnrollReport({ t, periodText, filters, L, R, E, stu, W, perf, RS, VS: vm ? staffTable(vm.rows) : null, branchName, deptName, reasonLabel: (k) => W_REASON_AR[k] || k });
   }, [reportOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const chip = (active, onClick, label) => (
     <button key={label} onClick={onClick} className={`px-3 py-1.5 rounded-lg text-sm whitespace-nowrap transition-colors ${active ? 'bg-primary text-white font-medium' : 'text-slate-600 hover:bg-slate-100'}`}>{label}</button>
@@ -678,7 +696,12 @@ export default function EnrollmentDashboard() {
             </div>
           )}
 
-          {tab === 'visits' && <VisitRatingsPanel s={RS} state={{ error: fbError }} branchName={branchName} t={t} onVisits={showVisits} />}
+          {tab === 'visits' && (
+            <div className="space-y-5">
+              <VisitStaffPanel data={vm} error={vmError} branchName={branchName} t={t} />
+              <VisitRatingsPanel s={RS} state={{ error: fbError }} branchName={branchName} t={t} onVisits={showVisits} />
+            </div>
+          )}
 
           {tab === 'enrolled' && (
             <div className="space-y-5">

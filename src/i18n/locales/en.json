@@ -2034,7 +2034,9 @@
           "ABSENT": "Did not attend"
         }
       },
-      "autoFinished": "Your meeting is finished and the visit ended automatically (last meeting); the parent gets the thank-you and rating message when enabled."
+      "autoFinished": "Your meeting is finished and the visit ended automatically (last meeting); the parent gets the thank-you and rating message when enabled.",
+      "inMeeting": "In the meeting now",
+      "meetingSince": "for {{time}}"
     },
     "tourGuide": {
       "label": "School tour guide",
@@ -2085,6 +2087,15 @@
         "ARRIVED": "The family arrived for the new appointment",
         "NO_SHOW": "The family did not come to the new appointment"
       }
+    },
+    "admission": {
+      "question": "Was the admission test taken?",
+      "yes": "Yes",
+      "no": "No",
+      "who": "Who sat the test?",
+      "confirm": "Confirm",
+      "done": "Admission test taken{{names}} — the file moved to «Admission result»",
+      "notTaken": "Admission test not taken"
     }
   },
   "slaSettings": {
@@ -3402,7 +3413,9 @@
         "edited": "edited",
         "empty": "Write the comment.",
         "was": "Original: {{text}} — edited by {{name}} {{at}}"
-      }
+      },
+      "allStages": "All stages",
+      "sortByStage": "Sort by stage"
     },
     "students": {
       "title": "Current students",
@@ -8691,6 +8704,23 @@
       "byType": "Missing document (files)",
       "missing": "Missing",
       "allIn": "All documents are in."
+    },
+    "staff": {
+      "title": "Tour guides and meeting officers",
+      "hint": "For each employee: the school tours and academic / administrative meetings they ran in finished new-customer visits, and how many of those families registered. «Meetings» = academic + administrative. «Registered» = any child of the family has a registered file by now. Click a name to see the families.",
+      "person": "Employee",
+      "col": {
+        "tour": "Tours",
+        "academic": "Academic meetings",
+        "admin": "Administrative meetings",
+        "meetings": "Meetings",
+        "registered": "Registered",
+        "notRegistered": "Not registered",
+        "rate": "Registration rate"
+      },
+      "none": "No tours or meetings in this period.",
+      "summary": "{{visits}} finished visits — {{registered}} registered, {{not}} not registered",
+      "sheet": "Tour guides and meetings"
     }
   },
   "enrollReport": {
@@ -8883,7 +8913,8 @@
         "family": "Parent / students",
         "purpose": "Reason / met by",
         "registered": "Registration",
-        "result": "Visit result"
+        "result": "Visit result",
+        "test": "Admission test"
       },
       "reg": {
         "YES": "Registered",
@@ -8893,7 +8924,12 @@
       "interest": "Interest",
       "openMeeting": "The meeting is not finished yet",
       "rating": "Parent's rating",
-      "cut": "and {{n}} more visits not shown."
+      "cut": "and {{n}} more visits not shown.",
+      "test": {
+        "YES": "Taken",
+        "NO": "Not taken"
+      },
+      "testSummary": "Admission test: {{yes}} taken · {{no}} not taken"
     }
   },
   "visitMeetings": {

@@ -69,6 +69,16 @@ module.exports = ({ db, HttpsError, onCall, hasPage, callRoleOf }) => {
       if (!cache.has(id)) cache.set(id, (await db.collection("leads").doc(id).get()).data() || null);
       return cache.get(id);
     };
+    // Read the files in bulk first (the period may hold thousands of visits): the visits' own, then the siblings split from them.
+    const prefetch = async (ids) => {
+      const todo = [...new Set(ids)].filter((id) => id && !cache.has(id));
+      for (let i = 0; i < todo.length; i += 300) {
+        const docs = await db.getAll(...todo.slice(i, i + 300).map((id) => db.collection("leads").doc(id)));
+        docs.forEach((d) => cache.set(d.id, d.exists ? d.data() : null));
+      }
+    };
+    await prefetch(visits.flatMap((v) => [v.leadId, ...(v.relatedLeadIds || [])]));
+    await prefetch([...cache.values()].flatMap((l) => (l?.siblings || []).map((x) => x.id)));
     const rows = [];
     for (const v of visits) {
       // The family's files: the visit's, those it came with, and the siblings split from them.

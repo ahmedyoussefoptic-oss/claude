@@ -90,7 +90,7 @@ module.exports = function visitsReportModule(d) {
       const status = registered === "YES" ? "" : open ? (SIDE_AR[open.sideStatus] || STAGE_AR[open.stage] || "") : "";
       return {
         branch: r.branch, branchName: r.branchName, time: timeOf(v.arrivedAt || v.at), name: v.parentName || "", students: v.students || "",
-        purpose: REASON_AR[flow.reason] || "", metBy: (v.metByName || v.academicMet?.name || "").slice(0, 80), state, registered, status, interest,
+        tested: v.admissionTest ? (v.admissionTest.taken === true ? "YES" : "NO") : "", purpose: REASON_AR[flow.reason] || "", metBy: (v.metByName || v.academicMet?.name || "").slice(0, 80), state, registered, status, interest,
         result: parts.join(" | "), rating: ms(fb.submittedAt) > 0 && typeof fb.avg === "number" ? fb.avg : null,
       };
     });
@@ -98,7 +98,7 @@ module.exports = function visitsReportModule(d) {
     list.sort((x, y) => x.branchName.localeCompare(y.branchName, "ar") || x.time.localeCompare(y.time));
     return {
       total, registered: list.filter((x) => x.registered === "YES").length, partial: list.filter((x) => x.registered === "PART").length,
-      notRegistered: list.filter((x) => x.registered === "NO").length, rows: list.slice(0, VISITED_MAX),
+      notRegistered: list.filter((x) => x.registered === "NO").length, tested: list.filter((x) => x.tested === "YES").length, notTested: list.filter((x) => x.tested === "NO").length, rows: list.slice(0, VISITED_MAX),
     };
   }
 
@@ -287,7 +287,7 @@ module.exports = function visitsReportModule(d) {
     const low = r.ranking.length > 3 ? r.ranking[r.ranking.length - 1] : null;
     const rt = r.totals.rating;
     return [
-      `عملاء التسجيل الجدد: ${n.total} زيارة — حضر ${n.came}، لم يحضر ${n.notCame}، مقابلات مغلقة ${n.closed}، غير مغلقة ${n.open}${r.visited?.total ? ` — من حضر: سجّل ${r.visited.registered}، لم يسجل ${r.visited.notRegistered}${r.visited.partial ? `، سجّل بعضهم ${r.visited.partial}` : ""}` : ""}`,
+      `عملاء التسجيل الجدد: ${n.total} زيارة — حضر ${n.came}، لم يحضر ${n.notCame}، مقابلات مغلقة ${n.closed}، غير مغلقة ${n.open}${r.visited?.total ? ` — من حضر: سجّل ${r.visited.registered}، لم يسجل ${r.visited.notRegistered}${r.visited.partial ? `، سجّل بعضهم ${r.visited.partial}` : ""}${r.visited.tested || r.visited.notTested ? `، اختبار القبول: تم ${r.visited.tested || 0} ولم يتم ${r.visited.notTested || 0}` : ""}` : ""}`,
       `العملاء الحاليون: ${c.total} زيارة — حضر ${c.came}، لم يحضر ${c.notCame}، مقابلات مغلقة ${c.closed}، غير مغلقة ${c.open}`,
       `مجدولة (${AHEAD_DAYS} أيام): ${r.totals.upcoming} | غير مغلقة في الأسبوع: ${r.totals.unclosed} | تقييم ما بعد الزيارة: ${rt.avg == null ? "—" : `${rt.avg}/5 (${rt.n})`} | الأكثر تجاوباً: ${top || "—"}${low ? ` | الأقل: ${low.branchName} ${low.score}%` : ""}`,
     ];

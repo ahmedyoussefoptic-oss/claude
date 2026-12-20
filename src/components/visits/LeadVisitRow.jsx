@@ -11,7 +11,8 @@ import PhoneLink from '../common/PhoneLink';
 import { ENROLL_FOR_STYLES } from '../../config/platform';
 import VisitFlowDialog from './VisitFlowDialog';
 import TourGuideField from './TourGuideField';
-import { FLOW_TRACKS, TOUR_REASONS, trackState } from './visitFlow';
+import AdmissionTest from './AdmissionTest';
+import { FLOW_TRACKS, TOUR_REASONS, trackState, inMeetingNow, officersInMeeting } from './visitFlow';
 
 // A new-registration visit (leadVisits) on «زيارات الفروع», as returned by
 // listBranchLeadVisits: the family's appointment, arrival, who received
@@ -28,6 +29,8 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, s
   const [error, setError] = useState(null);
   const [flowOpen, setFlowOpen] = useState(false);
   const waiting = v.status === 'ARRIVED';
+  // The officer confirmed receipt: the family is in the meeting now, no longer waiting.
+  const inMeeting = waiting && inMeetingNow(v.flow);
   const open = LEAD_OPEN.includes(v.status);
   const due = v.dayKey <= todayKey; // today's (or a past day's) appointment
   const time = (ms) => format(new Date(ms), 'h:mm a', { locale: dateLocale });
@@ -82,17 +85,17 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, s
   const flow = v.flow || { tracks: {} };
   const fb = v.status === 'ATTENDED' ? flow.feedback : null;
   const awaitingArrival = v.walkIn && open; // registered at the branch; reception has not confirmed yet
-  const tone = waiting ? 'rose' : v.status === 'ATTENDED' ? 'teal' : v.status === 'NO_SHOW' ? 'slate' : v.status === 'REQUESTED' || awaitingArrival ? 'amber' : 'emerald';
+  const tone = inMeeting ? 'indigo' : waiting ? 'rose' : v.status === 'ATTENDED' ? 'teal' : v.status === 'NO_SHOW' ? 'slate' : v.status === 'REQUESTED' || awaitingArrival ? 'amber' : 'emerald';
   const pill = {
     rose: 'bg-rose-100 text-rose-700 border-rose-200', teal: 'bg-teal-100 text-teal-700 border-teal-200', slate: 'bg-slate-100 text-slate-600 border-slate-200',
-    amber: 'bg-amber-50 text-amber-700 border-amber-200', emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    indigo: 'bg-indigo-100 text-indigo-700 border-indigo-200', amber: 'bg-amber-50 text-amber-700 border-amber-200', emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   }[tone];
   const Icon = waiting ? Armchair : v.status === 'ATTENDED' ? Handshake : v.status === 'NO_SHOW' ? UserX : UserPlus;
   const btn = 'px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 disabled:opacity-50';
 
   return (
-    <li className={`p-4 flex flex-col md:flex-row md:items-center gap-3 border-s-4 border-emerald-500 ${waiting ? 'bg-rose-50/40' : awaitingArrival ? 'bg-amber-50/40' : 'bg-emerald-50/30'}`}>
-      <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${waiting ? 'bg-rose-100 text-rose-600' : 'bg-emerald-100 text-emerald-700'}`}>
+    <li className={`p-4 flex flex-col md:flex-row md:items-center gap-3 border-s-4 border-emerald-500 ${inMeeting ? 'bg-indigo-50/50' : waiting ? 'bg-rose-50/40' : awaitingArrival ? 'bg-amber-50/40' : 'bg-emerald-50/30'}`}>
+      <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${inMeeting ? 'bg-indigo-100 text-indigo-600' : waiting ? 'bg-rose-100 text-rose-600' : 'bg-emerald-100 text-emerald-700'}`}>
         <Icon className="w-5 h-5" />
       </div>
       <div className="flex-1 min-w-0 space-y-0.5">
@@ -130,6 +133,7 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, s
             })}
           </p>
         )}
+        <AdmissionTest v={v} onChanged={onChanged} />
         {fb && (
           <div className={`mt-1.5 rounded-xl border p-2.5 text-xs space-y-1 ${fb.submittedAt ? 'bg-amber-50/70 border-amber-200' : 'bg-violet-50 border-violet-200'}`}>
             {fb.submittedAt ? (
@@ -153,12 +157,21 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, s
         )}
       </div>
       <div className="md:text-left shrink-0 space-y-1">
-        <span className={`inline-block px-2.5 py-1 rounded-md text-xs font-medium border ${pill}`}>{awaitingArrival ? t('branchVisits.flow.waitingArrival') : t(`branchVisits.lead.status.${v.status}`, v.status)}</span>
+        <span className={`inline-block px-2.5 py-1 rounded-md text-xs font-medium border ${pill}`}>{inMeeting ? t('branchVisits.flow.inMeeting') : awaitingArrival ? t('branchVisits.flow.waitingArrival') : t(`branchVisits.lead.status.${v.status}`, v.status)}</span>
         {v.status === 'REQUESTED' && <p className="text-[11px] text-amber-700 max-w-xs">{t('branchVisits.lead.requestedHint')}</p>}
         {v.arrivedAt && (
           <p className="text-xs text-slate-500">{t('branchVisits.lead.arrivedAt')} <span dir="ltr">{time(v.arrivedAt)}</span>{v.arrivedByName && ` · ${v.arrivedByName}`}</p>
         )}
-        {waiting && v.arrivedAt && <p className="text-xs font-bold text-rose-600">{t('branchVisits.waitingForText', { time: formatMinutes(minutesBetween(v.arrivedAt, now), t) })}</p>}
+        {waiting && !inMeeting && v.arrivedAt && <p className="text-xs font-bold text-rose-600">{t('branchVisits.waitingForText', { time: formatMinutes(minutesBetween(v.arrivedAt, now), t) })}</p>}
+        {inMeeting && (() => {
+          const started = Math.min(...FLOW_TRACKS.filter((tr) => flow.tracks?.[tr]?.ackAt && !flow.tracks[tr].doneAt).map((tr) => flow.tracks[tr].ackAt));
+          return (
+            <>
+              <p className="text-xs font-bold text-indigo-700">{t('branchVisits.flow.inMeeting')}{officersInMeeting(flow).length > 0 && ` — ${officersInMeeting(flow).join('، ')}`}</p>
+              <p className="text-[11px] text-slate-500">{t('branchVisits.flow.meetingSince', { time: formatMinutes(minutesBetween(started, now), t) })}{v.arrivedAt && ` · ${t('branchVisits.waitedText', { time: formatMinutes(minutesBetween(v.arrivedAt, started), t) })}`}</p>
+            </>
+          );
+        })()}
         {v.status === 'ATTENDED' && v.metAt && (
           <p className="text-xs text-teal-700">
             {t('branchVisits.lead.receivedAt')} <span dir="ltr">{time(v.metAt)}</span>
