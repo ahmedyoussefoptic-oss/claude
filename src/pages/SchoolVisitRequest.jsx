@@ -29,7 +29,7 @@ export default function SchoolVisitRequest() {
   const departments = useDepartments();
   const lockedBranch = params.get('branch') || '';
   const [mode, setMode] = useState(null); // 'current' | 'new'
-  const [form, setForm] = useState({ parentName: '', phone: '', district: '', branch: lockedBranch, visitType: 'VISIT_TOUR', notes: '', heardFrom: '', heardFromSub: '', enrollFor: '' });
+  const [form, setForm] = useState({ parentName: '', phone: '', district: '', branch: lockedBranch, visitType: 'VISIT_TOUR', notes: '', heardFrom: params.get('h') || '', heardFromSub: params.get('h') ? params.get('hs') || '' : '', enrollFor: '' });
   const [students, setStudents] = useState([emptyStudent()]);
   const [slot, setSlot] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -122,7 +122,7 @@ export default function SchoolVisitRequest() {
                   {!lockedBranch && (
                     <div><label className="block text-sm font-medium text-slate-700 mb-1">{t('join.branch')} *</label><select required value={form.branch} onChange={(e) => { set('branch')(e); setSlot(null); }} className={inputCls}><option value="">—</option>{branches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b.id)}</option>)}</select></div>
                   )}
-                  <HeardFromField ads={params.get('src') === 'CAMPAIGN' || !!params.get('c')} value={form.heardFrom} sub={form.heardFromSub} onChange={(heardFrom, heardFromSub) => setForm((f) => ({ ...f, heardFrom, heardFromSub }))} inputCls={inputCls} />
+                  {!params.get('h') && <HeardFromField ads={params.get('src') === 'CAMPAIGN' || !!params.get('c')} value={form.heardFrom} sub={form.heardFromSub} onChange={(heardFrom, heardFromSub) => setForm((f) => ({ ...f, heardFrom, heardFromSub }))} inputCls={inputCls} />}
                 </div>
               </section>
               <section className="space-y-3">

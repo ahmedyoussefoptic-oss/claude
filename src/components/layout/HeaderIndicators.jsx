@@ -1,3 +1,4 @@
+import { studentCount } from '../../utils/leadStudents';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -173,8 +174,8 @@ export default function HeaderIndicators({ mobile = false }) {
       );
     },
     newLeads: () => {
-      const day = (leadsMonth || []).filter((l) => tsMs(l.createdAt) >= todayStart).length;
-      return <Tile grad={gradOf('newLeads')} key="newLeads" icon={HEADER_INDICATORS[3].icon} label={tr('newLeads.label')} onClick={go('newLeads')} value={leadsMonth ? day : dash} sub={leadsMonth ? tr('newLeads.sub', { n: leadsMonth.length }) : ''} />;
+      const day = studentCount((leadsMonth || []).filter((l) => tsMs(l.createdAt) >= todayStart));
+      return <Tile grad={gradOf('newLeads')} key="newLeads" icon={HEADER_INDICATORS[3].icon} label={tr('newLeads.label')} onClick={go('newLeads')} value={leadsMonth ? day : dash} sub={leadsMonth ? tr('newLeads.sub', { n: studentCount(leadsMonth) }) : ''} />;
     },
     followUps: () => {
       const day = (followLeads || []).filter((l) => tsMs(l.nextFollowUp) >= todayStart).length;
@@ -182,8 +183,8 @@ export default function HeaderIndicators({ mobile = false }) {
       return <Tile grad={gradOf('followUps')} key="followUps" icon={HEADER_INDICATORS[4].icon} label={tr('followUps.label')} onClick={go('followUps')} value={followLeads ? day : dash} sub={followLeads ? tr('followUps.sub', { n: late }) : ''} alert={late > 0} />;
     },
     enrolled: () => {
-      const day = (enrolledMonth || []).filter((l) => tsMs(l.enrolledAt) >= todayStart).length;
-      return <Tile grad={gradOf('enrolled')} key="enrolled" icon={HEADER_INDICATORS[5].icon} label={tr('enrolled.label')} onClick={go('enrolled')} value={enrolledMonth ? enrolledMonth.length : dash} sub={enrolledMonth ? tr('enrolled.sub', { n: day }) : ''} />;
+      const day = studentCount((enrolledMonth || []).filter((l) => tsMs(l.enrolledAt) >= todayStart));
+      return <Tile grad={gradOf('enrolled')} key="enrolled" icon={HEADER_INDICATORS[5].icon} label={tr('enrolled.label')} onClick={go('enrolled')} value={enrolledMonth ? studentCount(enrolledMonth) : dash} sub={enrolledMonth ? tr('enrolled.sub', { n: day }) : ''} />;
     },
     leadVisits: () => {
       const came = (visits || []).filter((v) => ['ARRIVED', 'ATTENDED'].includes(v.status)).length;

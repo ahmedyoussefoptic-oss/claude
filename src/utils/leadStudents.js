@@ -65,3 +65,9 @@ export function leadsOfSchool(leads, name) {
   const key = schoolKey(name);
   return (leads || []).filter((l) => (l.students || []).some((s) => schoolKey(s.currentSchool) === key));
 }
+
+// New customers are counted by students: a file is one student after the visit, and a whole family
+// (all its children) before it, so a file counts as the number of students in it (at least one).
+export const studentCount = (list) => (list || []).reduce((a, l) => a + Math.max(1, (l.students || []).length), 0);
+// countBy, weighted by students.
+export const studentCountBy = (list, fn) => (list || []).reduce((m, l) => { const k = fn(l); m[k] = (m[k] || 0) + Math.max(1, (l.students || []).length); return m; }, {});

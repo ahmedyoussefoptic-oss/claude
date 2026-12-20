@@ -1,26 +1,32 @@
-// Who ran the school tours and the academic / administrative meetings of the
-// new-customer visits, how many each did and how many of those families
-// registered. `rows` are visitMeetingsReport's rows (one per finished visit).
-export const STAFF_ROLES = ['tour', 'academic', 'admin'];
+// Who ran the school tours and the academic / administrative / accounting
+// meetings of the new-customer visits — each kind apart, and inside it branch by
+// branch — how many each did and how many of those families registered.
+// `rows` are visitMeetingsReport's rows (one per finished visit).
+export const STAFF_ROLES = ['tour', 'academic', 'admin', 'accounting'];
 
-export function staffTable(rows) {
-  const people = new Map();
-  (rows || []).forEach((r) => {
-    STAFF_ROLES.forEach((role) => {
+// { tour: [{ branch, count, registered, people: [{ name, count, registered, notRegistered, rows }] }], ... }
+export function roleTables(rows, nameOf = (b) => b) {
+  const out = {};
+  STAFF_ROLES.forEach((role) => {
+    const branches = new Map();
+    (rows || []).forEach((r) => {
       const name = String(r[role] || '').trim();
       if (!name) return;
-      if (!people.has(name)) people.set(name, { name, tour: 0, academic: 0, admin: 0, visits: new Map() });
-      const p = people.get(name);
-      p[role] += 1;
-      if (!p.visits.has(r.id)) p.visits.set(r.id, { ...r, roles: [] });
-      p.visits.get(r.id).roles.push(role);
+      const b = r.branch || '';
+      if (!branches.has(b)) branches.set(b, { branch: b, people: new Map() });
+      const people = branches.get(b).people;
+      if (!people.has(name)) people.set(name, { name, rows: [] });
+      people.get(name).rows.push(r);
     });
+    out[role] = [...branches.values()].map((br) => {
+      const people = [...br.people.values()].map((p) => {
+        const registered = p.rows.filter((r) => r.registered).length;
+        return { name: p.name, count: p.rows.length, registered, notRegistered: p.rows.length - registered, rows: p.rows };
+      }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ar'));
+      return { branch: br.branch, count: people.reduce((n, p) => n + p.count, 0), registered: people.reduce((n, p) => n + p.registered, 0), people };
+    }).sort((a, b) => String(nameOf(a.branch)).localeCompare(String(nameOf(b.branch)), 'ar'));
   });
-  return [...people.values()].map((p) => {
-    const list = [...p.visits.values()];
-    const registered = list.filter((r) => r.registered).length;
-    return { name: p.name, tour: p.tour, academic: p.academic, admin: p.admin, meetings: p.academic + p.admin, families: list.length, registered, notRegistered: list.length - registered, rows: list };
-  }).sort((a, b) => b.meetings + b.tour - (a.meetings + a.tour) || a.name.localeCompare(b.name, 'ar'));
+  return out;
 }
 
 export const ratePct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—');

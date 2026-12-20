@@ -43,7 +43,7 @@ export default function LeadsOverview({ c, quick, enrollFor, onPick, onEnroll })
     <div>
       <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-4 pb-2">
         <Tile3D label={k('total')} value={c.total} icon={Users} from="#6366f1" to="#4338ca" edge="#312e81" glow="rgba(67,56,202,.45)" onClick={() => { onPick('ALL'); onEnroll(''); }} active={quick === 'ALL' && !enrollFor}
-          sub={k('totalSub', { families: c.families })} title={k('totalHint')} />
+          sub={k('totalSub', { families: c.families, files: c.files })} title={k('totalHint')} />
         <Tile3D label={k('open')} value={c.open} icon={FolderOpen} from="#38bdf8" to="#0369a1" edge="#075985" glow="rgba(3,105,161,.45)" onClick={() => onPick('OPEN')} active={quick === 'OPEN'}
           sub={k('openSub', { n: c.waitlist })} title={k('openHint')} />
         <Tile3D label={k('waitlist')} value={c.waitlist} icon={Hourglass} from="#a78bfa" to="#6d28d9" edge="#4c1d95" glow="rgba(109,40,217,.45)" onClick={() => onPick('WAITLIST')} active={quick === 'WAITLIST'}

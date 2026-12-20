@@ -2,13 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { collection, onSnapshot, query, orderBy, where } from 'firebase/firestore';
-import { UserPlus, Plus, Loader2, Search, LayoutGrid, List, FileBarChart, AlertTriangle, CalendarClock, GraduationCap, TrendingUp, CalendarCheck, ArrowDownUp } from 'lucide-react';
+import { UserPlus, Plus, Loader2, Search, LayoutGrid, List, FileBarChart, AlertTriangle, CalendarClock, GraduationCap, TrendingUp, CalendarCheck, ArrowDownUp, Users } from 'lucide-react';
 import { format, isThisWeek, isThisMonth } from 'date-fns';
 import { db } from '../../config/firebase';
 import { useBranches, useDepartments } from '../../hooks/useOrgData';
-import { schoolStageOf, studentSearchText } from '../../utils/leadStudents';
+import { schoolStageOf, studentSearchText, studentCount as cnt } from '../../utils/leadStudents';
 import { useSlaSettings } from '../../utils/businessTime';
-import { LEAD_STAGES, LEAD_SOURCES, INTEREST_STYLES, STAGE_COLORS, SIDE_STYLES, SPECIAL_ED_STYLE, usePlatformSettings, branchLabel, isSpecialLead, ENROLL_FOR, ENROLL_FOR_STYLES, INTEREST_KEYS, interestOf } from '../../config/platform';
+import { LEAD_STAGES, LEAD_SOURCES, INTEREST_STYLES, STAGE_COLORS, SIDE_STYLES, SPECIAL_ED_STYLE, usePlatformSettings, branchLabel, isSpecialLead, ENROLL_FOR, ENROLL_FOR_STYLES, INTEREST_KEYS, interestOf, useSavedJoinLinks, matchesJoinLink, joinLinkName } from '../../config/platform';
 import { Tile, Pill, btn } from '../../components/platform/ui';
 import LeadForm from '../../components/platform/LeadForm';
 import LeadDetails from '../../components/platform/LeadDetails';
@@ -48,6 +48,7 @@ export default function Leads() {
   const [track, setTrack] = useState('GENERAL'); // GENERAL | SPECIAL | ALL — special education kept apart from general education
   const [branch, setBranch] = useState('');
   const [source, setSource] = useState('');
+  const savedLinks = useSavedJoinLinks();
   const [assignee, setAssignee] = useState('');
   const [enrollFor, setEnrollFor] = useState(''); // '' = all, NONE = not recorded
   const [stage, setStage] = useState(''); // '' = every stage (classify the list by stage)
@@ -92,12 +93,12 @@ export default function Leads() {
   const found = useMemo(() => (leads || []).filter((l) => {
     if (track !== 'ALL' && isSpecialLead(l) !== (track === 'SPECIAL')) return false;
     if (branch && l.branch !== branch) return false;
-    if (source && l.source !== source) return false;
+    if (source && !(source.startsWith('link:') ? matchesJoinLink(l, savedLinks.find((x) => `link:${x.id}` === source) || { source: '__none' }) : l.source === source)) return false;
     if (assignee && l.assignedToName !== assignee) return false;
     const q = term.trim();
     if (q && !`${l.parentName} ${l.phone} 0${String(l.phone).slice(3)} ${l.code} ${(l.students || []).map((s) => studentSearchText(s, { stageLabel, curriculumName: deptName })).join(' ')}`.includes(q)) return false;
     return true;
-  }), [leads, track, branch, source, assignee, term, departments]);
+  }), [leads, track, branch, source, savedLinks, assignee, term, departments]);
   // The overview counts the second term / new year files from this set.
   const baseFiltered = useMemo(() => (interest ? found.filter((l) => interestOf(l) === interest) : found), [found, interest]);
   const filtered = useMemo(() => (enrollFor ? baseFiltered.filter((l) => (l.enrollFor || 'NONE') === enrollFor) : baseFiltered), [baseFiltered, enrollFor]);
@@ -127,16 +128,17 @@ export default function Leads() {
   const overview = useMemo(() => {
     const isLost = (l) => l.stage !== 'ENROLLED' && l.sideStatus === 'LOST';
     return {
-      total: filtered.length,
+      total: cnt(filtered),
+      files: filtered.length,
       families: new Set(filtered.map((l) => l.phone || l.id)).size,
-      open: filtered.filter(leadOpen).length,
-      waitlist: filtered.filter((l) => leadOpen(l) && l.sideStatus === 'WAITLIST').length,
-      enrolled: filtered.filter((l) => l.stage === 'ENROLLED').length,
-      lost: filtered.filter(isLost).length,
-      unqualified: filtered.filter((l) => l.stage !== 'ENROLLED' && l.sideStatus === 'UNQUALIFIED').length,
-      term2: baseFiltered.filter((l) => l.enrollFor === 'TERM2').length,
-      nextYear: baseFiltered.filter((l) => l.enrollFor === 'NEXT_YEAR').length,
-      noEnrollFor: baseFiltered.filter((l) => !l.enrollFor).length,
+      open: cnt(filtered.filter(leadOpen)),
+      waitlist: cnt(filtered.filter((l) => leadOpen(l) && l.sideStatus === 'WAITLIST')),
+      enrolled: cnt(filtered.filter((l) => l.stage === 'ENROLLED')),
+      lost: cnt(filtered.filter(isLost)),
+      unqualified: cnt(filtered.filter((l) => l.stage !== 'ENROLLED' && l.sideStatus === 'UNQUALIFIED')),
+      term2: cnt(baseFiltered.filter((l) => l.enrollFor === 'TERM2')),
+      nextYear: cnt(baseFiltered.filter((l) => l.enrollFor === 'NEXT_YEAR')),
+      noEnrollFor: cnt(baseFiltered.filter((l) => !l.enrollFor)),
     };
   }, [filtered, baseFiltered]);
 
@@ -166,6 +168,7 @@ export default function Leads() {
         <p className="text-xs text-slate-500 mt-0.5" dir="ltr">{(l.students || []).map((s) => s.grade).filter(Boolean).join(' · ') || '—'}</p>
         {(l.students || []).map((s, i) => { const m = studentMeta(s); return m.length ? <p key={i} className="text-[11px] text-slate-500 mt-0.5">{m.map((x, j) => (/^\d{6,}$/.test(x) ? <span key={j} dir="ltr" className="font-mono">{j ? ' · ' : ''}{x}</span> : `${j ? ' · ' : ''}${x}`))}</p> : null; })}
         <p className="text-[11px] text-slate-400 mt-1">{branchName(l.branch)} · {t(`platform.leads.sources.${l.source}`, l.source)}</p>
+        {l.heardFromSub && <Pill className="bg-violet-50 text-violet-800 border-violet-200 mt-1 me-1"><Users className="w-3 h-3 inline -mt-0.5 me-1" />{l.heardFromSub}</Pill>}
         {docsIncomplete(l) && <Pill className="bg-amber-100 text-amber-900 border-amber-300 mt-1 me-1">{t('platform.leads.docsMissing')}: {missingDocs(l).map((k) => t(`platform.leads.docs.${k}`)).join('، ')}</Pill>}
         {onSiteNow(l, now) && <Pill className="bg-emerald-100 text-emerald-800 border-emerald-200 mt-1 me-1">{t('platform.leads.onSite')}</Pill>}
         {l.interest && <Pill className={`${INTEREST_STYLES[l.interest] || ''} mt-1 me-1`}>{t('platform.leads.form.interest')}: {t(`platform.leads.interest.${l.interest}`)}</Pill>}
@@ -241,7 +244,7 @@ export default function Leads() {
             <input value={term} onChange={(e) => setTerm(e.target.value)} placeholder={t('platform.leads.search')} className="pr-8 pl-3 py-1.5 border border-slate-200 rounded-lg text-sm w-52" />
           </div>
           {select(branch, setBranch, branches.map((b) => [b.id, branchLabel(b.id, b.name)]), t('common.allBranches'))}
-          {select(source, setSource, LEAD_SOURCES.map((s) => [s, t(`platform.leads.sources.${s}`)]), t('platform.leads.allSources'))}
+          {select(source, setSource, [...LEAD_SOURCES.map((s) => [s, t(`platform.leads.sources.${s}`)]), ...savedLinks.map((x) => [`link:${x.id}`, `🔗 ${joinLinkName(x, t(`platform.leads.sources.${x.source}`), x.branch ? branchName(x.branch) : '')}`])], t('platform.leads.allSources'))}
           {select(assignee, setAssignee, assignees.map((a) => [a, a]), t('platform.leads.allAssignees'))}
           {select(interest, setInterest, INTEREST_KEYS.map((k) => [k, k === 'NONE' ? t('platform.leads.interestSplit.none') : t(`platform.leads.interest.${k}`)]), t('platform.leads.interestSplit.all'))}
           {select(enrollFor, setEnrollFor, [...ENROLL_FOR, 'NONE'].map((k) => [k, t(`platform.enrollFor.${k}`)]), t('platform.enrollFor.all'))}
@@ -287,7 +290,7 @@ export default function Leads() {
                         <td className="px-3 py-2 text-slate-600">{branchName(l.branch)}</td>
                         <td className="px-3 py-2">{l.enrollFor ? <Pill className={ENROLL_FOR_STYLES[l.enrollFor]}>{t(`platform.enrollFor.${l.enrollFor}`)}</Pill> : <span className="text-slate-400">—</span>}</td>
                         <td className="px-3 py-2"><span className={`inline-flex items-center gap-1.5 text-xs ${l.stage === 'ENROLLED' ? 'text-emerald-700 font-semibold' : ''}`}><span className={`w-2 h-2 rounded-full ${STAGE_COLORS[l.stage]}`} />{t(`platform.leads.stages.${l.stage}`)}</span>{l.sideStatus && <Pill className={`${SIDE_STYLES[l.sideStatus]} border-transparent mr-1`}>{t(`platform.leads.side.${l.sideStatus}`)}</Pill>}</td>
-                        <td className="px-3 py-2 text-slate-600">{t(`platform.leads.sources.${l.source}`, l.source)}</td>
+                        <td className="px-3 py-2 text-slate-600">{t(`platform.leads.sources.${l.source}`, l.source)}{l.heardFromSub && <span className="block text-[11px] text-violet-700">{l.heardFromSub}</span>}</td>
                         <td className="px-3 py-2 text-slate-600">{l.assignedToName || '—'}</td>
                         <td className={`px-3 py-2 text-xs ${followUpOverdue(l, now) ? 'text-rose-600 font-medium' : 'text-slate-500'}`} dir="ltr">{l.nextFollowUp?.toDate ? format(l.nextFollowUp.toDate(), 'yyyy-MM-dd HH:mm') : '—'}{followUpOverdue(l, now) && lateText(l) && <span className="block text-[11px]" dir="rtl">{lateText(l)}</span>}</td>
                         <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}><NoAnswerWaButton lead={l} compact /></td>

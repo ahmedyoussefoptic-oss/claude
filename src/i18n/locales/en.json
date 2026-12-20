@@ -3289,7 +3289,20 @@
         "savedTitle": "Saved links",
         "remove": "Remove from the list",
         "removeConfirm": "Remove \"{{name}}\" from the saved links? (The link itself keeps working for anyone who has it.)",
-        "allShort": "All branches"
+        "allShort": "All branches",
+        "edit": "Edit this link",
+        "editTitle": "Edit the saved link",
+        "editHint": "Change the branch, source, name or «how did you hear about the school», then save. The change applies to the new link; copies already shared keep working with their old settings.",
+        "cancelEdit": "Cancel",
+        "saveEdit": "Save changes",
+        "heardAsk": "«How did you hear»: the parent chooses",
+        "heardHint": "A value picked here is fixed in the link and the parent is not asked",
+        "heardList": "Form options",
+        "heardAds": "Ad platforms",
+        "heardSub": "Choose the sub-list ({{name}})",
+        "heardNew": "+ Another group (type it)",
+        "heardNewName": "Group name",
+        "heardDetail": "Group name / detail (optional)"
       },
       "registeredBranch": "Registered at",
       "setStage": "Set stage manually",
@@ -3360,9 +3373,9 @@
         "hint": "Registered together with a sibling; each child got a file of his own after the visit."
       },
       "overview": {
-        "total": "All customers",
-        "totalSub": "{{families}} families",
-        "totalHint": "Every file within the current filters",
+        "total": "Total students (new customers)",
+        "totalSub": "{{families}} families · {{files}} files",
+        "totalHint": "Students in all files under the current filters (families shown for reference)",
         "open": "Open",
         "openSub": "Includes the waiting list ({{n}})",
         "openHint": "Files being followed up: not enrolled, not lost",
@@ -8352,7 +8365,7 @@
       "lostSub": "{{pct}} of new customers",
       "withdrawals": "Withdrawal requests",
       "withdrawalsSub": "Open now: {{n}}",
-      "leadsSub": "files opened in the period",
+      "leadsSub": "students whose files were opened in the period (counted by students)",
       "prospectsDef": "open files",
       "lostDef": "did not complete",
       "withdrawalsDef": "requests made in the period"
@@ -8542,7 +8555,7 @@
       "openFile": "Open file",
       "avgTitle": "Average rating"
     },
-    "headcount": "{{families}} families · {{students}} students",
+    "headcount": "{{families}} families",
     "reconcile": "Each file is counted in one box only.",
     "drill": {
       "headcount": "{{files}} files · {{families}} families · {{students}} students",
@@ -8707,7 +8720,7 @@
     },
     "staff": {
       "title": "Tour guides and meeting officers",
-      "hint": "For each employee: the school tours and academic / administrative meetings they ran in finished new-customer visits, and how many of those families registered. «Meetings» = academic + administrative. «Registered» = any child of the family has a registered file by now. Click a name to see the families.",
+      "hint": "Each kind apart (school tour, academic, administrative, accounting meeting) and split by branch: how many each employee did and how many of those families registered. «Registered» = any child of the family is now enrolled. Click a name to see the families.",
       "person": "Employee",
       "col": {
         "tour": "Tours",
@@ -8716,11 +8729,14 @@
         "meetings": "Meetings",
         "registered": "Registered",
         "notRegistered": "Not registered",
-        "rate": "Registration rate"
+        "rate": "Registration rate",
+        "count": "Count"
       },
       "none": "No tours or meetings in this period.",
       "summary": "{{visits}} finished visits — {{registered}} registered, {{not}} not registered",
-      "sheet": "Tour guides and meetings"
+      "sheet": "Tour guides and meetings",
+      "kind": "Type",
+      "branchSummary": "{{n}} — {{reg}} registered"
     }
   },
   "enrollReport": {
@@ -8938,7 +8954,8 @@
     "kinds": {
       "academic": "Academic meeting",
       "admin": "Admin meeting",
-      "tour": "School tour"
+      "tour": "School tour",
+      "accounting": "Accounting meeting"
     },
     "person": "Done by",
     "met": "Met",
@@ -8987,9 +9004,9 @@
     },
     "newLeads": {
       "name": "New customers",
-      "hint": "Today's new files, the month's total in the small line",
-      "label": "New today",
-      "sub": "month {{n}}"
+      "hint": "Students today, and the month's total students in the small line",
+      "label": "New students today",
+      "sub": "Month total {{n}} students"
     },
     "followUps": {
       "name": "Today's follow-ups",

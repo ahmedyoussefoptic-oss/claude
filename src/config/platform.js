@@ -124,6 +124,18 @@ export function useHeardFromOptions() {
   }, () => {}), []);
   return options;
 }
+// The registration links made by hand and kept (platformSettings/joinLinks.links): each is a source,
+// an optional campaign name (the label), a branch and «كيف تعرفت على المدرسة» fixed in the link.
+export function useSavedJoinLinks() {
+  const [links, setLinks] = useState([]);
+  useEffect(() => onSnapshot(doc(db, 'platformSettings', 'joinLinks'), (snap) => setLinks(snap.data()?.links || []), () => {}), []);
+  return links;
+}
+// Does this new customer come from that link? (the link's source, campaign name, group and branch)
+export const matchesJoinLink = (l, x) => l.source === x.source && (!x.label || l.campaign === x.label) && (!x.branch || l.branch === x.branch)
+  && (!x.heard || l.heardFrom === x.heard) && (!x.heardSub || l.heardFromSub === x.heardSub);
+export const joinLinkName = (x, sourceName, branchName) => [x.label || sourceName, x.label ? sourceName : '', x.heard ? `${x.heard}${x.heardSub ? ` / ${x.heardSub}` : ''}` : '', branchName].filter(Boolean).join(' — ');
+
 export const saveHeardFromOptions = (list) => setDoc(doc(db, 'platformSettings', 'joinForm'), { heardFrom: cleanHeardFrom(list) }, { merge: true });
 
 // Same normalization as the server (toIntlNumber): 05xxxxxxxx → 9665xxxxxxxx.
