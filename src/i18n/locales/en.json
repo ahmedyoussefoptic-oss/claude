@@ -8956,7 +8956,12 @@
     "sheetPeople": "Staff",
     "sheetVisits": "Visit details",
     "empty": "No meetings in this period.",
-    "note": "Completed new-customer visits in the period. “Registered” = any child of the family has a registered file by now. Press a name to see the customers."
+    "note": "Completed new-customer visits in the period. “Registered” = any child of the family has a registered file by now. Press a name to see the customers.",
+    "admission": "Admission test",
+    "tested": {
+      "YES": "Taken",
+      "NO": "Not taken"
+    }
   },
   "vagueResolution": {
     "label": "Unclear resolution",

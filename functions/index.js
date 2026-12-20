@@ -5695,7 +5695,21 @@ exports.listBranchLeadVisits = onCall(async (request) => {
   const uid = request.auth.uid;
   // An officer the visit was sent to sees it even when it is another branch's.
   const mine = (v) => TRACK_IDS.some((t) => v.flow?.tracks?.[t]?.userId === uid);
-  const seen = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((v) => v.status !== "CANCELLED" && (platform || coversBranch(u, v.branch) || mine(v)));
+  const visible = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((v) => v.status !== "CANCELLED" && (platform || coversBranch(u, v.branch) || mine(v)));
+  // The same new customer booked more than once for the same day: only one visit is shown — the one the
+  // family actually came to (arrived / attended), otherwise the most recent booking.
+  const best = new Map();
+  const rank = (v) => [["ARRIVED", "ATTENDED"].includes(v.status) ? 1 : 0, ms(v.createdAt) || ms(v.at) || 0];
+  visible.forEach((v) => {
+    if (!v.leadId) return;
+    const k = `${v.leadId}|${v.dayKey}`;
+    const cur = best.get(k);
+    if (!cur) { best.set(k, v); return; }
+    const [a1, a2] = rank(v);
+    const [b1, b2] = rank(cur);
+    if (a1 > b1 || (a1 === b1 && a2 > b2)) best.set(k, v);
+  });
+  const seen = visible.filter((v) => !v.leadId || best.get(`${v.leadId}|${v.dayKey}`) === v);
   // The officers a branch's visit can be sent to (new-customer flow).
   const users = await loadActiveUsers();
   const staff = {};

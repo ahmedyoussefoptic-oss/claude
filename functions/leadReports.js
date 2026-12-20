@@ -93,6 +93,7 @@ module.exports = ({ db, HttpsError, onCall, hasPage, callRoleOf }) => {
         academic: tracks.academic?.doneAt ? tracks.academic.userName || "" : v.academicMet?.name || "",
         admin: tracks.admin?.doneAt ? tracks.admin.userName || "" : "",
         tour: v.tourGuide || "",
+        tested: v.admissionTest ? (v.admissionTest.taken === true ? "YES" : "NO") : "", testedNames: v.admissionTest?.taken === true ? (v.admissionTest.names || []).join("، ") : "",
         registered: enrolled.length > 0,
         enrolled: enrolled.map((l) => (l.students || []).map((s) => s.name || s.grade).join("، ")).filter(Boolean).join("، "),
         files: files.length, enrolledFiles: enrolled.length,

@@ -70,7 +70,7 @@ export default function VisitMeetingsReport() {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.map((r) => ({
       [t('visitMeetings.date')]: r.day, [t('common.branch')]: branchName(r.branch), [t('visitMeetings.parent')]: r.parent, [t('visitMeetings.students')]: r.students,
       [t('visitMeetings.phone')]: r.phone, [t('platform.code')]: r.code, [t('visitMeetings.kinds.academic')]: r.academic, [t('visitMeetings.kinds.admin')]: r.admin,
-      [t('visitMeetings.kinds.tour')]: r.tour, [t('visitMeetings.result')]: status(r), [t('visitMeetings.enrolledStudents')]: r.enrolled,
+      [t('visitMeetings.kinds.tour')]: r.tour, [t('visitMeetings.result')]: status(r), [t('visitMeetings.admission')]: r.tested ? t(`visitMeetings.tested.${r.tested}`) + (r.testedNames ? ` (${r.testedNames})` : '') : '', [t('visitMeetings.enrolledStudents')]: r.enrolled,
     }))), t('visitMeetings.sheetVisits').slice(0, 31));
     XLSX.writeFile(wb, `visit-meetings-${range[0]}-${range[1]}.xlsx`);
   };
@@ -137,6 +137,7 @@ export default function VisitMeetingsReport() {
                                 {p.rows.map((r) => (
                                   <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-slate-100 rounded-xl px-3 py-2 text-xs">
                                     <span className={`px-2 py-0.5 rounded-md border ${r.registered ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>{status(r)}{r.files > 1 && r.registered && r.enrolledFiles < r.files ? ` (${r.enrolledFiles}/${r.files})` : ''}</span>
+                                    {r.tested && <span className={`px-2 py-0.5 rounded-md border ${r.tested === 'YES' ? 'bg-teal-50 text-teal-700 border-teal-200' : 'bg-slate-50 text-slate-500 border-slate-200'}`}>{t('visitMeetings.admission')}: {t(`visitMeetings.tested.${r.tested}`)}</span>}
                                     {r.leadId ? <a href={`/platform/leads?openId=${r.leadId}`} className="font-medium text-slate-900 underline">{r.parent}</a> : <span className="font-medium text-slate-900">{r.parent}</span>}
                                     <span className="text-slate-500">{r.students}</span>
                                     {r.phone && <PhoneLink phone={r.phone} className="text-xs text-slate-500" />}

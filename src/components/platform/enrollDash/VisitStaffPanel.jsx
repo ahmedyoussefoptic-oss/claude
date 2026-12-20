@@ -43,6 +43,7 @@ export function VisitStaffTable({ rows, branchName, t }) {
                       <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-slate-100 rounded-xl px-3 py-2 text-xs">
                         <span className={`px-2 py-0.5 rounded-md border ${r.registered ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>{t(r.registered ? 'visitMeetings.registered' : 'visitMeetings.notRegistered')}</span>
                         <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">{r.roles.map((k) => t(`visitMeetings.kinds.${k}`)).join(' + ')}</span>
+                        {r.tested && <span className={`px-2 py-0.5 rounded-md border ${r.tested === 'YES' ? 'bg-teal-50 text-teal-700 border-teal-200' : 'bg-slate-50 text-slate-500 border-slate-200'}`}>{t('visitMeetings.admission')}: {t(`visitMeetings.tested.${r.tested}`)}</span>}
                         {r.leadId ? <Link to={`/platform/leads?openId=${r.leadId}`} target="_blank" className="font-medium text-slate-900 underline">{r.parent}</Link> : <span className="font-medium text-slate-900">{r.parent}</span>}
                         <span className="text-slate-500">{r.students}</span>
                         {r.phone && <PhoneLink phone={r.phone} className="text-xs text-slate-500" />}
