@@ -1125,7 +1125,9 @@
       "sped": "Special education",
       "accounting": "Accounting (new customers who want the accountant)"
     },
-    "perm_clinic": "School clinic (doctor)"
+    "perm_clinic": "School clinic (doctor)",
+    "searchName": "Search by name",
+    "searchNamePlaceholder": "Type a user's name…"
   },
   "settings": {
     "pageSubtitle": "Edit the branches, departments, and classifications used across the system's lists",
@@ -3243,7 +3245,8 @@
         "studentRequired": "Add at least one student (name or grade).",
         "duplicate": "A file with this number exists: {{code}} ({{name}}).",
         "openExisting": "Open existing file",
-        "nationalId": "Student's national ID (optional)"
+        "nationalId": "Student's national ID (optional)",
+        "phoneChanged": "main mobile changed from {{from}} to {{to}}"
       },
       "report": {
         "total": "Total files",
@@ -3393,7 +3396,13 @@
       "docsMissingKpi": "Registered with missing documents",
       "docsReportTitle": "Registered students with incomplete documents",
       "docsReportHint": "{{n}} of {{total}} registered files still have missing documents (per the file’s documents checklist).",
-      "lateOtherTrack": "+{{n}} in {{track}}"
+      "lateOtherTrack": "+{{n}} in {{track}}",
+      "commentEdit": {
+        "edit": "Edit comment",
+        "edited": "edited",
+        "empty": "Write the comment.",
+        "was": "Original: {{text}} — edited by {{name}} {{at}}"
+      }
     },
     "students": {
       "title": "Current students",
@@ -8917,5 +8926,63 @@
     "label": "Unclear resolution",
     "hint": "The resolution text does not say what was done (e.g. \"Solved\" or \"Parent contacted\") — write the details",
     "reportNote": "{{count}} record(s) with an unclear resolution in this report — the text gives no detail of what was done."
+  },
+  "headerInd": {
+    "customize": "Customise the top-bar indicators",
+    "pick": "Choose the indicators shown at the top",
+    "reset": "Restore default",
+    "done": "Done",
+    "myCalls": {
+      "name": "My calls today",
+      "hint": "Calls you made today, what is left and your completion rate",
+      "label": "My calls today",
+      "sub": "{{left}} left · {{pct}}%"
+    },
+    "teamCalls": {
+      "name": "Call team performance",
+      "hint": "Today's calls by every agent, answer rate and what is left",
+      "label": "Team calls",
+      "sub": "answered {{rate}}% · {{left}} left"
+    },
+    "newLeads": {
+      "name": "New customers",
+      "hint": "Today's new files, the month's total in the small line",
+      "label": "New today",
+      "sub": "month {{n}}"
+    },
+    "followUps": {
+      "name": "Today's follow-ups",
+      "hint": "Customers to follow up today and the late ones",
+      "label": "Follow-ups today",
+      "sub": "late {{n}}"
+    },
+    "enrolled": {
+      "name": "Enrolled students",
+      "hint": "Enrolled this month (today in the small line)",
+      "label": "Enrolled (month)",
+      "sub": "today {{n}}"
+    },
+    "leadVisits": {
+      "name": "Branch visits by new customers",
+      "hint": "Today's visit appointments and how many came",
+      "label": "Visits today",
+      "sub": "came {{n}}"
+    },
+    "withdrawals": {
+      "name": "Withdrawal requests",
+      "hint": "Active requests and the new ones",
+      "label": "Withdrawals",
+      "sub": "new {{n}}"
+    },
+    "complaints": {
+      "name": "Open notes",
+      "hint": "Unclosed notes in your scope and the late ones",
+      "label": "Open notes",
+      "sub": "late {{n}}"
+    },
+    "clock": {
+      "name": "Clock and date",
+      "hint": "Current time (Riyadh) and today's date"
+    }
   }
 }

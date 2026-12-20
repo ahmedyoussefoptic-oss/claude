@@ -11,6 +11,7 @@ import { canSeeClinic } from '../../config/clinic';
 import { useAdminPermissions, adminCan, isOwner, canSeePlatform, canSeePlatformPage, canSeeActivity, canSeeLeaves, canSeeCallTasks, canSeeAttendance } from '../../config/adminPermissions';
 import { startPresence } from '../../utils/presence';
 import NotificationBell from './NotificationBell';
+import HeaderIndicators from './HeaderIndicators';
 import Watermark from '../common/Watermark';
 import SystemCredit from '../common/SystemCredit';
 import LanguageSwitcher from '../common/LanguageSwitcher';
@@ -66,6 +67,14 @@ export default function AppLayout() {
   }, [user?.uid, !!userData]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { presenceRef.current?.pageChanged(); }, [location.pathname]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  // The indicators strip is mounted once: in the top bar on a wide screen, under the phone header on a narrow one.
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 768px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 768px)');
+    const on = (e) => setWide(e.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
   // Which menu groups are open (remembered on this device); the group of
   // the page being shown always opens.
   const [openGroups, setOpenGroups] = useState(() => { try { return JSON.parse(localStorage.getItem(NAV_OPEN_KEY) || '[]'); } catch { return []; } });
@@ -290,7 +299,8 @@ export default function AppLayout() {
 
       {/* Main Content */}
       <main className="relative z-10 flex-1 flex flex-col min-w-0">
-        <header className="bg-white border-b border-slate-200 sticky top-0 z-30 px-4 py-3 md:hidden flex items-center justify-between">
+        <header className="bg-white border-b border-slate-200 sticky top-0 z-30 px-4 py-3 md:hidden">
+         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <img src={logo} alt="Al Moktashef International Schools" className="h-7 w-auto" />
             <h2 className="text-lg font-bold text-slate-900">{t('app.brandShort')}</h2>
@@ -307,12 +317,15 @@ export default function AppLayout() {
               <Menu className="w-6 h-6" />
             </button>
           </div>
+         </div>
+         {!wide && <div className="mt-2"><HeaderIndicators mobile /></div>}
         </header>
         <div className="hidden md:flex items-center justify-between px-8 py-3 border-b border-slate-200 bg-white sticky top-0 z-30">
           <div className="flex items-center gap-1">
             <DesignToggle withLabel />
             <ThemeToggle />
           </div>
+          {wide ? <HeaderIndicators /> : <div className="flex-1" />}
             <LanguageSwitcher />
           <NotificationBell />
         </div>

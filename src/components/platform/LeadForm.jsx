@@ -47,9 +47,12 @@ export default function LeadForm({ lead, onClose, onSaved }) {
     if (!lead && !form.enrollFor) { setError(t('platform.enrollFor.required')); return; }
     setBusy(true);
     try {
-      if (!lead) {
-        const dup = await getDocs(query(collection(db, 'leads'), where('phone', '==', phone), limit(1)));
-        if (!dup.empty) { setDuplicate({ id: dup.docs[0].id, ...dup.docs[0].data() }); setBusy(false); return; }
+      const phoneChanged = !!lead && phone !== lead.phone;
+      if (!lead || phoneChanged) {
+        // A new file, or a changed main mobile: no other file may already hold the number.
+        const dup = await getDocs(query(collection(db, 'leads'), where('phone', '==', phone), limit(2)));
+        const other = dup.docs.find((d) => d.id !== lead?.id);
+        if (other) { setDuplicate({ id: other.id, ...other.data() }); setBusy(false); return; }
       }
       const assignee = staff.find((u) => u.id === form.assignedTo);
       const now = Timestamp.now();
@@ -64,7 +67,7 @@ export default function LeadForm({ lead, onClose, onSaved }) {
       let id = lead?.id;
       if (lead) {
         await updateDoc(doc(db, 'leads', lead.id), data);
-        await addDoc(collection(db, 'leads', lead.id, 'activity'), { type: 'EDITED', text: t('platform.leads.activity.edited'), byName: userData?.name || '', byId: user.uid, at: now });
+        await addDoc(collection(db, 'leads', lead.id, 'activity'), { type: 'EDITED', text: [t('platform.leads.activity.edited'), phoneChanged ? t('platform.leads.form.phoneChanged', { from: `0${String(lead.phone).slice(3)}`, to: `0${phone.slice(3)}` }) : ''].filter(Boolean).join(' — '), byName: userData?.name || '', byId: user.uid, at: now });
       } else {
         const ref = await addDoc(collection(db, 'leads'), {
           ...data, code: randomCode('LD'), stage: 'INQUIRY', sideStatus: null, sideReason: '', stageEnteredAt: now, stageHistory: { INQUIRY: now },
@@ -94,7 +97,7 @@ export default function LeadForm({ lead, onClose, onSaved }) {
       <h3 className="text-sm font-bold text-slate-800">{t('platform.leads.form.parent')}</h3>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <Field label={t('platform.leads.form.parentName')} required><input value={form.parentName} onChange={set('parentName')} className={inputCls} /></Field>
-        <Field label={t('platform.leads.form.phone')} required><input value={form.phone} onChange={set('phone')} disabled={!!lead} className={`${inputCls} disabled:bg-slate-50`} dir="ltr" placeholder="05xxxxxxxx" /></Field>
+        <Field label={t('platform.leads.form.phone')} required><input value={form.phone} onChange={set('phone')} className={inputCls} dir="ltr" placeholder="05xxxxxxxx" /></Field>
         <Field label={t('platform.leads.form.altPhone')}><input value={form.altPhone} onChange={set('altPhone')} className={inputCls} dir="ltr" /></Field>
         <Field label={t('join.emailShort')}><input type="email" value={form.email} onChange={set('email')} className={inputCls} dir="ltr" /></Field>
         <Field label={t('platform.leads.form.district')}><input value={form.district} onChange={set('district')} className={inputCls} /></Field>

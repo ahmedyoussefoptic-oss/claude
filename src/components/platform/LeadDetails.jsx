@@ -23,7 +23,7 @@ import NoAnswerWaButton from './NoAnswerWaButton';
 import { schoolStageOf } from '../../utils/leadStudents';
 import { contactCounts } from '../../utils/contactCounts';
 import { logLeadTouch } from '../../utils/leadContact';
-import { canOverrideVisit } from '../../config/adminPermissions';
+import { canOverrideVisit, isOwner } from '../../config/adminPermissions';
 import AcademicMeeting, { academicReady, useAcademicStaff } from '../visits/AcademicMeeting';
 
 const dtLocal = (ms) => format(new Date(ms), "yyyy-MM-dd'T'HH:mm");
@@ -363,13 +363,7 @@ export default function LeadDetails({ lead, onClose }) {
               <p className="col-span-2 text-[11px] text-slate-500">{t('platform.leads.contacts.split', { answered: contacts.answered, noAnswer: contacts.noAnswer, callback: contacts.callback })}</p>
             </div>
             <ul className="space-y-2 text-xs max-h-96 overflow-y-auto">
-              {activity.map((a) => (
-                <li key={a.id} className="border-r-2 border-slate-200 pr-2">
-                  <p className="text-slate-400" dir="ltr">{a.at?.toDate ? format(a.at.toDate(), 'yyyy-MM-dd HH:mm') : ''}</p>
-                  <p className="text-slate-700 whitespace-pre-line"><b>{t(`platform.leads.activityTypes.${a.type}`, a.type)}</b> — {a.text}</p>
-                  <p className="text-slate-400">{a.byName}</p>
-                </li>
-              ))}
+              {activity.map((a) => <ActivityItem key={a.id} lead={lead} a={a} />)}
             </ul>
           </div>
         </div>
@@ -378,6 +372,55 @@ export default function LeadDetails({ lead, onClose }) {
       {booking && <VisitForm lead={lead} onClose={() => setBooking(false)} />}
       {editing && <LeadForm lead={lead} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} />}
     </Modal>
+  );
+}
+
+// One line of the file's timeline. The comments staff wrote (call, WhatsApp,
+// visit, note, no answer, callback) are editable by their author, the owner
+// and the system admins; the first wording is kept (originalText) and the
+// edit is marked with who made it and when.
+function ActivityItem({ lead, a }) {
+  const { t } = useTranslation();
+  const { user, userData } = useAuthStore();
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const canEdit = ACTIVITY_TYPES.includes(a.type) && (a.byId === user?.uid || isOwner(userData) || userData?.role === 'ADMIN');
+  const save = async () => {
+    if (!text.trim()) { setError(t('platform.leads.commentEdit.empty')); return; }
+    setBusy(true);
+    setError(null);
+    try {
+      await updateDoc(doc(db, 'leads', lead.id, 'activity', a.id), { text: text.trim(), originalText: a.originalText ?? a.text ?? '', editedAt: Timestamp.now(), editedByName: userData?.name || '', editedById: user.uid });
+      setEditing(false);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <li className="border-r-2 border-slate-200 pr-2">
+      <p className="text-slate-400" dir="ltr">{a.at?.toDate ? format(a.at.toDate(), 'yyyy-MM-dd HH:mm') : ''}</p>
+      {editing ? (
+        <div className="space-y-1 mt-0.5">
+          <textarea rows={2} autoFocus maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} className={inputCls} />
+          {error && <p className="text-red-600">{error}</p>}
+          <div className="flex gap-1.5">
+            <button type="button" disabled={busy} onClick={save} className={`${btn.small} bg-primary text-white`}>{busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{t('common.save')}</button>
+            <button type="button" onClick={() => { setEditing(false); setError(null); }} className={`${btn.small} border border-slate-300 bg-white text-slate-700`}>{t('common.cancel')}</button>
+          </div>
+        </div>
+      ) : (
+        <p className="text-slate-700 whitespace-pre-line">
+          <b>{t(`platform.leads.activityTypes.${a.type}`, a.type)}</b> — {a.text}
+          {a.editedAt && <span className="text-slate-400" title={t('platform.leads.commentEdit.was', { text: a.originalText || '', name: a.editedByName || '', at: a.editedAt?.toDate ? format(a.editedAt.toDate(), 'yyyy-MM-dd HH:mm') : '' })}> ({t('platform.leads.commentEdit.edited')})</span>}
+          {canEdit && <button type="button" title={t('platform.leads.commentEdit.edit')} aria-label={t('platform.leads.commentEdit.edit')} onClick={() => { setText(a.text || ''); setEditing(true); }} className="ms-1 p-0.5 align-middle text-slate-400 hover:text-primary"><Pencil className="w-3 h-3" /></button>}
+        </p>
+      )}
+      <p className="text-slate-400">{a.byName}</p>
+    </li>
   );
 }
 

@@ -225,7 +225,7 @@ service cloud.firestore {
         // (role/branch/access/perms) on their own doc — otherwise any
         // account could grant itself admin rights.
         isAuthenticated() && request.auth.uid == userId &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'fcmTokens', 'notificationPrefs', 'notificationChannels', 'uiDesign'])
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'fcmTokens', 'notificationPrefs', 'notificationChannels', 'uiDesign', 'headerIndicators'])
       );
     }
 
@@ -523,7 +523,13 @@ service cloud.firestore {
       allow delete: if false;
       match /activity/{a} {
         allow read, create: if platformPage('leads');
-        allow update, delete: if false;
+        // A staff comment (call, WhatsApp, visit, note…) may have its wording
+        // edited by its author, the owner or a system admin; nothing else changes.
+        allow update: if platformPage('leads')
+          && resource.data.get('type', '') in ['CALL', 'WHATSAPP', 'VISIT', 'NOTE', 'NO_ANSWER', 'CALLBACK']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'originalText', 'editedAt', 'editedByName', 'editedById'])
+          && (resource.data.get('byId', '') == request.auth.uid || isOwner() || isAdmin());
+        allow delete: if false;
       }
     }
     match /reenrollments/{id} {

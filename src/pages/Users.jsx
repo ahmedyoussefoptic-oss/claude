@@ -11,7 +11,7 @@ import { userBranches, MODULE_KEYS, canSeeModule } from '../utils/scope';
 import ModuleAccessEditor, { moduleOverrides } from '../components/users/ModuleAccessEditor';
 import { STAGES } from '../config/complaintTypes';
 import NotificationPrefsEditor from '../components/common/NotificationPrefsEditor';
-import { Users as UsersIcon, Plus, Loader2, Mail, Lock, Phone, Briefcase, User as UserIcon, Pencil, Trash2, KeyRound, X, SlidersHorizontal, RotateCcw, FileDown, ShieldCheck } from 'lucide-react';
+import { Users as UsersIcon, Plus, Loader2, Mail, Lock, Phone, Briefcase, User as UserIcon, Pencil, Trash2, KeyRound, X, SlidersHorizontal, RotateCcw, FileDown, ShieldCheck, Search } from 'lucide-react';
 import PageHero from '../components/common/PageHero';
 import PhoneLink from '../components/common/PhoneLink';
 import CustomRolesManager, { CustomRolePicker } from '../components/users/CustomRoles';
@@ -106,6 +106,7 @@ export default function Users() {
   const [roleFilter, setRoleFilter] = useState('');
   const [deptFilter, setDeptFilter] = useState('');
   const [curriculumFilter, setCurriculumFilter] = useState('');
+  const [nameQuery, setNameQuery] = useState('');
   const customRoles = useCustomRoles();
   const [rolesOpen, setRolesOpen] = useState(false);
   const customRoleOf = (u) => customRoles.find((r) => r.id === u.customRoleId);
@@ -310,7 +311,9 @@ export default function Users() {
   const isAdminRole = form.role === ROLES.ADMIN;
   const [showExport, setShowExport] = useState(false);
 
+  const nameNeedle = nameQuery.trim().toLowerCase();
   const filteredUsers = users.filter((u) => {
+    if (nameNeedle && !String(u.name || '').toLowerCase().includes(nameNeedle)) return false;
     if (branchFilter && u.access !== 'all' && !userBranches(u).includes(branchFilter)) return false;
     if (roleFilter && u.role !== roleFilter) return false;
     if (deptFilter && (deptFilter === '__NONE__' ? !!u.department : u.department !== deptFilter)) return false;
@@ -318,8 +321,8 @@ export default function Users() {
     if (curriculumFilter && Array.isArray(u.curricula) && u.curricula.length && !u.curricula.includes(curriculumFilter)) return false;
     return true;
   });
-  const filtersActive = branchFilter || roleFilter || deptFilter || curriculumFilter;
-  const resetFilters = () => { setBranchFilter(''); setRoleFilter(''); setDeptFilter(''); setCurriculumFilter(''); };
+  const filtersActive = nameQuery || branchFilter || roleFilter || deptFilter || curriculumFilter;
+  const resetFilters = () => { setNameQuery(''); setBranchFilter(''); setRoleFilter(''); setDeptFilter(''); setCurriculumFilter(''); };
 
   return (
     <div className="p-8">
@@ -838,6 +841,19 @@ export default function Users() {
             <div className="flex items-center gap-1.5 text-xs font-medium text-slate-400 pb-2.5">
               <SlidersHorizontal className="w-3.5 h-3.5" />
               {t('users.filtersLabel')}
+            </div>
+            <div className="w-56">
+              <label className="block text-xs text-slate-500 mb-1">{t('users.searchName')}</label>
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
+                <input
+                  type="search"
+                  value={nameQuery}
+                  onChange={(e) => setNameQuery(e.target.value)}
+                  placeholder={t('users.searchNamePlaceholder')}
+                  className="w-full border border-slate-200 rounded-lg ps-9 pe-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary bg-white"
+                />
+              </div>
             </div>
             <div className="w-44">
               <label className="block text-xs text-slate-500 mb-1">{t('common.branch')}</label>
