@@ -4,8 +4,9 @@ import { Link } from 'react-router-dom';
 import { X, Search, ExternalLink } from 'lucide-react';
 import PhoneLink from '../../common/PhoneLink';
 import { STAGE_COLORS } from '../../../config/platform';
-import { headOf } from '../../../utils/leadCounts';
+import { headOf, studentsIn } from '../../../utils/leadCounts';
 import { tsMs, missingDocs } from '../leadUtils';
+import { SERIOUS_STYLE, factorText } from '../../../utils/leadSerious';
 import { W_REASON_AR } from '../../../utils/withdrawalForm';
 
 const day = (ms) => (ms ? new Date(ms).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' }) : '—');
@@ -14,7 +15,7 @@ const stud = (l) => (l.students || []).map((s) => [s.name, s.grade].filter(Boole
 // The records behind a figure of «متابعة التسجيلات», in a side panel so the page
 // (filters, tab, scroll) stays where it was. kind: 'leads' | 'visits' | 'withdrawals'.
 // `why` (leads): { [leadId]: text } — why the file is in this list.
-export default function DrillDrawer({ drill, branchName, onClose }) {
+export default function DrillDrawer({ drill, branchName, onClose, kidsOf = null, seriousOf = null }) {
   const { t } = useTranslation();
   const [term, setTerm] = useState('');
   const { title, hint, kind = 'leads', rows = [], why = {} } = drill;
@@ -45,7 +46,7 @@ export default function DrillDrawer({ drill, branchName, onClose }) {
             <ul className="divide-y divide-slate-100">
               {shown.slice(0, 300).map((r) => (
                 <li key={r.id} className="px-4 py-3 text-sm">
-                  {kind === 'leads' && <LeadRow l={r} why={why[r.id]} branchName={branchName} t={t} />}
+                  {kind === 'leads' && <LeadRow l={r} why={why[r.id]} branchName={branchName} t={t} kids={kidsOf ? kidsOf(r) : studentsIn(r)} serious={seriousOf ? seriousOf(r) : null} />}
                   {kind === 'visits' && <VisitRow v={r} branchName={branchName} t={t} />}
                   {kind === 'withdrawals' && <WithdrawalRow w={r} branchName={branchName} t={t} />}
                 </li>
@@ -59,15 +60,14 @@ export default function DrillDrawer({ drill, branchName, onClose }) {
   );
 }
 
-function LeadRow({ l, why, branchName, t }) {
-  const sibling = l.hasSibling || (l.students || []).length > 1;
+function LeadRow({ l, why, branchName, t, kids, serious }) {
   return (
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1 space-y-1">
         <p className="font-medium text-slate-900 flex flex-wrap items-center gap-x-2">
           {l.parentName}
           <span className="text-[11px] font-mono font-normal text-slate-400" dir="ltr">{l.code}</span>
-          {sibling && <span className="px-1.5 py-0.5 rounded-md bg-violet-50 text-violet-700 text-[10px] font-medium">{t('platform.leads.sibling.badge')}</span>}
+          {kids > 1 && <span className="px-1.5 py-0.5 rounded-md bg-violet-50 text-violet-700 text-[10px] font-medium" title={t('platform.leads.sibling.kidsHint')}>{t('platform.leads.sibling.kids', { count: kids })}</span>}
         </p>
         <p className="text-slate-600">{stud(l) || '—'}</p>
         <p className="text-xs text-slate-500 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -78,6 +78,12 @@ function LeadRow({ l, why, branchName, t }) {
           {l.nextFollowUp && tsMs(l.nextFollowUp) > 0 && <span dir="ltr">{day(tsMs(l.nextFollowUp))}</span>}
         </p>
         {why && <p className="text-xs text-rose-600">{why}</p>}
+        {serious && (
+          <p className="text-xs flex flex-wrap items-center gap-1.5">
+            <span className={`px-1.5 py-0.5 rounded-md border text-[10px] font-medium ${SERIOUS_STYLE[serious.level].pill}`}>{t(`enrollDash.serious.level.${serious.level}`)}{serious.factors.length ? ` · ${serious.score > 0 ? '+' : ''}${serious.score}` : ''}</span>
+            {serious.factors.length > 0 && <span className="text-slate-500">{serious.factors.map((x) => factorText(t, x)).join(' — ')}</span>}
+          </p>
+        )}
         {l.stage === 'ENROLLED' && (missingDocs(l).length
           ? <p className="text-xs rounded-lg bg-amber-50 border border-amber-200 text-amber-900 px-2 py-1"><span className="font-medium">{t('platform.leads.docsMissing')}: </span>{missingDocs(l).map((k) => t(`platform.leads.docs.${k}`)).join('، ')}</p>
           : <p className="text-xs text-emerald-700">{t('platform.leads.docsComplete')}</p>)}

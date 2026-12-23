@@ -18,6 +18,7 @@ import { CallSearch, ReopenCall } from './callSearch';
 import { callMatches } from '../../utils/callSearch';
 import { callGroups, callGroupOf, CALL_GROUP_STYLES } from '../../utils/callGroups';
 import { dayLate } from '../../utils/businessTime';
+import { LeadCallsMotto, LeadFileLine, LeadTimelineModal } from './LeadTimeline';
 
 const riyadhDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(d);
 const ms = (ts) => ts?.toMillis?.() || 0;
@@ -147,8 +148,20 @@ function PriorNotesLoader({ ids, onLoad }) {
   return null;
 }
 
+// The new-customer files behind the calls on screen: who follows them up and the last contact.
+function LeadInfoLoader({ ids, onLoad }) {
+  const key = ids.join(',');
+  useEffect(() => {
+    const list = key.split(',').filter(Boolean);
+    for (let i = 0; i < list.length; i += 150) {
+      httpsCallable(functions, 'callLeadInfo')({ taskIds: list.slice(i, i + 150) }).then((r) => onLoad(r.data?.info || {})).catch((err) => console.warn('callLeadInfo', err?.message));
+    }
+  }, [key, onLoad]);
+  return null;
+}
+
 // One call: the script, the parent's number, and the result in one step.
-function TaskCard({ task, campaign, prior, open, onToggle, onComplaint }) {
+function TaskCard({ task, campaign, prior, open, onToggle, onComplaint, leadFiles, onTimeline }) {
   const { t } = useTranslation();
   const branches = useBranches();
   const [mode, setMode] = useState(null);
@@ -214,6 +227,7 @@ function TaskCard({ task, campaign, prior, open, onToggle, onComplaint }) {
         <PhoneLink phone={task.phone} numberClassName="font-mono" className="text-sm text-slate-700" />
         {open ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
       </button>
+      {task.lead?.leadId && <LeadFileLine files={leadFiles} />}
       {!open && <PreviousComments task={task} />}
       <PriorCampaignComments notes={prior} />
       {open && (
@@ -222,6 +236,7 @@ function TaskCard({ task, campaign, prior, open, onToggle, onComplaint }) {
             <a href={`tel:${task.phone}`} className={`${btn.primary}`}><Phone className="w-4 h-4" />{t('callTasks.call')}</a>
             <a href={waLink(task.phone, '')} target="_blank" rel="noreferrer" onClick={() => logAction({ taskId: task.id, action: 'WHATSAPP' })} className={`${btn.ghost}`}><MessageCircle className="w-4 h-4 text-emerald-600" />{t('callTasks.whatsapp')}{task.waCount > 0 && <span className="text-xs text-emerald-700">({task.waCount})</span>}</a>
             <button type="button" onClick={onComplaint} className={btn.ghost}><FileText className="w-4 h-4" />{t('callTasks.toComplaint')}</button>
+            {task.lead?.leadId && <button type="button" onClick={onTimeline} className={btn.ghost}><History className="w-4 h-4 text-sky-600" />{t('callTasks.lead.timeline')}</button>}
             {task.status === 'PENDING' && addPhone === null && <button type="button" onClick={() => { setAddPhone(''); setPhoneMsg(null); }} className={btn.ghost}><PlusCircle className="w-4 h-4" />{t('callTasks.addPhone.button')}</button>}
           </div>
           {(task.altPhones || []).length > 0 && (
@@ -309,7 +324,7 @@ function DoneRow({ task, campaign }) {
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium text-slate-900">{task.studentName}</span>
         <PhoneLink phone={task.phone} className="text-xs text-slate-500" />
-        <Pill className={task.status === 'DONE' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}>{task.outcome || t(`callTasks.results.${task.result}`, task.result || '')}</Pill>
+        <Pill className={task.status === 'DONE' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : task.status === 'CLOSED' ? 'bg-slate-100 text-slate-600 border-slate-200' : 'bg-rose-50 text-rose-700 border-rose-200'}>{task.outcome || t(`callTasks.results.${task.result}`, task.result || '')}</Pill>
         {last?.verified === true && <span className="text-emerald-700 text-xs inline-flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5" />{mmss(last.talkSec || 0)}</span>}
         {task.waCount > 0 && <Pill className="bg-emerald-50 text-emerald-700 border-emerald-200"><MessageCircle className="w-3 h-3 ml-0.5" />{task.waCount}</Pill>}
         {(task.complaints || []).map((c) => <NotePill key={c.id} c={c} />)}
@@ -345,6 +360,9 @@ export default function MyCallTasks() {
   const mergePrior = useCallback((m) => setPrior((p) => ({ ...p, ...m })), []);
   const [openId, setOpenId] = useState(null);
   const [complaint, setComplaint] = useState(null);
+  const [leadInfo, setLeadInfo] = useState({}); // taskId → the new-customer files behind it
+  const mergeLeadInfo = useCallback((m) => setLeadInfo((p) => ({ ...p, ...m })), []);
+  const [timelineOf, setTimelineOf] = useState(null);
   const [now, setNow] = useState(Date.now());
   const [period, setPeriod] = useState('today');
   const [tab, setTab] = useState('DUE');
@@ -391,12 +409,23 @@ export default function MyCallTasks() {
   }, [mine, startMs, user]);
 
   if (!mine) return <div className="py-16 flex justify-center"><Loader2 className="w-7 h-7 animate-spin text-primary" /></div>;
-  const live = mine.filter((x) => x.status === 'PENDING' && (campaigns[x.campaignId]?.status || 'ACTIVE') === 'ACTIVE');
+  // A new customer's call (task.lead), read against its file(s): a registered / closed file is
+  // not called (the server closes the call too), a family with a visit today is not called today.
+  const leadState = (x) => {
+    const f = x.lead?.leadId && leadInfo[x.id];
+    if (!f?.length) return null;
+    if (f.every((l) => l.stage === 'ENROLLED' || ['LOST', 'UNQUALIFIED'].includes(l.sideStatus))) return 'CLOSED';
+    if (f.some((l) => l.visitAt && riyadhDay(new Date(l.visitAt)) === today)) return 'VISIT';
+    return null;
+  };
+  const pendingAll = mine.filter((x) => x.status === 'PENDING' && (campaigns[x.campaignId]?.status || 'ACTIVE') === 'ACTIVE');
+  const live = pendingAll.filter((x) => leadState(x) !== 'CLOSED');
+  const visitToday = live.filter((x) => leadState(x) === 'VISIT');
   const byPriority = (a, b) => (a.priority === 'URGENT' ? 0 : 1) - (b.priority === 'URGENT' ? 0 : 1) || a.dueDay.localeCompare(b.dueDay) || ms(a.dueAt) - ms(b.dueAt);
-  const due = live.filter((x) => x.dueDay <= today && (!x.dueAt || ms(x.dueAt) <= now)).sort(byPriority);
+  const due = live.filter((x) => x.dueDay <= today && (!x.dueAt || ms(x.dueAt) <= now) && leadState(x) !== 'VISIT').sort(byPriority);
   // Callbacks and unanswered retries waiting for their time (can be called now).
   const retry = live.filter((x) => x.dueAt && ms(x.dueAt) > now).sort((a, b) => ms(a.dueAt) - ms(b.dueAt));
-  const upcoming = live.filter((x) => x.dueDay > today && !x.dueAt).sort(byPriority);
+  const upcoming = live.filter((x) => (x.dueDay > today && !x.dueAt) || (leadState(x) === 'VISIT' && x.dueDay <= today && !(x.dueAt && ms(x.dueAt) > now))).sort(byPriority);
   const late = live.filter((x) => dayLate(x.dueDay)).length;
   const finished = mine.filter((x) => x.status !== 'PENDING' && ms(x.completedAt) >= startMs).sort((a, b) => ms(b.completedAt) - ms(a.completedAt));
   const doneToday = mine.filter((x) => (x.history || []).some((h) => h.byId === user?.uid && ms(h.at) >= Date.parse(`${today}T00:00:00+03:00`))).length;
@@ -437,10 +466,12 @@ export default function MyCallTasks() {
         table { width: 100%; border-collapse: collapse; font-size: 8.5pt; margin-bottom: 8px } th, td { border: 1px solid #cbd5e1; padding: 3px 5px; text-align: start } th { background: #f1f5f9 } tr.me td { background: #f0f9ff; font-weight: bold } h3 { color: #0369a1; font-size: 11pt; margin: 10px 0 4px }`,
     });
   };
-  const card = (x) => <TaskCard key={x.id} task={x} campaign={campaigns[x.campaignId]} prior={prior[x.id]} open={openId === x.id} onToggle={() => setOpenId(openId === x.id ? null : x.id)} onComplaint={() => setComplaint(x)} />;
+  const card = (x) => <TaskCard key={x.id} task={x} campaign={campaigns[x.campaignId]} prior={prior[x.id]} open={openId === x.id} onToggle={() => setOpenId(openId === x.id ? null : x.id)} onComplaint={() => setComplaint(x)} leadFiles={leadInfo[x.id]} onTimeline={() => setTimelineOf(x)} />;
 
   return (
     <div className="space-y-4">
+      {mine.some((x) => x.lead?.leadId) && <LeadCallsMotto />}
+      {timelineOf && <LeadTimelineModal task={timelineOf} onClose={() => { setTimelineOf(null); setLeadInfo((p) => { const n = { ...p }; delete n[timelineOf.id]; return n; }); }} />}
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
@@ -502,6 +533,7 @@ export default function MyCallTasks() {
         </div>
         <div className="p-3">
           {tab === 'RETRY' && retry.length > 0 && <p className="text-xs text-slate-500 mb-2">{t('callTasks.my.retryHint')}</p>}
+          {tab === 'DUE' && visitToday.length > 0 && <p className="text-xs text-sky-800 bg-sky-50 border border-sky-100 rounded-xl px-3 py-2 mb-2">{t('callTasks.lead.visitTodayHidden', { n: visitToday.length })}</p>}
           {!lists[tab].length ? (
             <div className="p-8 text-center text-slate-500 text-sm"><ListChecks className="w-7 h-7 mx-auto mb-2 text-emerald-500" />{tab === 'DUE' && !q.trim() ? t('callTasks.allDone') : t('callTasks.my.empty')}</div>
           ) : tab === 'FINISHED' || tab === 'NOTES' ? (
@@ -521,6 +553,7 @@ export default function MyCallTasks() {
               ))}
             </div>
           )}
+          <LeadInfoLoader ids={pendingAll.filter((x) => x.lead?.leadId).slice(0, 300).map((x) => x.id)} onLoad={mergeLeadInfo} />
           <PriorNotesLoader ids={lists[tab].slice(0, 300).filter((x) => x.status === 'PENDING').map((x) => x.id)} onLoad={mergePrior} />
         </div>
       </div>

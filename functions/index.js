@@ -527,6 +527,9 @@ const meetingsModule = require("./meetings");
 const surveysModule = require("./surveys");
 const visitFlowModule = require("./visitFlow");
 const leadSync = require("./leadSync")({ db, Timestamp, FieldValue, formatRiyadh });
+// Bevatel call recordings on new-customer files (see leadRecordings.js).
+const leadRec = require("./leadRecordings")({ db, Timestamp, FieldValue, HttpsError, onCall, getStorage, hasPage: (u, page) => hasPage(u, page), callPhone, bevatelKey });
+Object.assign(exports, leadRec.exports);
 const { meetingDeliveryUpdate } = meetingsModule;
 async function loadSla() {
   const snap = await db.collection("settings").doc("sla").get();
@@ -2569,6 +2572,19 @@ async function taqnyatSend(payload, meta = {}) {
 // log with the reason, so staff see that the parent did not get it.
 // Only messages this system sent (their id hash exists) are touched.
 const WA_FAILED_STATES = ["failed", "no_opt_in", "no_capability", "deleted"];
+// Each record keeps the last delivery state of its receipt / resolution
+// message in waStatus.<key> = {status, at, details?, messageId}, shown beside
+// the record in the lists. A late "delivered" never overwrites "read".
+const WA_STATE_RANK = { accepted: 0, queued: 1, dispatched: 2, sent: 3, delivered: 4, read: 5 };
+const waStatusKey = (event) => (event === "returned" ? "resolution" : event === "receipt" || event === "resolution" ? event : null);
+async function setRecordWaStatus(m, state, details, prevState) {
+  if (!m.collection || !m.docId || !WA_KINDS[m.kind] || !waStatusKey(m.event)) return;
+  const failed = WA_FAILED_STATES.includes(state);
+  if (!failed && (WA_STATE_RANK[state] ?? -1) < (WA_STATE_RANK[prevState] ?? -1)) return;
+  await db.collection(m.collection).doc(m.docId).update({
+    [`waStatus.${waStatusKey(m.event)}`]: { status: state || "unknown", at: Timestamp.now(), messageId: m.messageId || null, ...(details ? { details: String(details).slice(0, 200) } : {}) },
+  });
+}
 exports.waDeliveryReport = onRequest(async (req, res) => {
   if (req.method !== "POST") { res.status(200).send("ok"); return; }
   try {
@@ -2594,6 +2610,7 @@ exports.waDeliveryReport = onRequest(async (req, res) => {
         history: FieldValue.arrayUnion({ status: state, at: Number(st.timestamp) || now.toMillis() }),
       });
       const m = snap.data();
+      await setRecordWaStatus(m, state, details, m.status).catch((err) => console.error("waStatus", err.message));
       if (m.kind === "meeting") await meetingDeliveryUpdate(db, m, state).catch((err) => console.error("meeting delivery", err.message));
       if (WA_FAILED_STATES.includes(state) && m.collection && m.docId && !m.failureLogged) {
         await ref.update({ failureLogged: true });
@@ -2610,6 +2627,46 @@ exports.waDeliveryReport = onRequest(async (req, res) => {
     console.error("waDeliveryReport", err);
   }
   res.status(200).send("ok");
+});
+
+// Admin tool (WhatsApp API settings → diagnostics): copies the last state of
+// each record's receipt / resolution message from waMessages (last 90 days)
+// onto the record's waStatus, for messages sent before waStatus existed.
+exports.backfillWaStatus = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
+  const callerSnap = await db.collection("users").doc(request.auth.uid).get();
+  if (!callerSnap.exists || callerSnap.data().role !== "ADMIN") throw new HttpsError("permission-denied", "هذا الإجراء متاح لمدير النظام فقط.");
+  const since = Timestamp.fromMillis(Date.now() - 90 * 86400000);
+  const snap = await db.collection("waMessages").where("sentAt", ">=", since).get();
+  const latest = new Map();
+  snap.docs.forEach((d) => {
+    const m = d.data();
+    if (!m.collection || !m.docId || !WA_KINDS[m.kind] || !waStatusKey(m.event)) return;
+    const key = `${m.collection}/${m.docId}`;
+    const field = waStatusKey(m.event);
+    const cur = latest.get(key) || {};
+    if (cur[field] && cur[field].sentAt.toMillis() >= m.sentAt.toMillis()) return;
+    cur[field] = m;
+    latest.set(key, cur);
+  });
+  const keys = [...latest.keys()];
+  let updated = 0;
+  for (let i = 0; i < keys.length; i += 200) {
+    const part = keys.slice(i, i + 200);
+    const docs = await db.getAll(...part.map((k) => db.doc(k)));
+    const batch = db.batch();
+    docs.forEach((doc, j) => {
+      if (!doc.exists) return;
+      const fields = {};
+      Object.entries(latest.get(part[j])).forEach(([field, m]) => {
+        fields[`waStatus.${field}`] = { status: m.status || "unknown", at: m.updatedAt || m.sentAt, messageId: m.messageId || null, ...(m.details ? { details: String(m.details).slice(0, 200) } : {}) };
+      });
+      batch.update(doc.ref, fields);
+      updated += 1;
+    });
+    await batch.commit();
+  }
+  return { messages: snap.size, updated };
 });
 
 // Admin tool (WhatsApp API settings → اختبار الإرسال): sends one template to
@@ -2739,6 +2796,7 @@ async function sendWaTemplate({ kind, ref, record, event, actorId, actorName, se
   };
 
   const { messageId } = await taqnyatSend(payload, { kind, collection: kindConfig.collection, docId: ref.id, event, recordNumber });
+  if (waStatusKey(event)) await ref.update({ [`waStatus.${waStatusKey(event)}`]: { status: "accepted", at: Timestamp.now(), messageId } }).catch((err) => console.error("waStatus", err.message));
 
   // Same "sent by" fields the client's messageSentFields() writes, set here
   // so a sender without edit permission (an assignee) still records it.
@@ -5290,6 +5348,10 @@ function publicStudents(raw) {
   })).filter((s) => s.name || s.grade);
   if (students.some((s) => s.nationalId.length < 10)) throw new HttpsError("invalid-argument", "أدخل رقم هوية كل طالب (10 أرقام على الأقل).");
   if (students.some((s) => !s.currentSchool)) throw new HttpsError("invalid-argument", "أدخل المدرسة السابقة لكل طالب.");
+  // The birth date is required (the age is worked out from it): a real day, not in the future.
+  const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+  const realDay = (v) => { const d = new Date(`${v}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v; };
+  if (students.some((s) => !s.birthDate || !realDay(s.birthDate) || s.birthDate > today || s.birthDate < "1995-01-01")) throw new HttpsError("invalid-argument", "أدخل تاريخ ميلاد صحيحاً لكل طالب.");
   return students;
 }
 
@@ -5953,6 +6015,91 @@ exports.deleteLead = onCall(async (request) => {
   return { ok: true, visits };
 });
 
+// Merging two files of the same new customer (e.g. the mother and the father each
+// registered the same student with their own mobile). { keepId, dropId }: the kept file
+// gets the other's mobiles, students it lacks (or their missing details), the further
+// stage, the dates, and its whole timeline (marked with its code); its visits and call
+// tasks point to the kept file; then the other file is archived like a deleted one
+// (deletedLeads, with mergedInto) so it is counted once. A registered file is merged
+// only by the owner / system admins, and only as the kept file.
+exports.mergeLeads = onCall({ timeoutSeconds: 300, memory: "512MiB" }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول.");
+  const u = (await db.collection("users").doc(request.auth.uid).get()).data();
+  if (!u || u.active === false || !hasPage(u, "leads")) throw new HttpsError("permission-denied", "الدمج لمستخدمي العملاء الجدد.");
+  const keepId = String(request.data?.keepId || ""), dropId = String(request.data?.dropId || "");
+  if (!keepId || !dropId || keepId === dropId || keepId.includes("/") || dropId.includes("/")) throw new HttpsError("invalid-argument", "اختر ملفين مختلفين.");
+  const keepRef = db.collection("leads").doc(keepId), dropRef = db.collection("leads").doc(dropId);
+  const [ks, ds] = await Promise.all([keepRef.get(), dropRef.get()]);
+  if (!ks.exists || !ds.exists) throw new HttpsError("not-found", "لم يتم العثور على أحد الملفين.");
+  const keep = ks.data(), drop = ds.data();
+  if (drop.stage === "ENROLLED") throw new HttpsError("failed-precondition", "الملف المسجّل يجب أن يكون الملف الباقي: ادمج الملف الآخر فيه.");
+  if (keep.stage === "ENROLLED" && !canOverrideVisit(u)) throw new HttpsError("permission-denied", "الدمج في ملف مسجّل للمالك ومدير النظام فقط.");
+  const now = Timestamp.now();
+  const msOf = (t) => t?.toMillis?.() || 0;
+  const tsOr = (m) => (m ? Timestamp.fromMillis(m) : null);
+  const minT = (a, b) => { const x = [msOf(a), msOf(b)].filter(Boolean); return x.length ? Math.min(...x) : 0; };
+  const maxT = (a, b) => Math.max(msOf(a), msOf(b));
+  const patch = { updatedAt: now, mergedFrom: FieldValue.arrayUnion(dropId) };
+  // mobiles
+  const have = new Set([keep.phone, keep.altPhone, ...(keep.extraPhones || [])].filter(Boolean));
+  const extra = [drop.phone, drop.altPhone, ...(drop.extraPhones || [])].filter((p, i, arr) => p && !have.has(p) && arr.indexOf(p) === i);
+  if (extra.length) {
+    if (!keep.altPhone) patch.altPhone = extra.shift();
+    if (extra.length) patch.extraPhones = FieldValue.arrayUnion(...extra);
+  }
+  // students: the same student (ID, or name + grade) gets the details it lacks; others are added
+  const nm = (x) => String(x || "").toLowerCase().replace(/[\u064B-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/\s+/g, " ").trim();
+  const same = (a, b) => (a.nationalId && a.nationalId === b.nationalId) || (nm(a.name) && nm(a.name) === nm(b.name) && String(a.grade || "") === String(b.grade || ""));
+  const students = (keep.students || []).map((x) => ({ ...x }));
+  (drop.students || []).forEach((d) => {
+    const k = students.find((x) => same(x, d));
+    if (!k) { students.push({ ...d }); return; }
+    Object.entries(d).forEach(([f, v]) => { if (v && !k[f]) k[f] = v; });
+  });
+  patch.students = students.slice(0, 12);
+  // stage, dates and details
+  const order = LEAD_STAGE_ORDER;
+  if (keep.stage !== "ENROLLED" && order.indexOf(drop.stage) > order.indexOf(keep.stage)) Object.assign(patch, { stage: drop.stage, stageEnteredAt: drop.stageEnteredAt || now });
+  const hist = { ...(keep.stageHistory || {}) };
+  Object.entries(drop.stageHistory || {}).forEach(([st, t]) => { if (!hist[st] || msOf(t) < msOf(hist[st])) hist[st] = t; });
+  patch.stageHistory = hist;
+  [["visitedAt", minT], ["firstResponseAt", minT], ["lastContactAt", maxT], ["callActivityAt", maxT]].forEach(([f, fn]) => { const m = fn(keep[f], drop[f]); if (m) patch[f] = tsOr(m); });
+  ["interest", "enrollFor", "email", "district", "parentNationalId", "assignedTo", "assignedToName", "visitAt", "nextVisitId"].forEach((f) => { if (!keep[f] && drop[f]) patch[f] = drop[f]; });
+  if (!msOf(keep.nextFollowUp) && msOf(drop.nextFollowUp) && !keep.sideStatus) patch.nextFollowUp = drop.nextFollowUp;
+  patch.noAnswerCount = Math.max(keep.noAnswerCount || 0, drop.noAnswerCount || 0);
+  patch.documents = { ...(drop.documents || {}), ...(keep.documents || {}) };
+  // the other file's visits and call tasks now belong to the kept file
+  const [visits, related, tasks] = await Promise.all([
+    db.collection("leadVisits").where("leadId", "==", dropId).get(),
+    db.collection("leadVisits").where("relatedLeadIds", "array-contains", dropId).get(),
+    db.collection("callTasks").where("lead.leadId", "==", dropId).get(),
+  ]);
+  const writes = [];
+  visits.docs.forEach((v) => writes.push((b) => b.update(v.ref, { leadId: keepId, leadCode: keep.code || "", mergedFromLead: dropId })));
+  related.docs.forEach((v) => {
+    const main = v.data().leadId === dropId ? keepId : v.data().leadId;
+    writes.push((b) => b.update(v.ref, { relatedLeadIds: [...new Set((v.data().relatedLeadIds || []).map((x) => (x === dropId ? keepId : x)))].filter((x) => x !== main) }));
+  });
+  tasks.docs.forEach((x) => writes.push((b) => b.update(x.ref, { "lead.leadId": keepId })));
+  // its timeline, marked with its code
+  const acts = await dropRef.collection("activity").get();
+  acts.docs.forEach((a) => writes.push((b) => b.set(a.id.startsWith("rec_") ? keepRef.collection("activity").doc(a.id) : keepRef.collection("activity").doc(), { ...a.data(), text: `[${drop.code || ""}] ${a.data().text || ""}`, fromLead: dropId })));
+  const phoneText = (p) => (p ? `0${String(p).slice(3)}` : "");
+  writes.push((b) => b.update(keepRef, patch));
+  writes.push((b) => b.set(keepRef.collection("activity").doc(), {
+    type: "NOTE", text: `دُمج الملف ${drop.code || ""} (${drop.parentName || ""} — ${phoneText(drop.phone)}) في هذا الملف: جواله وطلابه وسجله الزمني وزياراته واتصالاته.`,
+    byName: u.name || "", byId: request.auth.uid, at: now,
+  }));
+  for (let i = 0; i < writes.length; i += 400) {
+    const batch = db.batch();
+    writes.slice(i, i + 400).forEach((w) => w(batch));
+    await batch.commit();
+  }
+  // the other file: archived (kept in deletedLeads with mergedInto), so it is counted once
+  await archiveLead(await dropRef.get(), { deletedAt: now, deletedBy: request.auth.uid, deletedByName: u.name || "", mergedInto: keepId, mergedIntoCode: keep.code || "" }, now);
+  return { ok: true, keepId, code: keep.code || "", moved: { visits: visits.size, tasks: tasks.size, activity: acts.size } };
+});
+
 // Several files at once from the list (same rule and same safety copy).
 exports.bulkDeleteLeads = onCall({ timeoutSeconds: 540, memory: "512MiB" }, async (request) => {
   const u = await leadDeleter(request);
@@ -6566,6 +6713,9 @@ exports.bevatelSync = onSchedule({ schedule: "every 15 minutes", timeZone: "Asia
   // Webhooks only (no API key): the waiting call-task attempts are checked here.
   const cfg = (await db.collection("settings").doc("bevatel").get()).data() || {};
   if (cfg.webhookLastAt && !cfg.connected) await verifyPendingCallTasks(cfg.lastSyncAt?.toMillis?.() || 0).catch((err) => console.error("call verify", err.message));
+  // Recordings from the call-ended webhooks onto the new-customer files.
+  const recs = await leadRec.attachPending().catch((err) => { console.error("lead recordings", err.message); return null; });
+  if (recs?.pending) console.log("lead recordings", JSON.stringify(recs));
 });
 
 async function bevatelOwner(request) {
@@ -6758,6 +6908,8 @@ async function saveBevatelEvent(body) {
         const filled = prev ? Object.fromEntries(Object.entries(rec).filter(([, v]) => v !== "" && v !== 0)) : rec;
         await ref.set({ ...filled, answered: answered || !!prev?.answered, at: first.at, day: first.day, hour: first.hour, weekday: first.weekday, via: "webhook", syncedAt: now }, { merge: true });
       }
+      // The recording link (call ended), for the new-customer files.
+      if (d.call_record_url) await leadRec.keepLink(ref, prev, d.call_record_url, rec.answered || parsed.answered).catch((err) => console.error("recording link", err.message));
     }
   }
   await cfgRef.set({
@@ -7491,12 +7643,14 @@ function callCampaignOut(id, c) {
 // remaining); when they differ they are written back, keeping the WhatsApp
 // and notes counts. Returns the campaign with the counted figures.
 async function recountCallCampaign(ref, c, taskDocs) {
-  const counts = { total: 0, pending: 0, done: 0, answered: 0, noAnswer: 0, wrong: 0, failed: 0, unassigned: 0 };
+  const counts = { total: 0, pending: 0, done: 0, answered: 0, noAnswer: 0, wrong: 0, failed: 0, unassigned: 0, closed: 0 };
   const outcomeCounts = {};
   taskDocs.forEach((x) => {
     const k = x.data();
     counts.total++;
-    if (k.status === "DONE") {
+    if (k.status === "CLOSED") {
+      counts.closed++; // closed by the system (the new customer registered…), nobody's call
+    } else if (k.status === "DONE") {
       counts.done++;
       counts.answered++;
       if (k.outcome) outcomeCounts[k.outcome] = (outcomeCounts[k.outcome] || 0) + 1;
@@ -8234,6 +8388,8 @@ exports.leadNoShowCalls = onSchedule({ schedule: "30 8 * * 0-4", timeZone: "Asia
   console.log("lead no-show calls", due.length, added.length);
   // The same morning: those who visited and have not registered.
   console.log("lead visited calls", (await addLeadVisitedCallTasks()).length);
+  // …and the day's list holds only who needs following up today (registered files out, visits today later).
+  console.log("lead calls refresh", JSON.stringify(await leadSync.refreshCalls()));
 });
 
 // Another number for the parent, added by the agent on a call (the registered
@@ -8289,6 +8445,7 @@ exports.editCallTaskNote = onCall(async (request) => {
   const ref = db.collection("callTasks").doc(String(d.taskId || ""));
   const index = Number(d.index);
   const note = str(d.note, 500);
+  let edited = null;
   await db.runTransaction(async (tx) => {
     const k = (await tx.get(ref)).data();
     if (!k) throw new HttpsError("not-found", "لم يتم العثور على الاتصال.");
@@ -8299,8 +8456,105 @@ exports.editCallTaskNote = onCall(async (request) => {
     if ((h.note || "") === note) return;
     history[index] = { ...h, note, editedAt: Timestamp.now(), editedById: caller.uid, editedByName: caller.name || "", ...(h.editedAt ? {} : { originalNote: h.note || "" }) };
     tx.update(ref, { history, ...(index === history.length - 1 ? { note } : {}) });
+    edited = k;
   });
+  // A new customer's call: the corrected comment goes to the file's timeline too.
+  if (edited?.lead && note) {
+    const now = Timestamp.now();
+    for (const id of await taskLeadIds(edited)) {
+      await db.collection("leads").doc(id).collection("activity").add({ type: "NOTE", text: `تعليق اتصال المتابعة (مُعدَّل): ${note}`, byName: caller.name || "", byId: caller.uid, at: now, viaTask: true }).catch(() => {});
+    }
+  }
   return { ok: true };
+});
+
+// --- the new-customer files behind a call task (task.lead) -----------------------
+// The agent of the call (or a call supervisor of its branch) sees who follows the
+// file up, when it was last contacted and its timeline, and writes comments on it —
+// without the new-customers page itself.
+async function taskLeadIds(k) {
+  const ids = new Set([k.lead?.leadId, ...(k.lead?.relatedLeadIds || [])].filter(Boolean));
+  if (k.lead?.leadId) {
+    const main = (await db.collection("leads").doc(k.lead.leadId).get()).data();
+    if (main?.mergedInto) ids.add(main.mergedInto);
+    (main?.siblings || []).forEach((x) => x?.id && ids.add(x.id));
+  }
+  return [...ids].slice(0, 10);
+}
+async function callTaskForLead(caller, taskId) {
+  const k = (await db.collection("callTasks").doc(String(taskId || "")).get()).data();
+  if (!k) throw new HttpsError("not-found", "لم يتم العثور على الاتصال.");
+  if (k.assignedTo !== caller.uid && !(callRoleOf(caller, "supervisor") && inCallScope(caller, k.branch))) throw new HttpsError("permission-denied", "هذا الاتصال ليس من اتصالاتك.");
+  if (!k.lead?.leadId) throw new HttpsError("failed-precondition", "هذا الاتصال ليس لعميل جديد.");
+  return k;
+}
+const leadBrief = (id, l) => ({
+  id, code: l.code || "", parentName: l.parentName || "", stage: l.stage || "", sideStatus: l.sideStatus || "", assignedToName: l.assignedToName || "",
+  lastContactAt: Math.max(l.lastContactAt?.toMillis?.() || 0, l.callActivityAt?.toMillis?.() || 0) || 0,
+  nextFollowUp: l.nextFollowUp?.toMillis?.() || 0, students: (l.students || []).map((x) => [x.name, x.grade].filter(Boolean).join(" ")).filter(Boolean),
+  mergedInto: l.mergedInto || "",
+  visitAt: l.nextVisitId ? l.visitAt?.toMillis?.() || 0 : 0,
+});
+
+// { taskIds } (the agent's own calls) → { info: { taskId: [file brief] } }
+exports.callLeadInfo = onCall(async (request) => {
+  const caller = await callCaller(request, "agent");
+  const ids = [...new Set((Array.isArray(request.data?.taskIds) ? request.data.taskIds : []).map(String))].slice(0, 300);
+  if (!ids.length) return { info: {} };
+  const tasks = (await db.getAll(...ids.map((id) => db.collection("callTasks").doc(id))))
+    .filter((x) => x.exists && x.data().lead?.leadId && (x.data().assignedTo === caller.uid || (callRoleOf(caller, "supervisor") && inCallScope(caller, x.data().branch))));
+  const want = new Set();
+  tasks.forEach((x) => [x.data().lead.leadId, ...(x.data().lead.relatedLeadIds || [])].forEach((id) => id && want.add(id)));
+  const files = new Map();
+  const list = [...want];
+  for (let i = 0; i < list.length; i += 200) {
+    (await db.getAll(...list.slice(i, i + 200).map((id) => db.collection("leads").doc(id)))).forEach((d) => { if (d.exists) files.set(d.id, d.data()); });
+  }
+  const info = {};
+  tasks.forEach((x) => {
+    const k = x.data();
+    info[x.id] = [k.lead.leadId, ...(k.lead.relatedLeadIds || [])].filter((id, i, a) => id && a.indexOf(id) === i && files.has(id)).map((id) => leadBrief(id, files.get(id)));
+  });
+  return { info };
+});
+
+// { taskId } → { files: [brief], activity: [{ leadId, code, type, text, byName, at }] } newest first.
+exports.callLeadTimeline = onCall(async (request) => {
+  const caller = await callCaller(request, "agent");
+  const k = await callTaskForLead(caller, request.data?.taskId);
+  const ids = await taskLeadIds(k);
+  const files = [];
+  const activity = [];
+  for (const id of ids) {
+    const ref = db.collection("leads").doc(id);
+    const [l, acts] = await Promise.all([ref.get(), ref.collection("activity").orderBy("at", "desc").limit(150).get()]);
+    if (!l.exists) continue;
+    files.push(leadBrief(id, l.data()));
+    acts.docs.forEach((a) => {
+      const x = a.data();
+      if (["DIAL", "WA_OPEN"].includes(x.type)) return; // button presses: not comments
+      activity.push({ leadId: id, code: l.data().code || "", type: x.type || "", text: str(x.text, 2000), byName: x.byName || "", at: x.at?.toMillis?.() || 0, viaTask: x.viaTask === true });
+    });
+  }
+  activity.sort((a, b) => b.at - a.at);
+  return { files, activity: activity.slice(0, 200) };
+});
+
+// { taskId, text } → a comment on the file(s) timeline, written by the agent.
+exports.callLeadNote = onCall(async (request) => {
+  const caller = await callCaller(request, "agent");
+  const k = await callTaskForLead(caller, request.data?.taskId);
+  const text = str(request.data?.text, 1500);
+  if (!text) throw new HttpsError("invalid-argument", "اكتب التعليق.");
+  const now = Timestamp.now();
+  const ids = await taskLeadIds(k);
+  for (const id of ids) {
+    const ref = db.collection("leads").doc(id);
+    if (!(await ref.get()).exists) continue;
+    await ref.collection("activity").add({ type: "NOTE", text: `تعليق من مهام الاتصال: ${text}`, byName: caller.name || "", byId: caller.uid, at: now, viaTask: true });
+    await ref.update({ updatedAt: now }).catch(() => {});
+  }
+  return { ok: true, files: ids.length };
 });
 
 // Results and comments of earlier calls to the same parent in OTHER campaigns (e.g. an

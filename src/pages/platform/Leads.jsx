@@ -7,7 +7,8 @@ import { format, isThisWeek, isThisMonth } from 'date-fns';
 import { db } from '../../config/firebase';
 import { useBranches, useDepartments } from '../../hooks/useOrgData';
 import { schoolStageOf, studentSearchText, studentCount as cnt } from '../../utils/leadStudents';
-import { headOf, scheduledVisits } from '../../utils/leadCounts';
+import { headOf, scheduledVisits, familyIndex } from '../../utils/leadCounts';
+import { dupIndex } from '../../utils/leadDupes';
 import HeadcountPanel from '../../components/platform/HeadcountPanel';
 import { useSlaSettings } from '../../utils/businessTime';
 import { LEAD_STAGES, LEAD_SOURCES, INTEREST_STYLES, STAGE_COLORS, SIDE_STYLES, SPECIAL_ED_STYLE, usePlatformSettings, branchLabel, isSpecialLead, ENROLL_FOR, ENROLL_FOR_STYLES, INTEREST_KEYS, interestOf, useSavedJoinLinks, matchesJoinLink, joinLinkName } from '../../config/platform';
@@ -92,6 +93,8 @@ export default function Leads() {
   const assignees = useMemo(() => [...new Set((leads || []).map((l) => l.assignedToName).filter(Boolean))].sort(), [leads]);
 
   // Every filter except «التسجيل لـ» and the interest level.
+  // Possible duplicates: the same student in a file of another family (utils/leadDupes.js).
+  const dups = useMemo(() => dupIndex(leads || []), [leads]);
   const found = useMemo(() => (leads || []).filter((l) => {
     if (track !== 'ALL' && isSpecialLead(l) !== (track === 'SPECIAL')) return false;
     if (branch && l.branch !== branch) return false;
@@ -114,6 +117,7 @@ export default function Leads() {
     NO_CONTACT: leadOpen(l) && !contactedLead(l),
     // Registered, but the documents are not all in.
     DOCS_MISSING: docsIncomplete(l),
+    DUPES: dups.has(l.id),
   }[quick]);
   const inQuickList = filtered.filter(inQuick);
   const stageCount = Object.fromEntries(LEAD_STAGES.map((s) => [s, inQuickList.filter((l) => l.stage === s).length]));
@@ -122,7 +126,7 @@ export default function Leads() {
     .sort((a, b) => (quick === 'UPCOMING' ? visitMs(a) - visitMs(b) : 0) || (stageSort ? stageRank(a) - stageRank(b) : 0));
   // The interest split: the listed files under every other filter, so the levels can be compared.
   const splitRows = found.filter((l) => (!enrollFor || (l.enrollFor || 'NONE') === enrollFor) && inQuick(l));
-  const quickOptions = [['OVERDUE', t('platform.leads.statOverdue')], ['FOLLOWUP_TODAY', t('platform.leads.statToday')], ['UPCOMING', t('platform.leads.upcomingVisits')], ['NO_CONTACT', t('platform.leads.noContact')], ['DOCS_MISSING', t('platform.leads.docsMissingFilter')], ['WAITLIST', t('platform.leads.overview.waitlist')], ['ENROLLED', t('platform.leads.overview.enrolled')], ['LOST', t('platform.leads.overview.lost')], ['CLOSED', t('platform.leads.closed')], ['ALL', t('platform.leads.all')]];
+  const quickOptions = [['OVERDUE', t('platform.leads.statOverdue')], ['FOLLOWUP_TODAY', t('platform.leads.statToday')], ['UPCOMING', t('platform.leads.upcomingVisits')], ['NO_CONTACT', t('platform.leads.noContact')], ['DOCS_MISSING', t('platform.leads.docsMissingFilter')], ['DUPES', t('platform.leads.dup.filter', { n: dups.size })], ['WAITLIST', t('platform.leads.overview.waitlist')], ['ENROLLED', t('platform.leads.overview.enrolled')], ['LOST', t('platform.leads.overview.lost')], ['CLOSED', t('platform.leads.closed')], ['ALL', t('platform.leads.all')]];
   const quickName = quickOptions.find(([k]) => k === quick)?.[1] || t('platform.leads.statOpen');
 
   // The overview: every file in the filters (but not the quick filter) in one place.
@@ -159,18 +163,23 @@ export default function Leads() {
   // «متابعة التسجيلات» counts both): shown under the tile so the two pages' numbers can be reconciled.
   const lateOtherTrack = track === 'ALL' ? 0 : (leads || []).filter((l) => isSpecialLead(l) !== (track === 'SPECIAL') && (!branch || l.branch === branch) && leadOpen(l) && isLate(l)).length;
   const selected = (leads || []).find((l) => l.id === openId);
+  // Each family's files: the children count beside the parent and the siblings in a file.
+  const fam = useMemo(() => familyIndex(leads || []), [leads]);
   const select = (value, onChange, options, all) => (
     <select value={value} onChange={(e) => onChange(e.target.value)} className="px-3 py-1.5 border border-slate-200 rounded-lg text-sm bg-white">
       <option value="">{all}</option>{options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
     </select>
   );
 
+  const dupPill = (l) => (dups.has(l.id) ? (
+    <Pill className="bg-amber-50 text-amber-800 border-amber-300 mr-1.5 align-middle" title={t('platform.leads.dup.hint', { codes: dups.get(l.id).map((x) => x.lead.code).join('، ') })}>{t('platform.leads.dup.badge')}</Pill>
+  ) : null);
   const card = (l) => {
     const late = isLate(l);
     return (
       <div key={l.id} role="button" tabIndex={0} onClick={() => setOpenId(l.id)} onKeyDown={(e) => { if (e.key === 'Enter') setOpenId(l.id); }} className={`relative w-full cursor-pointer text-start border rounded-xl p-3 shadow-sm hover:shadow-md transition ${l.stage === 'ENROLLED' ? 'bg-emerald-50 border-emerald-300' : `bg-white ${late ? 'border-rose-200' : 'border-slate-100'}`}`}>
         <p className="font-medium text-slate-900 text-sm flex items-center gap-1.5">{(l.students || []).map((s) => s.name).filter(Boolean).join('، ') || l.parentName}{late && <AlertTriangle className="w-3.5 h-3.5 text-rose-500 shrink-0" />}</p>
-        <p className="text-xs text-slate-600 mt-0.5">{t('platform.leads.cardParent')}: {l.parentName}</p>
+        <p className="text-xs text-slate-600 mt-0.5">{t('platform.leads.cardParent')}: {l.parentName}{dupPill(l)}</p>
         <p className="text-xs text-slate-500 mt-0.5" dir="ltr">{(l.students || []).map((s) => s.grade).filter(Boolean).join(' · ') || '—'}</p>
         {(l.students || []).map((s, i) => { const m = studentMeta(s); return m.length ? <p key={i} className="text-[11px] text-slate-500 mt-0.5">{m.map((x, j) => (/^\d{6,}$/.test(x) ? <span key={j} dir="ltr" className="font-mono">{j ? ' · ' : ''}{x}</span> : `${j ? ' · ' : ''}${x}`))}</p> : null; })}
         <p className="text-[11px] text-slate-400 mt-1">{branchName(l.branch)} · {t(`platform.leads.sources.${l.source}`, l.source)}</p>
@@ -292,7 +301,7 @@ export default function Leads() {
                       <tr key={l.id} onClick={() => setOpenId(l.id)} className={`cursor-pointer ${l.stage === 'ENROLLED' ? 'bg-emerald-50 hover:bg-emerald-100/70' : `hover:bg-slate-50 ${isLate(l) ? 'bg-rose-50/40' : ''}`}`}>
                         <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={picked.includes(l.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, l.id] : p.filter((x) => x !== l.id)))} /></td>
                         <td className="px-3 py-2 font-mono text-xs text-slate-500" dir="ltr">{l.code}</td>
-                        <td className="px-3 py-2"><p className="font-medium text-slate-900">{l.parentName}{(l.hasSibling || (l.students || []).length > 1) && <Pill className="bg-violet-50 text-violet-700 border-violet-200 mr-1.5 align-middle">{t('platform.leads.sibling.badge')}</Pill>}</p><p className="text-xs text-slate-400"><PhoneLink phone={l.phone} onCall={() => logLeadTouch(l.id, 'DIAL', { byId: user?.uid, byName: userData?.name, text: t('platform.leads.touchText.DIAL') })} /></p></td>
+                        <td className="px-3 py-2"><p className="font-medium text-slate-900">{l.parentName}{fam.kids(l) > 1 && <Pill className="bg-violet-50 text-violet-700 border-violet-200 mr-1.5 align-middle" title={t('platform.leads.sibling.kidsHint')}>{t('platform.leads.sibling.kids', { count: fam.kids(l) })}</Pill>}{dupPill(l)}</p><p className="text-xs text-slate-400"><PhoneLink phone={l.phone} onCall={() => logLeadTouch(l.id, 'DIAL', { byId: user?.uid, byName: userData?.name, text: t('platform.leads.touchText.DIAL') })} /></p></td>
                         <td className="px-3 py-2 text-slate-600">{(l.students || []).map((s, i) => { const m = studentMeta(s); return <div key={i}>{`${s.name || ''} ${s.grade || ''}`.trim()}{m.length > 0 && <p className="text-[11px] text-slate-400">{m.map((x, j) => (/^\d{6,}$/.test(x) ? <span key={j} dir="ltr" className="font-mono">{j ? ' · ' : ''}{x}</span> : `${j ? ' · ' : ''}${x}`))}</p>}</div>; })}</td>
                         <td className="px-3 py-2 text-slate-600">{branchName(l.branch)}</td>
                         <td className="px-3 py-2">{l.enrollFor ? <Pill className={ENROLL_FOR_STYLES[l.enrollFor]}>{t(`platform.enrollFor.${l.enrollFor}`)}</Pill> : <span className="text-slate-400">—</span>}</td>
@@ -309,8 +318,8 @@ export default function Leads() {
             )}
       </div>
 
-      {showForm && <LeadForm onClose={() => setShowForm(false)} onSaved={(id) => { setShowForm(false); setOpenId(id); }} />}
-      {selected && <LeadDetails lead={selected} onClose={() => setOpenId(null)} />}
+      {showForm && <LeadForm allLeads={leads || []} onClose={() => setShowForm(false)} onSaved={(id) => { setShowForm(false); setOpenId(id); }} />}
+      {selected && <LeadDetails lead={selected} family={fam.files(selected)} dupes={dups.get(selected.id) || []} allLeads={leads || []} onOpenLead={setOpenId} onClose={() => setOpenId(null)} />}
     </div>
   );
 }

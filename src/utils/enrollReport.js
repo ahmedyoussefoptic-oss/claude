@@ -3,13 +3,14 @@
 // list of sections (figures, bars, tables) that functions/enrollReport.js
 // keeps and opens by link. Counts only: no parent names, phones or IDs.
 import { headcountRows, tileSub } from './leadCounts';
+import { SERIOUS_LEVELS } from './leadSerious';
 const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '—');
 // New customers are counted by students (a file = the students in it, at least one).
 const cnt = (list) => (list || []).reduce((a, l) => a + Math.max(1, (l.students || []).length), 0);
 const sum = (list, k) => list.reduce((a, r) => a + (r[k] || 0), 0);
 
-// { t, periodText, filters, L, R, E, V (booked visits ahead), stu, W, perf, RS, VS (staff table of the tours and meetings), branchName, deptName, reasonLabel } → report
-export function makeEnrollReport({ t, periodText, filters, L, R, E, V, stu, W, perf, RS, VS, branchName, deptName, reasonLabel }) {
+// { t, periodText, filters, L, R, E, V (booked visits ahead), P (potential customers, utils/leadSerious.js), stu, W, perf, RS, VS (staff table of the tours and meetings), branchName, deptName, reasonLabel } → report
+export function makeEnrollReport({ t, periodText, filters, L, R, E, V, P, stu, W, perf, RS, VS, branchName, deptName, reasonLabel }) {
   const sections = [];
   const add = (id, section) => sections.push({ id, ...section });
 
@@ -50,6 +51,42 @@ export function makeEnrollReport({ t, periodText, filters, L, R, E, V, stu, W, p
       { label: t('headcount.visits.visited'), value: L.B.visited.students, sub: tileSub(t, L.B.visited), tone: 'teal' },
     ],
   });
+
+  // 1d. The potential customers: visited or not, the customer service's follow-up, how serious they look.
+  if (P) {
+    const k = (x, o) => t(`enrollDash.serious.${x}`, o);
+    const p = (n) => (n == null ? '—' : `${n}%`);
+    const F = P.follow;
+    const lv = (x) => k(`level.${x}`);
+    add('prospects', {
+      title: k('title'),
+      hint: k('reportHint'),
+      kpis: [
+        { label: k('open'), value: P.n, sub: tileSub(t, P.head), tone: 'sky' },
+        { label: k('visited'), value: cnt(P.visited), sub: k('ofOpen', { pct: pct(cnt(P.visited), P.n).replace('%', '') }), tone: 'teal' },
+        { label: k('notVisited'), value: cnt(P.notVisited), sub: k('notVisitedSub', { a: cnt(P.booked), b: cnt(P.unbooked) }), tone: 'amber' },
+        ...(P.ready ? [{ label: k('likely'), value: cnt(P.levels.HIGH), sub: k('likelySub'), tone: 'emerald' }] : []),
+        { label: k('follow.contacted'), value: p(F.pct.contacted), sub: k('followOf', { n: cnt(F.contacted), total: P.n }), tone: 'sky' },
+        { label: k('follow.reached'), value: p(F.pct.reached), sub: k('followOf', { n: cnt(F.reached), total: P.n }), tone: 'emerald' },
+        { label: k('follow.recent'), value: p(F.pct.recent), sub: k('followOf', { n: cnt(F.recent), total: P.n }), tone: 'violet' },
+        { label: k('follow.onTime'), value: p(F.pct.onTime), sub: k('followOf', { n: cnt(F.onTime), total: P.n }), tone: 'amber' },
+        ...(P.ready ? [
+          { label: k('perFamilyShort'), value: F.perFamily, sub: k('neverN', { n: cnt(F.never) }), tone: 'slate' },
+          { label: k('comms.wa'), value: P.comms.messages, sub: k('comms.waSub', { families: P.comms.waHead.families, students: P.comms.waHead.students, total: P.comms.families }), tone: 'emerald' },
+          { label: k('comms.perCustomer'), value: P.comms.perCustomer, sub: k('comms.perCustomerSub', { calls: P.comms.callsPer, messages: P.comms.messagesPer, n: P.comms.families }), tone: 'sky' },
+          { label: k('comms.avgGap'), value: P.comms.avgGap == null ? '—' : k('comms.days', { n: P.comms.avgGap }), sub: k('comms.avgGapSub', { n: P.comms.gapFiles }), tone: 'violet' },
+        ] : []),
+      ],
+      ...(P.ready ? {
+        bars: [{ title: k('seriousTitle'), total: P.n, rows: SERIOUS_LEVELS.map((x) => ({ label: lv(x), value: cnt(P.levels[x]) })) }],
+        tables: [{
+          head: [k('col.group'), k('col.count'), k('col.contacted'), k('col.reached'), ...SERIOUS_LEVELS.map(lv)],
+          rows: P.groups.map((g) => [k(`group.${g.key}`), g.n, `${cnt(g.contacted)} (${pct(cnt(g.contacted), g.n)})`, `${cnt(g.reached)} (${pct(cnt(g.reached), g.n)})`, ...SERIOUS_LEVELS.map((x) => cnt(g.levels[x]))]),
+          foot: [t('enrollDash.cs.total'), P.n, `${cnt(F.contacted)} (${pct(cnt(F.contacted), P.n)})`, `${cnt(F.reached)} (${pct(cnt(F.reached), P.n)})`, ...SERIOUS_LEVELS.map((x) => cnt(P.levels[x]))],
+        }, { title: k('how.title'), head: [k('how.title')], rows: t('enrollDash.serious.how.items', { returnObjects: true }).map((x) => [x]) }],
+      } : {}),
+    });
+  }
 
   // 2. By what they register for
   add('regType', {

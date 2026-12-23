@@ -175,7 +175,7 @@ export default function SupportStudents({ data, branchName, groupName, reload })
             <span className="flex items-center gap-1.5">
               <select value={groupTo} onChange={(e) => setGroupTo(e.target.value)} className={`${sel} py-1.5`}>
                 <option value="">{t('support.act.chooseGroup')}</option>
-                {data.groups.map((g) => <option key={g.id} value={g.id}>{g.name} — {typeLabel(g.type)}{g.curriculum ? ` · ${t(`support.curriculum.${g.curriculum}`)}` : ''}</option>)}
+                {data.groups.filter((g) => !g.closed).map((g) => <option key={g.id} value={g.id}>{g.name} — {typeLabel(g.type)}{g.curriculum ? ` · ${t(`support.curriculum.${g.curriculum}`)}` : ''}</option>)}
                 <option value="__none">{t('support.act.noGroup')}</option>
               </select>
               <label className="flex items-center gap-1 text-xs text-slate-600"><input type="checkbox" checked={notifyGroup} onChange={(e) => setNotifyGroup(e.target.checked)} />{t('support.act.notify')}</label>

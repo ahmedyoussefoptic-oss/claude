@@ -15,6 +15,20 @@ const digits = (v) => String(v || '')
 export const familyKey = (l) => { const p = digits(l.phone); return p.length >= 8 ? p.slice(-8) : `file:${l.id || l.code || ''}`; };
 export const studentsIn = (l) => Math.max(1, (l.students || []).length);
 
+// The files of each family (parent mobile), for «عدد الأبناء» and the siblings of a file.
+// kids(l) = the family's children across all its files; files(l) = its files (this one included).
+export function familyIndex(all) {
+  const m = new Map();
+  (all || []).forEach((l) => { const k = familyKey(l); if (!m.has(k)) m.set(k, []); m.get(k).push(l); });
+  const files = (l) => {
+    const own = m.get(familyKey(l)) || [l];
+    // Files split from this one (or it from them) stay together even if a mobile was changed.
+    const linked = (all || []).filter((x) => x.id !== l.id && !own.includes(x) && (x.splitFromId === l.id || l.splitFromId === x.id || (l.siblings || []).some((s) => s.id === x.id)));
+    return [...own, ...linked];
+  };
+  return { files, kids: (l) => files(l).reduce((n, x) => n + studentsIn(x), 0) };
+}
+
 // { families, students } of a list of files.
 export function headOf(list) {
   const fam = new Set();

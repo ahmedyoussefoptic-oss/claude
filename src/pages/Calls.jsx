@@ -14,6 +14,7 @@ import { readBevatelReport, BevatelReportError } from '../utils/bevatelReport';
 import logo from '../assets/logo.png';
 import PageHero from '../components/common/PageHero';
 import PhoneLink from '../components/common/PhoneLink';
+import AgentCallsModal from '../components/callTasks/AgentCallsModal';
 
 const inputCls = 'px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary';
 const mmss = (sec) => { if (sec == null || Number.isNaN(sec)) return '—'; const s = Math.max(0, Math.round(sec)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -42,6 +43,7 @@ export default function Calls() {
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState(null);
   const [reload, setReload] = useState(0);
+  const [agentOpen, setAgentOpen] = useState(null); // an employee's row → the list of their calls
 
   const allBranches = userData?.role === 'ADMIN' || userData?.access === 'all';
   const myBranches = allBranches ? null : userBranches(userData);
@@ -87,7 +89,7 @@ export default function Calls() {
     }).sort((x, y) => y.inbound - x.inbound);
     const agentRows = Object.entries(group(calls.filter((c) => c.agent && (c.dir === 'out' || c.answered)), (c) => c.agent)).map(([agent, list]) => {
       const ans = list.filter((c) => c.dir === 'in');
-      return { agent, answered: ans.length, outbound: list.length - ans.length, talk: avg(timedOf(list).map((c) => c.talkSec)) };
+      return { agent, list, answered: ans.length, outbound: list.length - ans.length, talk: avg(timedOf(list).map((c) => c.talkSec)) };
     }).sort((x, y) => (y.answered + y.outbound) - (x.answered + x.outbound));
     const queueRows = Object.entries(group(inbound, (c) => c.queueName || c.queue)).map(([queue, list]) => {
       const ans = list.filter((c) => c.answered);
@@ -310,13 +312,14 @@ export default function Calls() {
             </div>
 
             <div className={card}>
-              <h2 className="font-bold text-slate-900 mb-3">{t('calls.byAgent')}</h2>
+              <h2 className="font-bold text-slate-900 mb-1">{t('calls.byAgent')}</h2>
+              <p className="text-xs text-slate-500 mb-3 print:hidden">{t('calls.agentList.hint')}</p>
               <div className="overflow-x-auto max-h-80 print:max-h-none">
                 <table className="w-full text-sm">
                   <thead><tr className="text-slate-500 text-xs border-b border-slate-100"><th className="text-start py-2">{t('calls.col.agent')}</th><th>{t('calls.col.answered')}</th><th>{t('calls.outbound')}</th><th>{t('calls.avgTalk')}</th></tr></thead>
                   <tbody>
                     {a.agentRows.map((r) => (
-                      <tr key={r.agent} className="border-b border-slate-50 text-center"><td className="py-2 text-start text-slate-800">{r.agent}</td><td>{r.answered}</td><td>{r.outbound}</td><td dir="ltr">{mmss(r.talk)}</td></tr>
+                      <tr key={r.agent} onClick={() => setAgentOpen(r)} title={t('calls.agentList.hint')} className="border-b border-slate-50 text-center cursor-pointer hover:bg-sky-50/60"><td className="py-2 text-start text-primary font-medium underline decoration-dotted underline-offset-4">{r.agent}</td><td>{r.answered}</td><td>{r.outbound}</td><td dir="ltr">{mmss(r.talk)}</td></tr>
                     ))}
                   </tbody>
                 </table>
@@ -392,6 +395,7 @@ export default function Calls() {
           )}
         </div>
       )}
+      {agentOpen && <AgentCallsModal agent={agentOpen.agent} calls={agentOpen.list} range={`${from} — ${to}`} who={who} onClose={() => setAgentOpen(null)} />}
     </div>
   );
 }

@@ -407,7 +407,8 @@
     "resolutionSent": "Resolution message sent to parent",
     "resolutionNotSent": "Resolution message not sent yet",
     "receiptSentBy": "Receipt message sent by: {{name}}",
-    "resolutionSentBy": "Resolution message sent by: {{name}}"
+    "resolutionSentBy": "Resolution message sent by: {{name}}",
+    "waState": "WhatsApp status — updated {{at}}"
   },
   "lostFoundCommon": {
     "reportTypes": {
@@ -3206,7 +3207,8 @@
         "WA_OPEN": "WhatsApp button",
         "ASSIGN": "Assigned",
         "REASSIGN": "Auto re-assigned",
-        "CALLBACK": "Call again"
+        "CALLBACK": "Call again",
+        "CALL_REC": "Call recording"
       },
       "activity": {
         "created": "File opened",
@@ -3380,7 +3382,16 @@
       "sibling": {
         "badge": "Has siblings",
         "files": "Siblings' files",
-        "hint": "Registered together with a sibling; each child got a file of his own after the visit."
+        "hint": "Registered together with a sibling; each child got a file of his own after the visit.",
+        "kids_one": "{{count}} child",
+        "kids_other": "{{count}} children",
+        "kidsHint": "How many children this customer (family) has across their files",
+        "title": "Siblings",
+        "sectionHint": "Children of the same parent (same mobile) in this file and in other files.",
+        "sameFile": "in this file",
+        "otherFile": "File",
+        "fileStage": "File stage",
+        "openFile": "Open file"
       },
       "overview": {
         "total": "Total students (new customers)",
@@ -3406,7 +3417,9 @@
         "title": "Customers by interest level",
         "none": "Not set",
         "all": "All interest levels",
-        "dashHint": "Prospects (open files): {{n}}. Press a level to list them."
+        "dashHint": "Prospects (open files): {{n}}. Press a level to list them.",
+        "studentsBy": "Students by registration type:",
+        "studentsOf": "students — {{families}} families"
       },
       "contacts": {
         "title": "Calls and messages per customer",
@@ -3438,7 +3451,53 @@
         "was": "Original: {{text}} — edited by {{name}} {{at}}"
       },
       "allStages": "All stages",
-      "sortByStage": "Sort by stage"
+      "sortByStage": "Sort by stage",
+      "dup": {
+        "badge": "Possible duplicate",
+        "hint": "The same student may be in another file: {{codes}}",
+        "filter": "Possible duplicates ({{n}})",
+        "title": "This student may already be in another file",
+        "sectionHint": "Same student ID, or the same full name in the same grade, but a different parent mobile (often mother and father). Check the other file, then choose.",
+        "by_ID": "Same student ID ({{name}})",
+        "by_NAME": "Same name and grade: {{name}}",
+        "inFile": "in file {{code}} ({{parent}})",
+        "notDup": "Not a duplicate",
+        "closeThis": "Close this file as a duplicate of {{code}}",
+        "closeConfirm": "Close this file as a duplicate of {{code}}?\nThis file is closed («unqualified — duplicate file») and its mobile is added as an extra number on {{code}} with a note on its timeline. Follow-up continues on {{code}}.",
+        "closedReason": "Duplicate file — the same student is in {{code}}",
+        "mergedLog": "File {{code}} ({{parent}}) was closed as a duplicate of this file. Its mobile added: {{phone}}",
+        "notDupLog": "Not a duplicate of {{code}} (another student with the same details)",
+        "formTitle": "This student is already in a file with another mobile",
+        "formHint": "Open the existing file and follow up there, or press «Save» again to create a new file anyway."
+      },
+      "merge": {
+        "button": "Merge with another file",
+        "withThis": "Merge with {{code}}",
+        "title": "Merge two files of the same customer",
+        "codeLabel": "The other file's code",
+        "notFound": "No file with this code.",
+        "pick": "Choose the file that stays (the registered or furthest one is picked for you):",
+        "stays": "Stays",
+        "goes": "Merged and archived",
+        "go": "Merge the files",
+        "enrolledDrop": "A registered file is not merged into another: make it the one that stays.",
+        "confirm": "Merge file {{drop}} into {{keep}}?\nEverything in {{drop}} moves to it, then {{drop}} is archived (its copy is kept).",
+        "what": [
+          "The other file's parent mobiles are added as alternate or extra numbers.",
+          "Students it lacks are added, and the same student's missing details are filled (ID, birth date, school…).",
+          "The further stage and its dates, the latest contact, and the interest and follow-up owner if not set are taken.",
+          "The whole timeline moves (each line keeps its original file code), and so do the visits and call tasks.",
+          "The other file is archived as on deletion (a copy is kept), so the customer is counted once."
+        ]
+      },
+      "recordings": {
+        "play": "Play recording",
+        "pull": "Pull call recordings",
+        "pullHint": "Looks up Bevatel calls of the last 90 days on this file's numbers and adds missing recordings to the timeline",
+        "pulled": "Added {{added}} recording(s) to the timeline",
+        "none": "No new recordings for this file's numbers",
+        "pulledFailed": "{{failed}} could not be loaded from Bevatel; try again later"
+      }
     },
     "students": {
       "title": "Current students",
@@ -3689,7 +3748,13 @@
       "byBranch": "Registration type per branch",
       "byBranchHint": "Files, with enrolled ones in brackets.",
       "counts": "open {{open}} · enrolled {{enrolled}}",
-      "CURRENT_YEAR": "Registering for the current year"
+      "CURRENT_YEAR": "Registering for the current year",
+      "short": {
+        "CURRENT_YEAR": "Current year",
+        "TERM2": "Second term",
+        "NEXT_YEAR": "New school year",
+        "NONE": "Not set"
+      }
     },
     "meta": {
       "title": "Meta ads connection",
@@ -3719,6 +3784,15 @@
       "disconnect": "Disconnect",
       "disconnectConfirm": "Disconnect and erase the token? Customer files stay as they are.",
       "answers": "Ad form answers"
+    },
+    "age": {
+      "label": "Age",
+      "and": " and ",
+      "lessMonth": "under a month",
+      "years_one": "{{count}} year",
+      "years_other": "{{count}} years",
+      "months_one": "{{count}} month",
+      "months_other": "{{count}} months"
     }
   },
   "leaveRequest": {
@@ -3878,7 +3952,10 @@
       "no_capability": "No WhatsApp",
       "deleted": "Deleted",
       "unknown": "Unknown"
-    }
+    },
+    "backfill": "Show statuses on earlier records",
+    "backfillHint": "Copies the last message state (last 90 days) onto each note and ticket so it shows beside it in the lists — once is enough.",
+    "backfillDone": "{{count}} records updated."
   },
   "visitDecline": {
     "button": "Decline the meeting",
@@ -4056,7 +4133,25 @@
       "done": "Imported ({{days}}): {{outbound}} outbound and {{inbound}} inbound — {{added}} added, {{updated}} updated, {{removed}} duplicates merged.",
       "badFile": "\"{{name}}\" is not a Bevatel call report."
     },
-    "untimedNote": "{{count}} answered calls have no recorded duration (saved before the duration fix) and aren't in the averages."
+    "untimedNote": "{{count}} answered calls have no recorded duration (saved before the duration fix) and aren't in the averages.",
+    "agentList": {
+      "title": "{{name}}'s calls",
+      "hint": "Click an employee's name to list the calls they made or answered.",
+      "all": "All",
+      "inAnswered": "Inbound answered",
+      "outAnswered": "Outbound answered: {{n}} of {{total}}",
+      "time": "Time",
+      "dir": "Type",
+      "out": "Outbound",
+      "in": "Inbound",
+      "number": "Number",
+      "result": "Result",
+      "answered": "Answered",
+      "noAnswer": "No answer",
+      "talk": "Talk time",
+      "queue": "Queue",
+      "empty": "No calls."
+    }
   },
   "assistant": {
     "title": "AI assistant",
@@ -4745,6 +4840,21 @@
       "own": "Group of its own",
       "category": "Call type (the agent’s group)",
       "categoryHint": "Campaigns of one type are shown together. “Group of its own” is shown alone (collection and absence are also recognised from the campaign title)."
+    },
+    "lead": {
+      "motto": "Our goal is not just to make a call, but to turn every contact into a real registration.",
+      "owner": "Follow-up owner",
+      "noOwner": "Not set",
+      "lastContact": "Last follow-up",
+      "never": "Not contacted yet",
+      "timeline": "Customer timeline",
+      "notePh": "Write a comment on the customer's file…",
+      "addNote": "Add to timeline",
+      "noteHint": "The comment shows on the new customer's file timeline.",
+      "empty": "Nothing on the timeline yet.",
+      "viaTask": "From call tasks",
+      "timelineHint": "Every call result and its comment in call tasks is written to this timeline automatically, and so is an edited comment.",
+      "visitTodayHidden": "{{n}} customers have a visit today: they are not in today's calls and come back the next working day if they still need follow-up (see «Coming days»)."
     }
   },
   "spedForm": {
@@ -6344,7 +6454,23 @@
       "notRated": "Not rated",
       "alsoIn": "Also in",
       "leave": "Take out of this group",
-      "leaveConfirm": "Take {{name}} out of «{{group}}»? Their other groups and past attendance stay."
+      "leaveConfirm": "Take {{name}} out of «{{group}}»? Their other groups and past attendance stay.",
+      "close": "Close",
+      "reopen": "Reopen",
+      "closeMany": "Close groups",
+      "deleteMany": "Delete groups",
+      "closeSelected": "Close selected ({{n}})",
+      "deleteSelected": "Delete selected ({{n}})",
+      "closePickHint": "Pick the groups whose classes have ended to close them.",
+      "deletePickHint": "Pick the groups to delete for good.",
+      "closeConfirm": "Close {{names}}?\nThe group keeps its students, attendance and evaluations, but has no more classes: it leaves the supervisors' and teachers' links, no «attendance not taken» alert, no new students. It can be reopened.",
+      "reopenConfirm": "Reopen {{names}}? Its classes return to the supervisors' and teachers' links.",
+      "deleteManyConfirm": "Delete {{names}} for good?\nTheir students go back to «no group» (their other groups stay). This cannot be undone — to pause, use «Close».",
+      "closedTitle": "Closed groups ({{n}})",
+      "closedHint": "Classes ended; kept with students and attendance",
+      "closedBadge": "Closed",
+      "closedBy": "Closed by {{name}}",
+      "closedBanner": "This group is closed (by {{name}}). No new classes; its record stays."
     },
     "sup": {
       "add": "New supervisor",
@@ -6949,6 +7075,37 @@
     "dayAbsentOf": "{{n}} absent since the start of the day",
     "marksLetter": {
       "S": "D"
+    },
+    "folders": {
+      "button": "Folders",
+      "title": "Folders",
+      "hint": "A folder gathers several cycles in one place (e.g. «First term» or «Grade 6 programmes»). Make the folder here, then add cycles to it from inside it or from the cycle editor.",
+      "name": "Folder name",
+      "note": "Short description (optional)",
+      "add": "Add folder",
+      "removeNote": "Removing a folder keeps its cycles; they go back to «Cycles outside folders».",
+      "removeConfirm": "The folder «{{name}}» has {{n}} cycles. They stay as they are, outside folders. Continue?",
+      "cyclesN_zero": "No cycles yet",
+      "cyclesN_one": "{{count}} cycle",
+      "cyclesN_other": "{{count}} cycles",
+      "activeN": "{{n}} active",
+      "studentsN": "{{n}} students",
+      "loose": "Cycles outside folders",
+      "back": "All programmes",
+      "pageHint": "The cycles gathered in this folder, with their figures together.",
+      "addCycles": "Add cycles to folder",
+      "addTitle": "Add cycles to «{{name}}»",
+      "addHint": "Pick cycles you run; one in another folder moves to this one.",
+      "addN": "Add ({{n}})",
+      "noChoices": "No other cycles you run to add.",
+      "nowIn": "now in «{{name}}»",
+      "takeOut": "Take out of folder",
+      "takeOutConfirm": "Take «{{title}}» out of «{{name}}»? The cycle stays as it is.",
+      "empty": "The folder is empty. Add cycles with «Add cycles to folder».",
+      "missing": "The folder does not exist or was removed.",
+      "field": "Folder",
+      "fieldHint": "Optional: put the cycle in a folder to show it with similar cycles.",
+      "none": "No folder"
     }
   },
   "mnt": {
@@ -8749,6 +8906,95 @@
       "sheet": "Tour guides and meetings",
       "kind": "Type",
       "branchSummary": "{{n}} — {{reg}} registered"
+    },
+    "serious": {
+      "title": "Potential customers",
+      "hint": "Open files (under follow-up): who visited the school and who did not, the customer service's follow-up, and how serious they look about registering, read from the timeline comments.",
+      "reportHint": "Open files: visit, customer-service follow-up, and registration seriousness (an automatic estimate from the timeline comments and the file). Counted by students, with customers (families).",
+      "open": "Potential customers",
+      "visited": "Visited the school",
+      "notVisited": "Not visited yet",
+      "ofOpen": "{{pct}}% of the potential",
+      "notVisitedSub": "With a visit booked: {{a}} — none: {{b}}",
+      "likely": "Serious about registering",
+      "likelySub": "High likelihood from comments and data",
+      "followTitle": "Customer-service follow-up",
+      "followHint": "Over the open files on screen (by students). Contacted = a call, WhatsApp message, reply or visit; reached = an answered call or came to the school.",
+      "follow": {
+        "contacted": "Contacted",
+        "contactedHint": "Files with a call, message or reply logged.",
+        "reached": "Reached",
+        "reachedHint": "Answered at least one call, or came to the school.",
+        "recent": "Contact in 7 days",
+        "recentHint": "Last contact within the past seven days.",
+        "onTime": "Follow-up on time",
+        "onTimeHint": "No follow-up date has passed."
+      },
+      "followOf": "{{n}} of {{total}} students",
+      "perFamily": "Under follow-up: average contact attempts per customer {{n}}",
+      "perFamilyShort": "Contact attempts per customer",
+      "never": "Never contacted",
+      "neverN": "Never contacted: {{n}} students",
+      "seriousTitle": "Registration seriousness",
+      "seriousHint": "An automatic estimate per file: reads the timeline comments (phrases like «will register», «interested», «fees are high», «not interested») with the parent's answer on the visit rating link, the interest level, the visit, the stage and the answered calls.",
+      "reading": "Reading the timeline comments…",
+      "error": "Could not read the timelines",
+      "drillHint": "Open files. Each shows its seriousness estimate and why.",
+      "level": {
+        "HIGH": "Serious",
+        "MEDIUM": "Likely",
+        "LOW": "Weak",
+        "UNKNOWN": "Unclear"
+      },
+      "col": {
+        "group": "Group",
+        "count": "Count",
+        "contacted": "Contacted",
+        "reached": "Reached"
+      },
+      "group": {
+        "visited": "Visited the school",
+        "booked": "Not visited — visit booked",
+        "unbooked": "Not visited — no visit booked"
+      },
+      "f": {
+        "comments": "Comments",
+        "intent_YES": "Parent: mean to register",
+        "intent_THINKING": "Parent: still thinking",
+        "intent_NO": "Parent: do not mean to register",
+        "interest_HIGH": "High interest",
+        "interest_MEDIUM": "Interested",
+        "interest_HESITANT": "Hesitant",
+        "interest_LOW": "Not interested",
+        "advanced": "Past the visit (test/result/documents/payment)",
+        "visited": "Visited the school",
+        "booked": "Visit booked",
+        "reached": "Answered a call",
+        "noAnswer": "No answer 3+ times",
+        "postponed": "Postponed",
+        "stale": "No contact for 30+ days"
+      },
+      "how": {
+        "title": "How is seriousness estimated?",
+        "items": [
+          "The timeline comments are read (note, call, WhatsApp, visit, callback, parent rating). Positive phrases such as «will register, agreed, will pay, very interested» add +2, and «interested, will visit, confirmed the appointment» +1. Negative ones such as «not interested, does not want, registered at another school» take −2, and «fees are high, thinking, hesitant, no answer» −1. The 5 newest comments count in full, older ones by half; comments count between −5 and +5.",
+          "The parent's answer on the visit rating link: mean to register +3, thinking 0, do not mean to −3.",
+          "Interest level on the file: high +2, interested +1, hesitant −1, not interested −3.",
+          "Visit: past the visit (test, result, documents or payment) +3, visited +2, visit booked ahead +1.",
+          "Contact: answered a call +1, no answer 3+ times −1, postponed −1, no contact for 30+ days −1.",
+          "Total 4 or more = serious, 2–3 = likely, below 2 = weak, nothing to go on = unclear. An estimate to set priorities, not a final verdict."
+        ]
+      },
+      "comms": {
+        "perCustomer": "Average calls and messages per customer",
+        "perCustomerSub": "Calls {{calls}} + messages {{messages}} — over {{n}} customers (families) on screen",
+        "avgGap": "Average days between contacts",
+        "avgGapSub": "From {{n}} files with more than one contact (call or message; within 30 minutes counts as one)",
+        "days": "{{n}} days",
+        "wa": "WhatsApp messages sent",
+        "waSub": "to {{families}} customers (families) — {{students}} students, of {{total}} on screen",
+        "waHint": "Customers sent at least one WhatsApp message, from their files' contact log (logged messages, automatic messages and WhatsApp button presses)."
+      }
     }
   },
   "enrollReport": {
@@ -9133,5 +9379,49 @@
     },
     "show": "Show the files",
     "csHint": "Figures are students, with the customers (families) behind them underneath."
+  },
+  "ageFit": {
+    "grade": {
+      "KG1": "KG1",
+      "KG2": "KG2",
+      "KG3": "KG3",
+      "G1": "Grade 1"
+    },
+    "g1Up": "Grade 1 or above",
+    "or": " or ",
+    "verdict": {
+      "OK": "Age fits admission to {{grade}}",
+      "CONDITIONAL": "Age accepted for {{grade}} on condition",
+      "YOUNG": "Too young for {{grade}}",
+      "OLD": "Too old for {{grade}}"
+    },
+    "condition": "Condition: a full year in kindergarten (child under 6 by at most 90 days).",
+    "condG1": "or Grade 1 on condition of a full year in kindergarten.",
+    "suits": "Suitable by birth date: {{grades}}",
+    "tooYoung": "Younger than the kindergarten admission age this year.",
+    "source": "By the Ministry of Education's admission ages for {{h}} AH – {{y}}",
+    "estimate": "Estimate for {{h}} AH – {{y}} by the same Ministry rules, until that year's are published"
+  },
+  "leadPrint": {
+    "button": "Print file",
+    "title": "New customer file",
+    "info": "File details",
+    "code": "File no.",
+    "parent": "Parent",
+    "phones": "Contact numbers",
+    "source": "Source",
+    "owner": "Follow-up owner",
+    "stage": "Stage",
+    "side": "Status",
+    "created": "Opened on",
+    "lastContact": "Last contact",
+    "noAnswer": "No-answer count",
+    "student": "Student",
+    "grade": "Grade",
+    "at": "Time",
+    "type": "Type",
+    "details": "Details",
+    "by": "By",
+    "noActivity": "No entries."
   }
 }

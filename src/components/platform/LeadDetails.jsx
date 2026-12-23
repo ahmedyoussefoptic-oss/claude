@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { httpsCallable } from 'firebase/functions';
-import { collection, addDoc, doc, updateDoc, onSnapshot, query, orderBy, Timestamp, increment } from 'firebase/firestore';
-import { MessageCircle, Pencil, Loader2, ChevronLeft, PauseCircle, XCircle, ListOrdered, RotateCcw, CheckCircle2, AlertTriangle, Paperclip, Upload, CalendarPlus, Trash2 } from 'lucide-react';
+import { collection, addDoc, doc, updateDoc, onSnapshot, query, orderBy, Timestamp, increment, arrayUnion } from 'firebase/firestore';
+import { MessageCircle, Pencil, Loader2, ChevronLeft, PauseCircle, XCircle, ListOrdered, RotateCcw, CheckCircle2, AlertTriangle, Paperclip, Upload, CalendarPlus, Trash2, Combine, Printer } from 'lucide-react';
 import { format, formatDistanceToNow } from 'date-fns';
 import { ar, enUS } from 'date-fns/locale';
 import { db, functions } from '../../config/firebase';
@@ -16,11 +16,15 @@ import {
 } from '../../config/platform';
 import { Modal, Field, Pill, inputCls, btn } from './ui';
 import LeadForm from './LeadForm';
+import MergeLeadsModal from './MergeLeadsModal';
+import { RecordingPlayer, PullRecordingsButton } from './LeadRecordings';
+import { printLeadFile } from '../../utils/leadPrint';
 import { LeadVisitsSection, VisitForm } from './LeadVisits';
 import { leadOpen, stageOverdue, followUpOverdue, onSiteNow, docsIncomplete, missingDocs, tsMs } from './leadUtils';
 import PhoneLink from '../common/PhoneLink';
 import NoAnswerWaButton from './NoAnswerWaButton';
-import { schoolStageOf } from '../../utils/leadStudents';
+import { schoolStageOf, ageText } from '../../utils/leadStudents';
+import AgeFit from '../common/AgeFit';
 import { contactCounts } from '../../utils/contactCounts';
 import { logLeadTouch } from '../../utils/leadContact';
 import { canOverrideVisit, isOwner } from '../../config/adminPermissions';
@@ -39,7 +43,8 @@ const nextStageOf = (l) => {
 
 // One prospective family's file: stage progress, the next step with what it
 // needs, side statuses, follow-up log and timeline.
-export default function LeadDetails({ lead, onClose }) {
+// `family`: this family's files (same parent mobile), this one included — for the children count and the siblings.
+export default function LeadDetails({ lead, family = null, dupes = [], allLeads = [], onOpenLead = null, onClose }) {
   const { t, i18n } = useTranslation();
   const dateLocale = i18n.language === 'ar' ? ar : enUS;
   const { user, userData } = useAuthStore();
@@ -56,6 +61,11 @@ export default function LeadDetails({ lead, onClose }) {
   const [panel, setPanel] = useState(null); // 'advance' | 'side' | null
   const [booking, setBooking] = useState(false);
   const nextStage = nextStageOf(lead);
+  // The family's children: the count beside the parent's name, and the siblings in the other files
+  // (this file's own students are listed under «الطلاب»).
+  const famFiles = family && family.length ? family : [lead];
+  const kids = famFiles.reduce((n, f) => n + Math.max(1, (f.students || []).length), 0);
+  const sibRows = famFiles.filter((f) => f.id !== lead.id).flatMap((f) => ((f.students || []).length ? f.students : [{}]).map((st) => ({ s: st, f, same: false })));
   const [target, setTarget] = useState(nextStage);
   const academicStaff = useAcademicStaff(lead.branch);
   const [academic, setAcademic] = useState({ id: '', note: '' });
@@ -87,6 +97,9 @@ export default function LeadDetails({ lead, onClose }) {
   };
   const by = () => ({ byName: userData?.name || '', byId: user.uid });
   const touch = (type) => logLeadTouch(lead.id, type, { ...by(), text: t(`platform.leads.touchText.${type}`) });
+  // A possible duplicate (the same student in another family's file): not a duplicate, or close this file as one.
+  const [merging, setMerging] = useState(null); // { other } | {} (find by code)
+  const notDuplicate = (o) => write({ notDup: arrayUnion(o.id) }, { type: 'NOTE', text: t('platform.leads.dup.notDupLog', { code: o.code }) });
   const write = async (patch, act) => {
     setBusy(true);
     setError(null);
@@ -169,7 +182,7 @@ export default function LeadDetails({ lead, onClose }) {
 
   return (
     <Modal
-      title={<span className="flex flex-wrap items-center gap-2">{lead.parentName}<span className="text-xs font-mono font-normal text-slate-400" dir="ltr">{lead.code}</span>{(lead.hasSibling || (lead.students || []).length > 1) && <Pill className="bg-violet-50 text-violet-700 border-violet-200">{t('platform.leads.sibling.badge')}</Pill>}{lead.sideStatus && <Pill className={`${SIDE_STYLES[lead.sideStatus]} border-transparent`}>{t(`platform.leads.side.${lead.sideStatus}`)}</Pill>}</span>}
+      title={<span className="flex flex-wrap items-center gap-2">{lead.parentName}<span className="text-xs font-mono font-normal text-slate-400" dir="ltr">{lead.code}</span>{kids > 1 && <Pill className="bg-violet-50 text-violet-700 border-violet-200" title={t('platform.leads.sibling.kidsHint')}>{t('platform.leads.sibling.kids', { count: kids })}</Pill>}{lead.sideStatus && <Pill className={`${SIDE_STYLES[lead.sideStatus]} border-transparent`}>{t(`platform.leads.side.${lead.sideStatus}`)}</Pill>}</span>}
       subtitle={<span className="flex flex-wrap items-center gap-3">
         <PhoneLink phone={lead.phone} onCall={() => touch('DIAL')} />{lead.altPhone && <PhoneLink phone={lead.altPhone} onCall={() => touch('DIAL')} />}{(lead.extraPhones || []).map((x) => <PhoneLink key={x} phone={x} onCall={() => touch('DIAL')} />)}
         <a href={waLink(lead.phone, msg)} target="_blank" rel="noreferrer" onClick={() => touch('WA_OPEN')} className="flex items-center gap-1 text-emerald-700"><MessageCircle className="w-4 h-4" />WhatsApp</a>
@@ -198,16 +211,64 @@ export default function LeadDetails({ lead, onClose }) {
         {lead.noAnswerCount > 0 && <span className="text-slate-500">{t('platform.leads.noAnswerCount', { n: lead.noAnswerCount })}</span>}
         {lead.stageEnteredAt && <span className="text-slate-400">{t('platform.leads.inStageSince', { ago: formatDistanceToNow(lead.stageEnteredAt.toDate(), { locale: dateLocale }) })}</span>}
       </div>
-      {(lead.siblings || []).length > 0 && (
-        <p className="text-sm text-violet-800 bg-violet-50 border border-violet-100 rounded-xl px-3 py-2" title={t('platform.leads.sibling.hint')}>
-          {t('platform.leads.sibling.files')}: {lead.siblings.map((x, i) => <span key={x.id}>{i > 0 && '، '}<a href={`/platform/leads?openId=${x.id}`} className="font-medium underline">{x.name || x.code}</a> <span className="font-mono text-xs text-violet-500" dir="ltr">{x.code}</span></span>)}
-        </p>
+      {sibRows.length > 0 && (
+        <div className="text-sm bg-violet-50/60 border border-violet-100 rounded-xl px-3 py-2.5">
+          <p className="font-bold text-violet-900">{t('platform.leads.sibling.title')} <span className="font-normal text-violet-700">({sibRows.length})</span></p>
+          <p className="text-[11px] text-violet-600 mb-2">{t('platform.leads.sibling.sectionHint')}</p>
+          <ul className="space-y-1.5">
+            {sibRows.map(({ s, f, same }, i) => (
+              <li key={`${f.id}_${i}`} className="bg-white border border-violet-100 rounded-lg px-2.5 py-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                <span className="font-medium text-slate-900">{s.name || '—'}</span>
+                {s.grade && <span dir="ltr" className="text-slate-600">{s.grade}</span>}
+                {s.grade && <span className="text-slate-500">{t(`platform.leads.schoolStage.${schoolStageOf(s.grade)}`)}</span>}
+                {s.curriculum && <span className="text-slate-500">{deptName(s.curriculum)}</span>}
+                {s.gender && <span className="text-slate-500">{t(`platform.gender.${s.gender}`)}</span>}
+                {s.birthDate && <span className="text-slate-500">{t('platform.age.label')}: <b className="text-slate-700">{ageText(t, s.birthDate)}</b> <span dir="ltr" className="text-slate-400">({s.birthDate})</span></span>}
+                {s.nationalId && <span className="text-slate-500">{t('platform.leads.nationalId')}: <b dir="ltr" className="font-mono">{s.nationalId}</b></span>}
+                {s.currentSchool && <span className="text-slate-400">{t('platform.leads.from')} {s.currentSchool}</span>}
+                {same ? <span className="text-xs text-violet-700">{t('platform.leads.sibling.sameFile')}</span> : (
+                  <span className="text-xs flex items-center gap-1.5">
+                    <a href={`/platform/leads?openId=${f.id}`} className="text-violet-700 underline font-mono" dir="ltr">{f.code || t('platform.leads.sibling.openFile')}</a>
+                    <span className={`w-2 h-2 rounded-full ${STAGE_COLORS[f.stage] || 'bg-slate-300'}`} />{t(`platform.leads.stages.${f.stage}`, f.stage)}
+                    {f.sideStatus && <Pill className={`${SIDE_STYLES[f.sideStatus]} border-transparent`}>{t(`platform.leads.side.${f.sideStatus}`)}</Pill>}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {dupes.length > 0 && (
+        <div className="text-sm bg-amber-50 border border-amber-300 rounded-xl px-3 py-2.5 space-y-2">
+          <p className="font-bold text-amber-900 flex items-center gap-2"><AlertTriangle className="w-4 h-4" />{t('platform.leads.dup.title')}</p>
+          <p className="text-[11px] text-amber-800">{t('platform.leads.dup.sectionHint')}</p>
+          {dupes.map(({ lead: o, by: why, name }) => (
+            <div key={o.id} className="bg-white border border-amber-200 rounded-lg px-2.5 py-2 space-y-1.5">
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="text-amber-900 font-medium">{t(`platform.leads.dup.by_${why}`, { name })}</span>
+                <a href={`/platform/leads?openId=${o.id}`} className="text-amber-800 underline font-mono" dir="ltr">{o.code}</a>
+                <span className="text-slate-700">{o.parentName}</span>
+                <PhoneLink phone={o.phone} />
+                <span className="text-slate-500">{branchName(o.branch)}</span>
+                <span className="text-xs flex items-center gap-1"><span className={`w-2 h-2 rounded-full ${STAGE_COLORS[o.stage] || 'bg-slate-300'}`} />{t(`platform.leads.stages.${o.stage}`, o.stage)}</span>
+                {o.sideStatus && <Pill className={`${SIDE_STYLES[o.sideStatus]} border-transparent`}>{t(`platform.leads.side.${o.sideStatus}`)}</Pill>}
+                {o.assignedToName && <span className="text-xs text-slate-500">{o.assignedToName}</span>}
+              </p>
+              <p className="flex flex-wrap gap-2">
+                <button type="button" disabled={busy} onClick={() => notDuplicate(o)} className={`${btn.small} border border-slate-200 bg-white text-slate-700`}>{t('platform.leads.dup.notDup')}</button>
+                <button type="button" disabled={busy} onClick={() => setMerging({ other: o })} className={`${btn.small} bg-amber-600 text-white`}><Combine className="w-3.5 h-3.5" />{t('platform.leads.merge.withThis', { code: o.code })}</button>
+              </p>
+            </div>
+          ))}
+        </div>
       )}
       {docsIncomplete(lead) && <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2"><b>{t('platform.leads.docsMissing')}:</b> {missingDocs(lead).map((k) => t(`platform.leads.docs.${k}`)).join('، ')} — {(lead.students || []).map((s) => s.name).filter(Boolean).join('، ')}</p>}
       {lead.academicMet && <p className="text-sm text-indigo-800 bg-indigo-50 border border-indigo-100 rounded-xl px-3 py-2">{t('academicMeet.line', { name: lead.academicMet.name })}: {lead.academicMet.note}</p>}
 
       <div className="flex flex-wrap gap-2">
         <button onClick={() => setEditing(true)} className={btn.ghost}><Pencil className="w-4 h-4" />{t('common.edit')}</button>
+        <button type="button" onClick={() => setMerging({})} className={btn.ghost}><Combine className="w-4 h-4" />{t('platform.leads.merge.button')}</button>
+        <button type="button" onClick={() => printLeadFile({ t, i18n, lead, activity, branchName, deptName })} className={btn.ghost}><Printer className="w-4 h-4" />{t('leadPrint.button')}</button>
         <NoAnswerWaButton lead={lead} />
         {open && !lead.sideStatus && nextStage === 'DOCUMENTS' && !(lead.stageHistory || {}).PAYMENT && <button onClick={() => openAdvance('PAYMENT')} className={btn.ghost}><CheckCircle2 className="w-4 h-4" />{t('platform.leads.payFirst')}</button>}
         {open && !lead.sideStatus && <button onClick={() => (panel === 'advance' && target !== nextStage ? setPanel(null) : openAdvance(nextStage || LEAD_STAGES[0]))} className={btn.ghost}><ListOrdered className="w-4 h-4" />{t('platform.leads.setStage')}</button>}
@@ -288,7 +349,8 @@ export default function LeadDetails({ lead, onClose }) {
                   {s.curriculum && <span className="text-slate-500">{deptName(s.curriculum)}</span>}
                   {s.nationalId && <span className="text-slate-500">{t('platform.leads.nationalId')}: <b dir="ltr" className="font-mono">{s.nationalId}</b></span>}
                   {s.gender && <span className="text-slate-500">{t(`platform.gender.${s.gender}`)}</span>}
-                  {s.birthDate && <span className="text-slate-400" dir="ltr">{s.birthDate}</span>}
+                  {s.birthDate && <span className="text-slate-500">{t('platform.leads.form.birthDate')}: <span dir="ltr">{s.birthDate}</span> · {t('platform.age.label')}: <b className="text-slate-700">{ageText(t, s.birthDate)}</b></span>}
+                  {s.birthDate && <AgeFit compact birthDate={s.birthDate} grade={s.grade} enrollFor={lead.enrollFor} />}
                   {s.currentSchool && <span className="text-slate-400">{t('platform.leads.from')} {s.currentSchool}</span>}
                   {s.evaluation?.rating && <span className="text-indigo-800 bg-indigo-50 border border-indigo-100 rounded-md px-2 text-xs leading-5">{t('branchVisits.flow.eval.label')}: <b>{t(`branchVisits.flow.eval.ratings.${s.evaluation.rating}`)}</b>{s.evaluation.note && ` — ${s.evaluation.note}`}{s.evaluation.byName && ` (${s.evaluation.byName})`}</span>}
                 </li>
@@ -356,7 +418,7 @@ export default function LeadDetails({ lead, onClose }) {
             </div>
           )}
           <div className="border border-slate-100 rounded-2xl p-4">
-            <p className="text-sm font-bold text-slate-800 mb-2">{t('platform.leads.timeline')}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2"><p className="text-sm font-bold text-slate-800">{t('platform.leads.timeline')}</p><PullRecordingsButton leadId={lead.id} /></div>
             <div className="grid grid-cols-2 gap-2 mb-3 text-center">
               <div className="rounded-xl bg-sky-50 border border-sky-100 py-1.5"><p className="text-xl font-bold text-sky-800 tabular-nums">{contacts.calls}</p><p className="text-[11px] text-slate-500">{t('platform.leads.contacts.calls')}</p></div>
               <div className="rounded-xl bg-emerald-50 border border-emerald-100 py-1.5"><p className="text-xl font-bold text-emerald-800 tabular-nums">{contacts.messages}</p><p className="text-[11px] text-slate-500">{t('platform.leads.contacts.messages')}</p></div>
@@ -370,6 +432,7 @@ export default function LeadDetails({ lead, onClose }) {
       </div>
 
       {booking && <VisitForm lead={lead} onClose={() => setBooking(false)} />}
+      {merging && <MergeLeadsModal lead={lead} other={merging.other || null} allLeads={allLeads} onClose={() => setMerging(null)} onDone={(keepId) => { setMerging(null); if (keepId !== lead.id && onOpenLead) onOpenLead(keepId); }} />}
       {editing && <LeadForm lead={lead} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} />}
     </Modal>
   );
@@ -419,6 +482,7 @@ function ActivityItem({ lead, a }) {
           {canEdit && <button type="button" title={t('platform.leads.commentEdit.edit')} aria-label={t('platform.leads.commentEdit.edit')} onClick={() => { setText(a.text || ''); setEditing(true); }} className="ms-1 p-0.5 align-middle text-slate-400 hover:text-primary"><Pencil className="w-3 h-3" /></button>}
         </p>
       )}
+      {a.type === 'CALL_REC' && <RecordingPlayer leadId={lead.id} actId={a.id} />}
       <p className="text-slate-400">{a.byName}</p>
     </li>
   );

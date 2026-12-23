@@ -150,7 +150,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     branches: c.branches || [], holidays: c.holidays || [], requireApproval: c.requireApproval !== false, pledgeText: c.pledgeText || DEFAULT_PLEDGE,
     absentWa: c.absentWa !== false, absentCall: c.absentCall !== false, noReplyCall: c.noReplyCall !== false, closeTime: closeTimeOf(c),
     absentAlertAt: Number.isInteger(c.absentAlertAt) ? c.absentAlertAt : 3, callAgents: c.callAgents || [], callCampaignId: c.callCampaign ? `support_${id}` : "", status: c.status, counts: c.counts || {}, createdByName: c.createdByName || "", createdAt: ms(c.createdAt),
-    sessions: sessionDays(c), canManage: u ? manages(u, c) : false,
+    sessions: sessionDays(c), canManage: u ? manages(u, c) : false, folderId: c.folderId || "",
   });
 
   function cleanCycle(dd, u) {
@@ -277,10 +277,68 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
   }
 
   // --- cycles ----------------------------------------------------------------
+  // --- folders: a named set of cycles («مجلد», e.g. the first term) ------------
+  // Kept in settings/supportFolders; each cycle names its folder (folderId).
+  // Made, renamed and removed by those who run the programmes list; a cycle is
+  // put in (or taken out of) a folder by whoever runs that cycle.
+  const folderDoc = () => db.collection("settings").doc("supportFolders");
+  const loadFolders = async () => ((await folderDoc().get()).data()?.list || []).filter((f) => f && f.id && f.name);
+  const folderIdRe = /^F[a-z0-9]{6,20}$/;
+
   out.supportList = onCall(async (request) => {
     const u = await caller(request);
-    const snap = await cycles().orderBy("createdAt", "desc").limit(100).get();
-    return { cycles: snap.docs.filter((x) => seesCycle(u, x.data())).map((x) => cycleOut(x.id, x.data(), u)), canCreate: manages(u, { branches: [...(u.branches || []), u.branch].filter(Boolean) }), canPrograms: managesPrograms(u) };
+    const [snap, folders] = await Promise.all([cycles().orderBy("createdAt", "desc").limit(200).get(), loadFolders()]);
+    const list = snap.docs.filter((x) => seesCycle(u, x.data())).map((x) => cycleOut(x.id, x.data(), u));
+    const canFolders = managesPrograms(u);
+    // A folder shows to those who see one of its cycles; all of them (empty ones too) to those who run the list.
+    const used = new Set(list.map((c) => c.folderId).filter(Boolean));
+    return {
+      cycles: list.map((c) => (folders.some((f) => f.id === c.folderId) ? c : { ...c, folderId: "" })),
+      folders: folders.filter((f) => canFolders || used.has(f.id)).map((f) => ({ id: f.id, name: f.name, note: f.note || "" })),
+      canCreate: manages(u, { branches: [...(u.branches || []), u.branch].filter(Boolean) }), canPrograms: managesPrograms(u), canFolders,
+    };
+  });
+
+  out.supportSaveFolders = onCall(async (request) => {
+    const u = await caller(request);
+    if (!managesPrograms(u)) throw new HttpsError("permission-denied", "إدارة المجلدات للإدارة العليا ومنسق البرامج.");
+    const given = Array.isArray(request.data?.list) ? request.data.list.slice(0, 60) : [];
+    const seen = new Set();
+    const list = given.map((x) => {
+      const name = str(x?.name, 80);
+      if (!name) throw new HttpsError("invalid-argument", "اكتب اسم المجلد.");
+      const key = name.replace(/\s+/g, " ");
+      if (seen.has(key)) throw new HttpsError("invalid-argument", `اسم المجلد «${name}» مكرر.`);
+      seen.add(key);
+      return { id: folderIdRe.test(x?.id || "") ? x.id : `F${token(10)}`, name, note: str(x?.note, 200) };
+    });
+    // The cycles of a removed folder stay, outside any folder.
+    const gone = (await loadFolders()).filter((o) => !list.some((x) => x.id === o.id)).map((o) => o.id);
+    for (const id of gone) {
+      const inside = await cycles().where("folderId", "==", id).get();
+      for (let i = 0; i < inside.docs.length; i += 400) {
+        const batch = db.batch();
+        inside.docs.slice(i, i + 400).forEach((d) => batch.update(d.ref, { folderId: FieldValue.delete() }));
+        await batch.commit();
+      }
+    }
+    await folderDoc().set({ list, updatedAt: Timestamp.now(), updatedBy: u.uid, updatedByName: u.name || "" });
+    return { ok: true, folders: list, removed: gone.length };
+  });
+
+  // Puts cycles in a folder (folderId "" takes them out). Only cycles the caller runs.
+  out.supportSetFolder = onCall(async (request) => {
+    const u = await caller(request);
+    const dd = request.data || {};
+    const folderId = typeof dd.folderId === "string" ? dd.folderId : "";
+    if (folderId && !(await loadFolders()).some((f) => f.id === folderId)) throw new HttpsError("not-found", "المجلد غير موجود.");
+    const ids = [...new Set((Array.isArray(dd.cycleIds) ? dd.cycleIds : []).filter((x) => typeof x === "string"))].slice(0, 100);
+    if (!ids.length) throw new HttpsError("invalid-argument", "اختر دورة واحدة على الأقل.");
+    const loaded = await Promise.all(ids.map((id) => loadCycle(id, u, { manage: true })));
+    const batch = db.batch();
+    loaded.forEach(({ ref }) => batch.update(ref, { folderId: folderId || FieldValue.delete() }));
+    await batch.commit();
+    return { ok: true, moved: loaded.length };
   });
 
   // The overview of the programmes page and its full report: one compact row
@@ -305,7 +363,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       const past = sessionDays(c).filter((d) => d <= today);
       const due = new Set();
       grps[i].docs.forEach((g) => {
-        if (!live.has(g.id)) return;
+        if (!live.has(g.id) || g.data().closed) return;
         const wd = Array.isArray(g.data().days) && g.data().days.length ? g.data().days : null;
         past.forEach((d) => { if (!wd || wd.includes(new Date(`${d}T12:00:00Z`).getUTCDay())) due.add(`${d}_${g.id}`); });
       });
@@ -366,14 +424,17 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const u = await caller(request);
     const dd = request.data || {};
     const data = cleanCycle(dd, u);
+    // The folder (optional): given only when the editor shows the choice.
+    const folderGiven = typeof dd.folderId === "string";
+    if (folderGiven && dd.folderId && !(await loadFolders()).some((f) => f.id === dd.folderId)) throw new HttpsError("not-found", "المجلد غير موجود.");
     if (dd.id) {
       const { ref } = await loadCycle(dd.id, u, { manage: true });
-      await ref.update({ ...data, updatedAt: Timestamp.now(), updatedBy: u.uid });
+      await ref.update({ ...data, ...(folderGiven ? { folderId: dd.folderId || FieldValue.delete() } : {}), updatedAt: Timestamp.now(), updatedBy: u.uid });
       return { id: ref.id };
     }
     if (!manages(u, data)) throw new HttpsError("permission-denied", "إنشاء الدورات لمنسق البرنامج أو مدير الفرع.");
     const ref = cycles().doc();
-    await ref.set({ ...data, status: "ACTIVE", counts: {}, createdBy: u.uid, createdByName: u.name || "", createdAt: Timestamp.now() });
+    await ref.set({ ...data, ...(folderGiven && dd.folderId ? { folderId: dd.folderId } : {}), status: "ACTIVE", counts: {}, createdBy: u.uid, createdByName: u.name || "", createdAt: Timestamp.now() });
     return { id: ref.id };
   });
 
@@ -416,7 +477,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     return {
       cycle: cycleOut(ref.id, c, u),
       students,
-      groups: gr.docs.map((x) => ({ id: x.id, ...x.data(), createdAt: ms(x.data().createdAt) })),
+      groups: gr.docs.map((x) => ({ id: x.id, ...x.data(), createdAt: ms(x.data().createdAt), closedAt: ms(x.data().closedAt), reopenedAt: ms(x.data().reopenedAt) })),
       supervisors: sv.docs.map((x) => ({ id: x.id, name: x.data().name, phone: x.data().phone || "", branch: x.data().branch || "", pin: x.data().pin, link: `${PUBLIC_APP_URL}/support-attend/${x.data().token}` })),
       hasWa: !!(await waSettings()),
       teacherLink: canManage ? teacherLinkOut(c) : null,
@@ -717,6 +778,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       if (gid) {
         g = (await ref.collection("groups").doc(gid).get()).data();
         if (!g) throw new HttpsError("not-found", "المجموعة غير موجودة.");
+        if (g.closed) throw new HttpsError("failed-precondition", `المجموعة «${g.name || ""}» مغلقة؛ افتحها أولاً.`);
       }
       // A group for one curriculum takes only its students (and those with none).
       const fits = (e) => !g || (e.type === g.type && (!g.curriculum || !enrollCurriculum(e) || enrollCurriculum(e) === g.curriculum));
@@ -894,16 +956,47 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     await gRef.set({ ...data, createdAt: Timestamp.now() });
     return { id: gRef.id };
   });
-  out.supportDeleteGroup = onCall(async (request) => {
+  // Deletes one group (groupId) or several (groupIds): their students leave them
+  // (and wait for a group again); the attendance already taken stays in the sessions.
+  const groupIdsOf = (dd) => [...new Set([...(Array.isArray(dd.groupIds) ? dd.groupIds : []), dd.groupId].filter(Boolean).map(String))].filter((x) => /^[A-Za-z0-9]{6,40}$/.test(x)).slice(0, 60);
+  out.supportDeleteGroup = onCall({ timeoutSeconds: 120 }, async (request) => {
     const u = await caller(request);
-    const { ref } = await loadCycle(request.data?.id, u, { manage: true });
-    const gid = String(request.data?.groupId || "");
-    const inside = await groupDocs(ref, gid);
+    const dd = request.data || {};
+    const { ref } = await loadCycle(dd.id, u, { manage: true });
+    const ids = groupIdsOf(dd);
+    if (!ids.length) throw new HttpsError("invalid-argument", "اختر المجموعة.");
+    let freed = 0;
+    for (const gid of ids) {
+      // One student may be in several of them: each removal reads the latest record.
+      const inside = await groupDocs(ref, gid);
+      const batch = db.batch();
+      inside.forEach((x) => batch.update(x.ref, leavePatch(x.data(), gid)));
+      batch.delete(ref.collection("groups").doc(gid));
+      await batch.commit();
+      freed += inside.length;
+    }
+    return { ok: true, freed, deleted: ids.length };
+  });
+
+  // Closes groups (close: true) or opens them again. A closed group keeps its
+  // students, attendance and evaluations, but has no more classes: it leaves the
+  // supervisors' and class teachers' links, the «attendance not taken» alert and
+  // the compliance count, and takes no new students.
+  out.supportCloseGroups = onCall(async (request) => {
+    const u = await caller(request);
+    const dd = request.data || {};
+    const { ref } = await loadCycle(dd.id, u, { manage: true });
+    const ids = groupIdsOf(dd);
+    if (!ids.length) throw new HttpsError("invalid-argument", "اختر المجموعة.");
+    const snaps = await db.getAll(...ids.map((x) => ref.collection("groups").doc(x)));
+    if (snaps.some((x) => !x.exists)) throw new HttpsError("not-found", "المجموعة غير موجودة.");
+    const close = dd.close !== false;
     const batch = db.batch();
-    inside.forEach((x) => batch.update(x.ref, leavePatch(x.data(), gid)));
-    batch.delete(ref.collection("groups").doc(gid));
+    snaps.forEach((x) => batch.update(x.ref, close
+      ? { closed: true, closedAt: Timestamp.now(), closedBy: u.uid, closedByName: u.name || "", closeNote: str(dd.note, 200) }
+      : { closed: FieldValue.delete(), closedAt: FieldValue.delete(), closedBy: FieldValue.delete(), closedByName: FieldValue.delete(), closeNote: FieldValue.delete(), reopenedAt: Timestamp.now(), reopenedByName: u.name || "" }));
     await batch.commit();
-    return { ok: true, freed: inside.length };
+    return { ok: true, done: snaps.length, closed: close };
   });
   // Groups made by themselves: the consented students with no group, by
   // branch, programme, curriculum, stage and (first) subject (`curriculum`
@@ -993,7 +1086,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
       const subject = related ? [...spelled.values()].join(" / ") : [...spelled.values()][0] || "";
       const list = b.list.sort(byGrade);
       // Existing groups of the same kind with room.
-      groups.filter((g) => g.type === b.type && (g.branch || "") === b.branch && subjKey(g.subject) === subjKey(subject) && [b.curriculum, ""].includes(groupCurriculum(g)) && (!g.curriculum || g.curriculum === b.curriculum)
+      groups.filter((g) => !g.closed && g.type === b.type && (g.branch || "") === b.branch && subjKey(g.subject) === subjKey(subject) && [b.curriculum, ""].includes(groupCurriculum(g)) && (!g.curriculum || g.curriculum === b.curriculum)
         && (g.grades || []).length && g.grades.every((x) => (byGradeOnly ? x === b.grade : stageOfGrade(x) === b.stage))
         && (!byClass || ((g.classes || []).length && g.classes.every((x) => x === b.cls)))).forEach((g) => {
         const room = g.capacity ? g.capacity - (size.get(g.id) || 0) : Infinity;
@@ -1095,6 +1188,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const snaps = await db.getAll(...ids.map((x) => ref.collection("groups").doc(x)));
     if (snaps.some((x) => !x.exists)) throw new HttpsError("not-found", "المجموعة غير موجودة.");
     const gs = snaps.map((x) => ({ id: x.id, ...x.data() }));
+    if (gs.some((g) => g.closed)) throw new HttpsError("failed-precondition", "لا يمكن دمج مجموعة مغلقة؛ افتحها أولاً.");
     if (new Set(gs.map((g) => g.type)).size > 1) throw new HttpsError("invalid-argument", "لا يمكن دمج مجموعتين من برنامجين مختلفين.");
     if (new Set(gs.map((g) => g.branch || "")).size > 1) throw new HttpsError("invalid-argument", "لا يمكن دمج مجموعتين من فرعين مختلفين.");
     const curricula = new Set(gs.map((g) => g.curriculum).filter(Boolean));
@@ -1148,6 +1242,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const snaps = await db.getAll(...ids.map((x) => ref.collection("groups").doc(x)));
     if (snaps.some((x) => !x.exists)) throw new HttpsError("not-found", "المجموعة غير موجودة.");
     const gs = snaps.map((x) => ({ id: x.id, ...x.data() }));
+    if (gs.some((g) => g.closed)) throw new HttpsError("failed-precondition", "لا يمكن توزيع طلاب مجموعة مغلقة؛ افتحها أولاً.");
     if (new Set(gs.map((g) => g.type)).size > 1) throw new HttpsError("invalid-argument", "اختر مجموعات من برنامج واحد.");
     const by = ["grade", "class", "even"].includes(dd.by) ? dd.by : "grade";
     const inside = (await ref.collection("students").where("groupId", "in", ids).get()).docs.map((x) => ({ id: x.id, ...x.data() })).filter((e) => e.status === "CONSENTED");
@@ -1357,7 +1452,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const days = sessionDays(c);
     const today = riyadhDay();
     const theDay = days.includes(day) ? day : (days.includes(today) ? today : days.filter((x) => x <= today).pop() || days[0] || today);
-    const groups = (await cRef.collection("groups").where("supervisorId", "==", supervisorId).get()).docs.map((x) => ({ id: x.id, ...x.data() }));
+    const groups = (await cRef.collection("groups").where("supervisorId", "==", supervisorId).get()).docs.map((x) => ({ id: x.id, ...x.data() })).filter((g) => !g.closed);
     const lists = await Promise.all(groups.map((g) => groupDocs(cRef, g.id)));
     const sessions = await db.getAll(...(groups.length ? groups.map((g) => cRef.collection("sessions").doc(`${theDay}_${g.id}`)) : [cRef.collection("sessions").doc("_")]));
     return {
@@ -1436,6 +1531,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const gRef = cRef.collection("groups").doc(String(dd.groupId || ""));
     const g = (await gRef.get()).data();
     if (!g || g.supervisorId !== supervisorId) throw new HttpsError("permission-denied", "المجموعة ليست من مجموعاتك.");
+    if (g.closed) throw new HttpsError("failed-precondition", "المجموعة مغلقة.");
     const members = (await groupDocs(cRef, gRef.id)).map((x) => x.data()).filter((e) => e.status === "CONSENTED");
     const r = await saveMarks(cRef, c, gRef, members, day, dd.marks, { id: supervisorId, name: s.name, kind: "supervisor" });
     return { ok: true, ...r, state: await supervisorState(cRef, c, s, supervisorId, day) };
@@ -1540,7 +1636,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const kids = st.docs.map((x) => x.data());
     const size = {};
     kids.forEach((e) => groupsOfE(e).forEach((gid) => { size[gid] = (size[gid] || 0) + 1; }));
-    const groups = gr.docs.filter((x) => size[x.id]).map((x) => ({ id: x.id, ...x.data() }));
+    const groups = gr.docs.filter((x) => size[x.id] && !x.data().closed).map((x) => ({ id: x.id, ...x.data() }));
     const branchName = Object.fromEntries(br.docs.map((x) => [x.id, x.data().name || x.id]));
     const g = groupId ? groups.find((x) => x.id === groupId) : null;
     let group = null;
@@ -1587,6 +1683,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
     const gRef = cRef.collection("groups").doc(String(dd.groupId || "-"));
     const g = (await gRef.get()).data();
     if (!g) throw new HttpsError("not-found", "المجموعة غير موجودة.");
+    if (g.closed) throw new HttpsError("failed-precondition", "المجموعة مغلقة.");
     const members = (await groupDocs(cRef, gRef.id)).map((x) => x.data()).filter((e) => e.status === "CONSENTED");
     const byKey = new Map(members.map((e) => [teacherKey(tk, e.studentId), e]));
     const now = Timestamp.now();
@@ -1760,7 +1857,7 @@ const whenText = (c) => `${(c.weekdays || [1, 4]).map((w) => DAY_AR[w]).join(" �
           const [groups, taken] = await Promise.all([x.ref.collection("groups").get(), x.ref.collection("sessions").where("day", "==", today).get()]);
           const done = new Set(taken.docs.map((y) => y.data().groupId));
           const members = await Promise.all(groups.docs.map((g) => groupDocs(x.ref, g.id)));
-          const missing = groups.docs.filter((g, i) => !done.has(g.id) && members[i].some((y) => y.data().status === "CONSENTED")).map((g) => g.data());
+          const missing = groups.docs.filter((g, i) => !g.data().closed && !done.has(g.id) && members[i].some((y) => y.data().status === "CONSENTED")).map((g) => g.data());
           await x.ref.update({ [`notTaken.${today}`]: missing.length });
           const byBranch = {};
           missing.forEach((g) => { (byBranch[g.branch || ""] ||= []).push(g.name); });

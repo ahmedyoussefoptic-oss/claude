@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Printer, Users, DoorOpen, UserCheck, GraduationCap, Loader2, BookOpen, LogOut, Trash2 } from 'lucide-react';
+import { ArrowRight, Printer, Users, DoorOpen, UserCheck, GraduationCap, Loader2, BookOpen, LogOut, Trash2, Lock, Unlock } from 'lucide-react';
+import { closeGroups, deleteGroups } from './groupClose';
 import { CURRICULUM_STYLE, attRate, attendedCount, absentCount, hasClasses, inGroup, groupsOf, callSupport, riyadhDay, MARKS, MARK_STYLE, roundLabel, RATINGS, RATING_STYLE, FINAL_STYLE, typeLabel, typeStyle } from '../../config/support';
 import RoundPill from './RoundPill';
 import StudentPhone from './StudentPhone';
@@ -105,8 +106,15 @@ ${stages.map((st) => `<h3>${esc(t(`support.groups.stages.${st.stage}`))} (${st.c
             <span className="flex items-center gap-1"><Users className="w-4 h-4 text-primary" />{g.capacity ? t('support.groups.countOf', { n: list.length, cap: g.capacity }) : t('support.groups.count', { n: list.length })}</span>
           </div>
         </div>
-        {list.length > 0 && <button type="button" onClick={print} className={btn.ghost}><Printer className="w-4 h-4" />{t('support.groups.print')}</button>}
+        <div className="flex flex-wrap gap-2">
+          {list.length > 0 && <button type="button" onClick={print} className={btn.ghost}><Printer className="w-4 h-4" />{t('support.groups.print')}</button>}
+          {manage && (g.closed
+            ? <button type="button" disabled={busy === 'group'} onClick={async () => { setBusy('group'); if (await closeGroups(t, c.id, [g], false)) await reload?.(); setBusy(''); }} className={`${btn.ghost} text-emerald-700`}><Unlock className="w-4 h-4" />{t('support.groups.reopen')}</button>
+            : <button type="button" disabled={busy === 'group'} onClick={async () => { setBusy('group'); if (await closeGroups(t, c.id, [g], true)) await reload?.(); setBusy(''); }} className={btn.ghost}><Lock className="w-4 h-4" />{t('support.groups.close')}</button>)}
+          {manage && <button type="button" disabled={busy === 'group'} onClick={async () => { setBusy('group'); if (await deleteGroups(t, c.id, [g])) { await reload?.(); onBack(); } setBusy(''); }} className={`${btn.ghost} text-rose-700 border-rose-200 hover:bg-rose-50`}><Trash2 className="w-4 h-4" />{t('support.groups.delete')}</button>}
+        </div>
       </div>
+      {g.closed && <p className="text-sm bg-slate-100 border border-slate-200 text-slate-700 rounded-xl px-3 py-2 flex items-center gap-2"><Lock className="w-4 h-4" />{t('support.groups.closedBanner', { name: g.closedByName || '—' })}{g.closedAt ? <span dir="ltr">({new Date(g.closedAt).toISOString().slice(0, 10)})</span> : null}</p>}
 
       {list.length > 0 && days.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">

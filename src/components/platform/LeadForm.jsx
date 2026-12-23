@@ -13,12 +13,14 @@ import { LEAD_SOURCES, INTEREST_LEVELS, normalizePhone, randomCode, branchLabel 
 import { Modal, Field, inputCls, btn } from './ui';
 import HeardFromField from './HeardFromField';
 import EnrollForField from './EnrollForField';
+import BirthDateField from '../common/BirthDateField';
+import { dupFor } from '../../utils/leadDupes';
 
 const emptyStudent = () => ({ name: '', nationalId: '', gender: '', birthDate: '', grade: '', curriculum: '', currentSchool: '' });
 
 // Create or edit a prospective family's file. The parent's mobile is the
 // file's key: a number that already has a file opens that file instead.
-export default function LeadForm({ lead, onClose, onSaved }) {
+export default function LeadForm({ lead, onClose, onSaved, allLeads = null }) {
   const { t } = useTranslation();
   const { user, userData } = useAuthStore();
   const branches = useBranches();
@@ -36,6 +38,7 @@ export default function LeadForm({ lead, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [duplicate, setDuplicate] = useState(null);
+  const [sameStudent, setSameStudent] = useState(null); // files of another family with the same student (a new file only)
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const setStudent = (i, k, v) => setStudents((list) => list.map((s, j) => (j === i ? { ...s, [k]: v } : s)));
 
@@ -53,6 +56,11 @@ export default function LeadForm({ lead, onClose, onSaved }) {
         const dup = await getDocs(query(collection(db, 'leads'), where('phone', '==', phone), limit(2)));
         const other = dup.docs.find((d) => d.id !== lead?.id);
         if (other) { setDuplicate({ id: other.id, ...other.data() }); setBusy(false); return; }
+      }
+      // The same student already in a file of another mobile (ID, or full name and grade): warn once; saving again goes on.
+      if (!lead && allLeads && !sameStudent) {
+        const hits = dupFor(allLeads, students.map((x) => ({ ...x, nationalId: cleanNationalId(x.nationalId) })), { phone });
+        if (hits.length) { setSameStudent(hits); setBusy(false); return; }
       }
       const assignee = staff.find((u) => u.id === form.assignedTo);
       const now = Timestamp.now();
@@ -93,6 +101,20 @@ export default function LeadForm({ lead, onClose, onSaved }) {
           <button onClick={() => onSaved(duplicate.id)} className={`${btn.small} bg-amber-600 text-white`}>{t('platform.leads.form.openExisting')}</button>
         </div>
       )}
+      {sameStudent && (
+        <div className="bg-amber-50 border border-amber-300 text-amber-900 text-sm rounded-xl p-3 space-y-1.5">
+          <p className="font-bold flex items-center gap-2"><AlertTriangle className="w-4 h-4" />{t('platform.leads.dup.formTitle')}</p>
+          <ul className="space-y-1">
+            {sameStudent.map((x) => (
+              <li key={x.lead.id} className="flex flex-wrap items-center gap-2">
+                <span>{t(`platform.leads.dup.by_${x.by}`, { name: x.name })} — {t('platform.leads.dup.inFile', { code: x.lead.code, parent: x.lead.parentName })}</span>
+                <button type="button" onClick={() => onSaved(x.lead.id)} className={`${btn.small} bg-amber-600 text-white`}>{t('platform.leads.form.openExisting')}</button>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs">{t('platform.leads.dup.formHint')}</p>
+        </div>
+      )}
       <EnrollForField required={!lead} value={form.enrollFor} onChange={(enrollFor) => setForm((f) => ({ ...f, enrollFor }))} />
       <h3 className="text-sm font-bold text-slate-800">{t('platform.leads.form.parent')}</h3>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -114,7 +136,7 @@ export default function LeadForm({ lead, onClose, onSaved }) {
         <div key={i} className="border border-slate-100 rounded-xl p-3 grid grid-cols-2 md:grid-cols-6 gap-2 items-end">
           <Field label={t('platform.leads.form.studentName')} className="col-span-2"><input value={s.name} onChange={(e) => setStudent(i, 'name', e.target.value)} className={inputCls} /></Field>
           <Field label={t('platform.leads.form.gender')}><select value={s.gender} onChange={(e) => setStudent(i, 'gender', e.target.value)} className={inputCls}><option value="">—</option><option value="M">{t('platform.gender.M')}</option><option value="F">{t('platform.gender.F')}</option></select></Field>
-          <Field label={t('platform.leads.form.birthDate')}><input type="date" value={s.birthDate} onChange={(e) => setStudent(i, 'birthDate', e.target.value)} className={inputCls} /></Field>
+          <Field label={t('platform.leads.form.birthDate')}><BirthDateField label={false} value={s.birthDate} onChange={(v) => setStudent(i, 'birthDate', v)} inputCls={inputCls} /></Field>
           <Field label={t('platform.grade')}><select value={s.grade} onChange={(e) => setStudent(i, 'grade', e.target.value)} className={inputCls}><option value="">—</option>{STAGES.map((g) => <option key={g} value={g}>{g}</option>)}</select></Field>
           <Field label={t('platform.leads.form.curriculum')}><select value={s.curriculum} onChange={(e) => setStudent(i, 'curriculum', e.target.value)} className={inputCls}><option value="">—</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>
           <Field label={t('platform.leads.form.currentSchool')} className="col-span-2 md:col-span-3"><input value={s.currentSchool} onChange={(e) => setStudent(i, 'currentSchool', e.target.value)} className={inputCls} /></Field>

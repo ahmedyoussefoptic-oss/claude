@@ -15,7 +15,7 @@ import { roleTables } from '../../utils/visitStaff';
 import EnrollReportModal from '../../components/platform/EnrollReportModal';
 import { useBranches, useDepartments } from '../../hooks/useOrgData';
 import { schoolStageOf, SCHOOL_STAGES, topPreviousSchools, leadsOfSchool, studentCount as cnt, studentCountBy } from '../../utils/leadStudents';
-import { breakdown, headOf, groupHead, reasonKey, scheduledVisits, tileSub } from '../../utils/leadCounts';
+import { breakdown, headOf, groupHead, reasonKey, scheduledVisits, tileSub, familyIndex } from '../../utils/leadCounts';
 import HeadcountPanel from '../../components/platform/HeadcountPanel';
 import { useSlaSettings } from '../../utils/businessTime';
 import { LEAD_DOCUMENTS, usePlatformSettings, isSpecialLead, isSpecialBranch, ENROLL_FOR, ENROLL_FOR_STYLES, LEAD_STAGES, LEAD_SOURCES, INTEREST_LEVELS, STAGE_COLORS, interestOf } from '../../config/platform';
@@ -28,6 +28,8 @@ import { Panel, Collapse, Stat, Ring, Donut, Bars, Stars, Info, num, pct } from 
 import { Slab, SlabGhost, SlabDisc, gradientOfTone } from '../../components/common/slab3d';
 import InterestSplit from '../../components/platform/InterestSplit';
 import DrillDrawer from '../../components/platform/enrollDash/DrillDrawer';
+import ProspectsPanel from '../../components/platform/enrollDash/ProspectsPanel';
+import { prospectStats } from '../../utils/leadSerious';
 import VisitRatingsPanel from '../../components/platform/enrollDash/VisitRatingsPanel';
 import { summariseRatings } from '../../utils/visitRatings';
 
@@ -160,9 +162,12 @@ export default function EnrollmentDashboard() {
   const [vm, setVm] = useState(null); // who ran the tours / meetings of the finished visits, and who registered
   const [vmError, setVmError] = useState(null);
   const [drill, setDrill] = useState(null); // the records behind a clicked figure
+  const [signals, setSignals] = useState(null); // leadId → what its timeline says (contacts, comments) — for the potential customers
+  const [sigError, setSigError] = useState(null);
   const [aheadVisits, setAheadVisits] = useState([]); // the booked visits from today on (REQUESTED / SCHEDULED / CONFIRMED)
 
   useEffect(() => onSnapshot(collection(db, 'leads'), (s) => setLeads(s.docs.map((d) => ({ id: d.id, ...d.data() }))), () => setLeads([])), []);
+  const famIdx = useMemo(() => familyIndex(leads || []), [leads]);
   useEffect(() => {
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(Date.now());
     return onSnapshot(query(collection(db, 'leadVisits'), where('dayKey', '>=', today)),
@@ -193,6 +198,15 @@ export default function EnrollmentDashboard() {
     httpsCallable(functions, 'enrollCsPerformance')({ since, until, branch }).then(({ data }) => { if (live) setPerf(data); }).catch((err) => { if (live) setPerfError(err.message); });
     return () => { live = false; };
   }, [since, until, branch]);
+
+  // The open files' timelines: contacts and how serious the comments sound (the server reads them).
+  useEffect(() => {
+    let live = true;
+    setSignals(null);
+    setSigError(null);
+    httpsCallable(functions, 'leadProspectSignals')({ branch }).then(({ data }) => { if (live) setSignals(data.signals || {}); }).catch((err) => { if (live) setSigError(err.message); });
+    return () => { live = false; };
+  }, [branch]);
 
   // The parents' ratings after the visits that finished in the period.
   useEffect(() => {
@@ -301,11 +315,14 @@ export default function EnrollmentDashboard() {
   }, [leads, branch, track, since, until]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The booked visits ahead of the files on screen: how many appointments, and for how many customers (families) and students.
-  const V = useMemo(() => {
+  const nextVisit = useMemo(() => {
     const next = {};
     aheadVisits.forEach((v) => { if (!next[v.leadId] || v.at.toMillis() < next[v.leadId].at.toMillis()) next[v.leadId] = v; });
-    return scheduledVisits(L.all, next, aheadVisits);
-  }, [L, aheadVisits]);
+    return next;
+  }, [aheadVisits]);
+  const V = useMemo(() => scheduledVisits(L.all, nextVisit, aheadVisits), [L, nextVisit, aheadVisits]);
+  // The potential customers: visited or not, the follow-up, and how serious they look (utils/leadSerious.js).
+  const P = useMemo(() => prospectStats(L.open, signals, nextVisit, Date.now(), L.all), [L, signals, nextVisit]);
 
   // --- withdrawals ----------------------------------------------------------
   const tally = (rows, key) => Object.entries(rows.reduce((m, r) => { const k = key(r); if (k) m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
@@ -419,7 +436,7 @@ export default function EnrollmentDashboard() {
       track !== 'ALL' ? t(`enrollDash.track.${track}`) : '',
       enroll ? t(`platform.enrollFor.${enroll}`) : '',
     ].filter(Boolean);
-    return makeEnrollReport({ t, periodText, filters, L, R, E, V, stu, W, perf, RS, VS: vm ? roleTables(vm.rows, branchName) : null, branchName, deptName, reasonLabel: (k) => W_REASON_AR[k] || k });
+    return makeEnrollReport({ t, periodText, filters, L, R, E, V, P, stu, W, perf, RS, VS: vm ? roleTables(vm.rows, branchName) : null, branchName, deptName, reasonLabel: (k) => W_REASON_AR[k] || k });
   }, [reportOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const chip = (active, onClick, label) => (
     <button key={label} onClick={onClick} className={`px-3 py-1.5 rounded-lg text-sm whitespace-nowrap transition-colors ${active ? 'bg-primary text-white font-medium' : 'text-slate-600 hover:bg-slate-100'}`}>{label}</button>
@@ -490,7 +507,7 @@ export default function EnrollmentDashboard() {
         ) : null}
       />
       {reportOpen && report && <EnrollReportModal report={report} onClose={() => setReportOpen(false)} />}
-      {drill && <DrillDrawer key={drill.title} drill={drill} branchName={branchName} onClose={() => setDrill(null)} />}
+      {drill && <DrillDrawer key={drill.title} drill={drill} branchName={branchName} kidsOf={famIdx.kids} seriousOf={P.ready ? (r) => P.serious[r.id] : null} onClose={() => setDrill(null)} />}
 
       {/* the headline */}
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-900 text-white p-5 md:p-7 shadow-xl shadow-slate-300/40">
@@ -575,9 +592,10 @@ export default function EnrollmentDashboard() {
                 <Kpi icon={FileMinus2} accent="amber" label={t('enrollDash.kpi.withdrawals')} value={W ? num(W.reqs.length) : wError ? '—' : '…'} sub={W ? `${t('enrollDash.kpi.withdrawalsSub', { n: W.active })} — ${t('enrollDash.kpi.withdrawalsDef')}` : ''} onClick={W ? () => showW(t('enrollDash.kpi.withdrawals'), W.reqs, t('enrollDash.def.withdrawals')) : undefined} to={W ? undefined : '/platform/withdrawals'} />
               </div>
               <HeadcountPanel leads={L.all} sched={V} onShow={(title, rows, hint) => showLeads(title, rows, hint)} />
+              <ProspectsPanel P={P} error={sigError} onShow={showLeads} />
 
               <Panel title={t('platform.leads.interestSplit.title')} icon={Target} accent="indigo" hint={t('platform.leads.interestSplit.dashHint', { n: L.n.open })}>
-                <InterestSplit rows={L.open} onPick={(k) => showLeads(`${t('enrollDash.prospects.byInterest')} — ${k === 'NONE' ? t('platform.leads.interestSplit.none') : t(`platform.leads.interest.${k}`)}`, L.open.filter((l) => interestOf(l) === k), t('enrollDash.def.interest'))} />
+                <InterestSplit rows={L.open} byEnroll onPick={(k, e) => showLeads(`${t('enrollDash.prospects.byInterest')} — ${k === 'NONE' ? t('platform.leads.interestSplit.none') : t(`platform.leads.interest.${k}`)}${e ? ` — ${t(`platform.enrollFor.short.${e}`)}` : ''}`, L.open.filter((l) => interestOf(l) === k && (!e || (ENROLL_FOR.includes(l.enrollFor) ? l.enrollFor : 'NONE') === e)), t('enrollDash.def.interest'))} />
               </Panel>
 
               <Panel title={t('enrollDash.enroll.title')} icon={CalendarRange} accent="teal" hint={t('enrollDash.enroll.hint')}>

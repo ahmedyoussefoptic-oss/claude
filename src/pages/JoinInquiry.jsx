@@ -12,6 +12,7 @@ import PublicHeader from '../components/common/PublicHeader';
 import HeardFromField from '../components/platform/HeardFromField';
 import EnrollForField from '../components/platform/EnrollForField';
 import IdScanButton from '../components/common/IdScanButton';
+import BirthDateField from '../components/common/BirthDateField';
 
 const inputCls = 'w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary';
 const emptyStudent = () => ({ name: '', nationalId: '', gender: '', birthDate: '', grade: '', curriculum: '', currentSchool: '' });
@@ -207,7 +208,7 @@ export default function JoinInquiry() {
                     <div><label className="block text-xs text-slate-600 mb-1">{t('join.currentGrade')} *</label><select required value={s.grade} onChange={(e) => setStudent(i, 'grade', e.target.value)} className={inputCls}><option value="">—</option>{STAGES.map((g) => <option key={g} value={g}>{g}</option>)}</select></div>
                     <div><label className="block text-xs text-slate-600 mb-1">{t('platform.leads.form.curriculum')} *</label><select required value={s.curriculum} onChange={(e) => setStudent(i, 'curriculum', e.target.value)} className={inputCls}><option value="">—</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
                     <div><label className="block text-xs text-slate-600 mb-1">{t('platform.leads.form.gender')} *</label><select required value={s.gender} onChange={(e) => setStudent(i, 'gender', e.target.value)} className={inputCls}><option value="">—</option><option value="M">{t('platform.gender.M')}</option><option value="F">{t('platform.gender.F')}</option></select></div>
-                    <div><label className="block text-xs text-slate-600 mb-1">{t('platform.leads.form.birthDate')} *</label><input required type="date" value={s.birthDate} onChange={(e) => setStudent(i, 'birthDate', e.target.value)} className={inputCls} /></div>
+                    <BirthDateField required value={s.birthDate} onChange={(v) => setStudent(i, 'birthDate', v)} inputCls={inputCls} grade={s.grade} enrollFor={form.enrollFor} />
                     <div className="col-span-2 flex items-end gap-2">
                       <div className="flex-1"><label className="block text-xs text-slate-600 mb-1">{t('platform.leads.form.currentSchool')} *</label><input required value={s.currentSchool} onChange={(e) => setStudent(i, 'currentSchool', e.target.value)} className={inputCls} /></div>
                       {(students.length > 1 || returning) && <button type="button" onClick={() => setStudents((l) => l.filter((_, j) => j !== i))} className="p-2.5 text-rose-500"><Trash2 className="w-4 h-4" /></button>}

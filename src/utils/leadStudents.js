@@ -71,3 +71,20 @@ export function leadsOfSchool(leads, name) {
 export const studentCount = (list) => (list || []).reduce((a, l) => a + Math.max(1, (l.students || []).length), 0);
 // countBy, weighted by students.
 export const studentCountBy = (list, fn) => (list || []).reduce((m, l) => { const k = fn(l); m[k] = (m[k] || 0) + Math.max(1, (l.students || []).length); return m; }, {});
+
+// A student's age today from the birth date (YYYY-MM-DD): whole years and months, or null.
+export function ageOf(birthDate, now = new Date()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(birthDate || ''));
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  let months = (now.getFullYear() - y) * 12 + (now.getMonth() + 1 - mo) - (now.getDate() < d ? 1 : 0);
+  if (months < 0) return null;
+  return { years: Math.floor(months / 12), months: months % 12 };
+}
+// «7 سنوات و3 أشهر» — t is i18next's t.
+export function ageText(t, birthDate) {
+  const a = ageOf(birthDate);
+  if (!a) return '';
+  const parts = [a.years ? t('platform.age.years', { count: a.years }) : '', a.months ? t('platform.age.months', { count: a.months }) : ''].filter(Boolean);
+  return parts.length ? parts.join(t('platform.age.and')) : t('platform.age.lessMonth');
+}

@@ -56,9 +56,12 @@ export function isVagueText(text) {
 
 const hasList = (v) => Array.isArray(v) && v.length > 0;
 
-// Feedback: solved/closed, a written solution that is only vague, and nothing attached.
+// Feedback: solved/closed, a written solution that is only vague, and nothing attached (financial feedback excepted).
 export function isVagueComplaint(c) {
   if (!c || !['SOLVED', 'CLOSED'].includes(c.status)) return false;
+  // Financial feedback (any of its categories) is left out: its solution is a payment / account matter.
+  const types = [c.complaintType, ...(Array.isArray(c.extraTypes) ? c.extraTypes.map((x) => x?.type) : [])];
+  if (types.includes('FINANCE')) return false;
   if (hasList(c.solutionAttachments)) return false;
   return isVagueText(c.solutionDetails);
 }

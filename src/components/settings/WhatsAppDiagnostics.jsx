@@ -44,6 +44,16 @@ export default function WhatsAppDiagnostics({ templates, language }) {
       setBusy(false);
     }
   };
+  const [fill, setFill] = useState(null);
+  const backfill = async () => {
+    setFill({ busy: true });
+    try {
+      const { data } = await httpsCallable(functions, 'backfillWaStatus')();
+      setFill({ msg: t('waDiag.backfillDone', { count: data.updated }) });
+    } catch (err) {
+      setFill({ msg: err.message });
+    }
+  };
   const counts = messages.reduce((o, m) => ({ ...o, [m.status]: (o[m.status] || 0) + 1 }), {});
 
   return (
@@ -108,6 +118,12 @@ export default function WhatsAppDiagnostics({ templates, language }) {
           </div>
         )}
         <p className="text-[11px] text-slate-400">{t('waDiag.logHint')}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" disabled={fill?.busy} onClick={backfill} className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs hover:bg-slate-50 disabled:opacity-50 inline-flex items-center gap-1.5">
+            {fill?.busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{t('waDiag.backfill')}
+          </button>
+          <span className="text-[11px] text-slate-500">{fill?.msg || t('waDiag.backfillHint')}</span>
+        </div>
       </div>
     </div>
   );

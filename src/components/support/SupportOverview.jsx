@@ -11,7 +11,7 @@ const byGrade = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: tr
 
 // The figures of a set of students (one row each from supportOverview).
 function tally(rows) {
-  const r = { n: 0, rejected: 0, waiting: 0, pending: 0, consented: 0, declined: 0, withdrawn: 0, active: 0, inGroup: 0, noGroup: 0, pledgeSigned: 0, P: 0, L: 0, A: 0, E: 0, D: 0, S: 0, alerts: 0, calls: 0, CLEAR: 0, PARTIAL: 0, NONE: 0 };
+  const r = { n: 0, rejected: 0, waiting: 0, pending: 0, consented: 0, declined: 0, withdrawn: 0, active: 0, inGroup: 0, noGroup: 0, pledgeSigned: 0, withdrawnUnanswered: 0, P: 0, L: 0, A: 0, E: 0, D: 0, S: 0, alerts: 0, calls: 0, CLEAR: 0, PARTIAL: 0, NONE: 0 };
   rows.forEach((x) => {
     if (x.s === 'REJECTED') { r.rejected++; return; }
     r.n++;
@@ -19,7 +19,7 @@ function tally(rows) {
     if (x.s === 'PENDING_CONSENT') r.pending++;
     if (x.cs) r.consented++;
     else if (x.dc !== null) r.declined++;
-    if (x.s === 'WITHDRAWN') r.withdrawn++;
+    if (x.s === 'WITHDRAWN') { r.withdrawn++; if (!x.cs && x.dc === null) r.withdrawnUnanswered++; }
     if (x.s === 'CONSENTED') { r.active++; if (x.gr) r.inGroup++; else r.noGroup++; }
     if (x.ps) r.pledgeSigned++;
     r.P += x.P; r.L += x.L; r.A += x.A; r.E += x.E; r.D += x.D || 0; r.S += x.S || 0;
@@ -29,7 +29,9 @@ function tally(rows) {
   });
   r.answered = r.consented + r.declined;
   r.awaiting = r.waiting + r.pending;
-  r.sent = r.n - r.waiting;
+  // Asked for consent: a student withdrawn before the parents answered no longer waits for
+  // their answer, so is not counted as an unanswered request.
+  r.sent = r.n - r.waiting - r.withdrawnUnanswered;
   r.marks = r.P + r.L + r.A + r.E + r.D + r.S;
   r.consentRate = pct(r.consented, r.answered);
   r.declineRate = pct(r.declined, r.answered);
@@ -83,7 +85,8 @@ function FigTable({ list, totalRow, colLabel }) {
 // the user sees (or one), by programme, cycle, branch and grade, the
 // withdrawal and decline reasons and the final evaluation — and the same as a
 // full PDF report and an Excel file.
-export default function SupportOverview({ branchName, reloadKey }) {
+// `only`: the cycles to count (a folder's); none = every cycle the user sees.
+export default function SupportOverview({ branchName, reloadKey, only = null }) {
   const { t, i18n } = useTranslation();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -93,11 +96,14 @@ export default function SupportOverview({ branchName, reloadKey }) {
   const [branch, setBranch] = useState('');
   const [open, setOpen] = useState(false);
 
+  const onlyKey = only ? only.join(',') : '';
   useEffect(() => {
     let alive = true;
-    callSupport('supportOverview', {}).then((r) => { if (alive) { setData(r); setError(null); } }).catch((err) => { if (alive) setError(err.message); });
+    const keep = onlyKey ? new Set(onlyKey.split(',')) : null;
+    const pick = (r) => (keep ? { ...r, cycles: (r.cycles || []).filter((c) => keep.has(c.id)), rows: (r.rows || []).filter((x) => keep.has(x.c)), groups: (r.groups || []).filter((x) => keep.has(x.c)) } : r);
+    callSupport('supportOverview', {}).then((r) => { if (alive) { setData(pick(r)); setError(null); } }).catch((err) => { if (alive) setError(err.message); });
     return () => { alive = false; };
-  }, [reloadKey]);
+  }, [reloadKey, onlyKey]);
 
   const cycleById = useMemo(() => Object.fromEntries((data?.cycles || []).map((c) => [c.id, c])), [data]);
   const inScope = (x) => (!cycle || x.c === cycle) && (!onlyActive || cycleById[x.c]?.status === 'ACTIVE') && (!type || x.t === type) && (!branch || x.b === branch);

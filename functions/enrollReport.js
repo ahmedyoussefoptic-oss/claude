@@ -33,7 +33,7 @@ module.exports = function enrollReportModule(d) {
   // The report as the page sent it, cut to a safe shape.
   function clean(raw) {
     if (!raw || typeof raw !== "object") throw new HttpsError("invalid-argument", "التقرير غير صالح.");
-    const sections = list(raw.sections, 14).map((s) => ({
+    const sections = list(raw.sections, 18).map((s) => ({
       id: text(s?.id, 30).replace(/[^A-Za-z0-9_-]/g, ""),
       title: text(s?.title, 120),
       hint: text(s?.hint, 700),

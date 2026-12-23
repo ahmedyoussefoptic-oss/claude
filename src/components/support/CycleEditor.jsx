@@ -13,7 +13,7 @@ const DEFAULT_PLEDGE = 'أقرّ أنا ولي أمر الطالب/ة {student} 
 // Creating / editing a cycle: name, dates, class days and time, branches,
 // days off, whether a coordinator approves nominations, absence messages
 // and calls, the call team, the repeated-absence alert and the pledge text.
-export default function CycleEditor({ initial, onClose, onSaved }) {
+export default function CycleEditor({ initial, folders = [], defaultFolder = '', onClose, onSaved }) {
   const { t } = useTranslation();
   const { userData } = useAuthStore();
   const all = userData?.role === 'ADMIN' || userData?.access === 'all';
@@ -24,7 +24,7 @@ export default function CycleEditor({ initial, onClose, onSaved }) {
     startTime: initial?.startTime || '13:15', endTime: initial?.endTime || '14:15', branches: initial?.branches || [], holidays: initial?.holidays || [],
     requireApproval: initial ? initial.requireApproval : true, absentWa: initial ? initial.absentWa : true, pledgeText: initial?.pledgeText || DEFAULT_PLEDGE,
     closeTime: initial?.closeTime || '', absentCall: initial ? initial.absentCall !== false : true, noReplyCall: initial ? initial.noReplyCall !== false : true,
-    absentAlertAt: initial?.absentAlertAt ?? 3, callAgents: initial?.callAgents || [],
+    absentAlertAt: initial?.absentAlertAt ?? 3, callAgents: initial?.callAgents || [], folderId: initial ? initial.folderId || '' : defaultFolder,
   }));
   const [holiday, setHoliday] = useState('');
   const [busy, setBusy] = useState(false);
@@ -38,7 +38,8 @@ export default function CycleEditor({ initial, onClose, onSaved }) {
     if (!f.title.trim() || !f.startDay || !f.endDay) { setError(t('support.editor.required')); return; }
     setBusy(true);
     try {
-      const r = await callSupport('supportSaveCycle', { ...f, closeTime: f.closeTime || plus15(f.endTime), absentAlertAt: Number(f.absentAlertAt) || 0, id: initial?.id });
+      const { folderId, ...rest } = f;
+      const r = await callSupport('supportSaveCycle', { ...rest, ...(folders.length ? { folderId } : {}), closeTime: f.closeTime || plus15(f.endTime), absentAlertAt: Number(f.absentAlertAt) || 0, id: initial?.id });
       onSaved(r.id);
     } catch (err) { setError(err.message); setBusy(false); }
   };
@@ -48,6 +49,11 @@ export default function CycleEditor({ initial, onClose, onSaved }) {
       footer={<><button type="button" onClick={onClose} className={btn.ghost}>{t('common.cancel')}</button><button type="button" disabled={busy} onClick={save} className={btn.primary}>{busy && <Loader2 className="w-4 h-4 animate-spin" />}{t('common.save')}</button></>}>
       {error && <div className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{error}</div>}
       <Field label={t('support.editor.name')} required><input value={f.title} onChange={set('title')} placeholder={t('support.editor.namePh')} className={inputCls} /></Field>
+      {folders.length > 0 && (
+        <Field label={t('support.folders.field')} hint={t('support.folders.fieldHint')}>
+          <select value={f.folderId} onChange={set('folderId')} className={inputCls}><option value="">{t('support.folders.none')}</option>{folders.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+        </Field>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <Field label={t('support.editor.start')} required><input type="date" value={f.startDay} onChange={set('startDay')} className={inputCls} /></Field>
         <Field label={t('support.editor.end')} required><input type="date" value={f.endDay} min={f.startDay} onChange={set('endDay')} className={inputCls} /></Field>

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus, Pencil, Trash2, Loader2, Users, DoorOpen, UserCheck, GraduationCap, ChevronLeft, ArrowRight, Layers, TrendingUp, Sparkles, Wand2, Combine, BookOpen, Copy, Check, MessageCircle, Power, RefreshCw, Shuffle } from 'lucide-react';
+import { Plus, Pencil, Trash2, Loader2, Users, DoorOpen, UserCheck, GraduationCap, ChevronLeft, ArrowRight, Layers, TrendingUp, Sparkles, Wand2, Combine, BookOpen, Copy, Check, MessageCircle, Power, RefreshCw, Shuffle, Lock, Unlock, ChevronDown } from 'lucide-react';
 import { callSupport, SUPPORT_CURRICULA, CURRICULUM_STYLE, SUBJECTS, typeLabel, typeStyle, activeTypes, allPrograms, programOf, inGroup, groupsOf } from '../../config/support';
 import { Modal, Field, Pill, inputCls, btn } from '../platform/ui';
 import { subjectKey, subjectFamily } from '../../utils/supportSubjects';
+import { closeGroups, deleteGroups } from './groupClose';
 
 const PROGRAM_ICON = { REMEDIAL: TrendingUp, ENRICHMENT: Sparkles };
 const TONE = {
@@ -165,7 +166,11 @@ export default function SupportGroups({ data, type, branchName, reload, onOpen, 
   const [merging, setMerging] = useState(false);
   const [spreading, setSpreading] = useState(false);
   const [autoMerge, setAutoMerge] = useState(false);
-  const groups = data.groups.filter((g) => g.type === type);
+  const all = data.groups.filter((g) => g.type === type);
+  // Open groups take classes; closed ones keep their students and history, shown apart.
+  const groups = all.filter((g) => !g.closed);
+  const closedGroups = all.filter((g) => g.closed);
+  const [showClosed, setShowClosed] = useState(false);
   const members = (gid) => data.students.filter((s) => inGroup(s, gid) && s.status === 'CONSENTED');
   const waiting = data.students.filter((s) => s.status === 'CONSENTED' && !groupsOf(s).length && s.type === type);
   const supName = (id) => data.supervisors.find((s) => s.id === id)?.name || '';
@@ -173,6 +178,16 @@ export default function SupportGroups({ data, type, branchName, reload, onOpen, 
     if (!window.confirm(t('support.groups.deleteConfirm', { name: g.name }))) return;
     setBusy(g.id);
     try { await callSupport('supportDeleteGroup', { id: c.id, groupId: g.id }); await reload(); } catch (err) { window.alert(err.message); } finally { setBusy(''); }
+  };
+  const setClosed = async (list, close) => {
+    setBusy(list.length === 1 ? list[0].id : 'bulk');
+    if (await closeGroups(t, c.id, list, close)) { setPicking(''); setPicked([]); await reload(); }
+    setBusy('');
+  };
+  const removeMany = async (list) => {
+    setBusy('bulk');
+    if (await deleteGroups(t, c.id, list)) { setPicking(''); setPicked([]); await reload(); }
+    setBusy('');
   };
   return (
     <div className="space-y-4">
@@ -185,9 +200,10 @@ export default function SupportGroups({ data, type, branchName, reload, onOpen, 
         {c.canManage && waiting.length > 0 && <button type="button" onClick={() => setAuto(true)} className={btn.ghost}><Wand2 className="w-4 h-4" />{t('support.auto.button')}</button>}
         {c.canManage && groups.length > 1 && (picking ? (
           <>
-            {picking === 'merge'
-              ? <button type="button" disabled={picked.length < 2} onClick={() => setMerging(true)} className={btn.primary}><Combine className="w-4 h-4" />{t('support.merge.selected', { n: picked.length })}</button>
-              : <button type="button" disabled={picked.length < 2} onClick={() => setSpreading(true)} className={btn.primary}><Shuffle className="w-4 h-4" />{t('support.spread.selected', { n: picked.length })}</button>}
+            {picking === 'merge' && <button type="button" disabled={picked.length < 2} onClick={() => setMerging(true)} className={btn.primary}><Combine className="w-4 h-4" />{t('support.merge.selected', { n: picked.length })}</button>}
+            {picking === 'spread' && <button type="button" disabled={picked.length < 2} onClick={() => setSpreading(true)} className={btn.primary}><Shuffle className="w-4 h-4" />{t('support.spread.selected', { n: picked.length })}</button>}
+            {picking === 'close' && <button type="button" disabled={!picked.length || busy === 'bulk'} onClick={() => setClosed(groups.filter((g) => picked.includes(g.id)), true)} className={btn.primary}><Lock className="w-4 h-4" />{t('support.groups.closeSelected', { n: picked.length })}</button>}
+            {picking === 'delete' && <button type="button" disabled={!picked.length || busy === 'bulk'} onClick={() => removeMany(groups.filter((g) => picked.includes(g.id)))} className={`${btn.primary} !bg-rose-600 hover:!bg-rose-700`}><Trash2 className="w-4 h-4" />{t('support.groups.deleteSelected', { n: picked.length })}</button>}
             <button type="button" onClick={() => setPicked(picked.length === groups.length ? [] : groups.map((g) => g.id))} className={btn.ghost}>{t(picked.length === groups.length ? 'support.spread.none' : 'support.spread.all')}</button>
             <button type="button" onClick={() => { setPicking(''); setPicked([]); }} className={btn.ghost}>{t('common.cancel')}</button>
           </>
@@ -195,10 +211,12 @@ export default function SupportGroups({ data, type, branchName, reload, onOpen, 
           <button type="button" onClick={() => setAutoMerge(true)} className={btn.ghost}><Wand2 className="w-4 h-4" />{t('support.autoMerge.button')}</button>
           <button type="button" onClick={() => setPicking('merge')} className={btn.ghost}><Combine className="w-4 h-4" />{t('support.merge.button')}</button>
           <button type="button" onClick={() => setPicking('spread')} className={btn.ghost}><Shuffle className="w-4 h-4" />{t('support.spread.button')}</button>
+          <button type="button" onClick={() => setPicking('close')} className={btn.ghost}><Lock className="w-4 h-4" />{t('support.groups.closeMany')}</button>
+          <button type="button" onClick={() => setPicking('delete')} className={`${btn.ghost} text-rose-700 border-rose-200 hover:bg-rose-50`}><Trash2 className="w-4 h-4" />{t('support.groups.deleteMany')}</button>
         </>)}
         <p className={`text-sm ${waiting.length ? 'text-amber-700' : 'text-slate-500'}`}>{t('support.groups.waiting', { n: waiting.length })}</p>
       </div>
-      {picking && <p className="text-xs text-slate-500">{t(picking === 'merge' ? 'support.merge.pickHint' : 'support.spread.pickHint')}</p>}
+      {picking && <p className="text-xs text-slate-500">{t(picking === 'merge' ? 'support.merge.pickHint' : picking === 'spread' ? 'support.spread.pickHint' : picking === 'close' ? 'support.groups.closePickHint' : 'support.groups.deletePickHint')}</p>}
       {done && <p className="text-sm rounded-xl p-3 border bg-emerald-50 text-emerald-800 border-emerald-100">{done.spread ? t('support.spread.done', { n: done.moved, groups: done.plan.length }) : done.autoMerged != null ? t('support.autoMerge.done', { n: done.autoMerged, groups: done.removed }) : done.merged ? t('support.merge.done', { name: done.name, n: done.count }) : t('support.auto.done', { groups: done.created, n: done.placed })}</p>}
       {merging && <MergeModal cycle={c} groups={groups.filter((g) => picked.includes(g.id))} members={members} branchName={branchName} onClose={() => setMerging(false)} onDone={async (r) => { setMerging(false); setPicking(''); setPicked([]); setDone({ merged: true, ...r }); await reload(); }} />}
       {spreading && <SpreadModal cycle={c} groups={groups.filter((g) => picked.includes(g.id))} onClose={() => setSpreading(false)} onDone={async (r) => { setSpreading(false); setPicking(''); setPicked([]); setDone({ spread: true, ...r }); await reload(); }} />}
@@ -228,6 +246,7 @@ export default function SupportGroups({ data, type, branchName, reload, onOpen, 
                 {c.canManage && (
                   <>
                     <button type="button" onClick={() => setEditing(g)} className="text-xs text-primary flex items-center gap-1"><Pencil className="w-3.5 h-3.5" />{t('support.edit')}</button>
+                    <button type="button" disabled={busy === g.id} onClick={() => setClosed([g], true)} className="text-xs text-slate-600 flex items-center gap-1"><Lock className="w-3.5 h-3.5" />{t('support.groups.close')}</button>
                     <button type="button" disabled={busy === g.id} onClick={() => remove(g)} className="text-xs text-rose-600 flex items-center gap-1">{busy === g.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}{t('support.groups.delete')}</button>
                   </>
                 )}
@@ -236,6 +255,38 @@ export default function SupportGroups({ data, type, branchName, reload, onOpen, 
             );
           })}
         </div>
+      )}
+      {closedGroups.length > 0 && (
+        <section className="border border-slate-200 rounded-2xl bg-slate-50/70">
+          <button type="button" onClick={() => setShowClosed((v) => !v)} className="w-full px-4 py-3 flex items-center gap-2 text-sm font-bold text-slate-700">
+            <Lock className="w-4 h-4 text-slate-500" />{t('support.groups.closedTitle', { n: closedGroups.length })}
+            <span className="text-xs font-normal text-slate-500">{t('support.groups.closedHint')}</span>
+            <ChevronDown className={`w-4 h-4 ms-auto transition ${showClosed ? 'rotate-180' : ''}`} />
+          </button>
+          {showClosed && (
+            <div className="px-4 pb-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+              {closedGroups.map((g) => (
+                <div key={g.id} className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2 opacity-90">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-bold text-slate-700">{g.name}</p>
+                    <Pill className="bg-slate-100 text-slate-600 border-slate-300"><Lock className="w-3 h-3 inline -mt-0.5" /> {t('support.groups.closedBadge')}</Pill>
+                  </div>
+                  <p className="text-xs text-slate-500">{[g.subject, branchName(g.branch), t('support.groups.count', { n: members(g.id).length })].filter(Boolean).join(' · ')}</p>
+                  {(g.closedByName || g.closedAt) && <p className="text-[11px] text-slate-400">{t('support.groups.closedBy', { name: g.closedByName || '—' })}{g.closedAt ? <> · <span dir="ltr">{new Date(g.closedAt).toISOString().slice(0, 10)}</span></> : ''}</p>}
+                  <div className="flex items-center gap-3 pt-1">
+                    <button type="button" onClick={() => onOpen(g.id)} className="text-xs text-primary font-medium flex items-center gap-1"><ChevronLeft className="w-3.5 h-3.5 ltr:rotate-180" />{t('support.groups.open')}</button>
+                    {c.canManage && (
+                      <>
+                        <button type="button" disabled={busy === g.id} onClick={() => setClosed([g], false)} className="text-xs text-emerald-700 flex items-center gap-1"><Unlock className="w-3.5 h-3.5" />{t('support.groups.reopen')}</button>
+                        <button type="button" disabled={busy === g.id} onClick={() => remove(g)} className="text-xs text-rose-600 flex items-center gap-1">{busy === g.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}{t('support.groups.delete')}</button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       )}
       {editing && <GroupEditor data={data} branchName={branchName} group={editing} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await reload(); }} />}
     </div>

@@ -4,6 +4,7 @@
 //   tour of each visit, and whether the family registered afterwards.
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const { readTimeline } = require("./leadSignals");
 
 module.exports = ({ db, HttpsError, onCall, hasPage, callRoleOf }) => {
   const ms = (t) => (t?.toMillis ? t.toMillis() : 0);
@@ -104,5 +105,38 @@ module.exports = ({ db, HttpsError, onCall, hasPage, callRoleOf }) => {
     return { rows: rows.sort((a, b) => b.day.localeCompare(a.day)) };
   });
 
-  return { leadContactCounts, visitMeetingsReport };
+  // The open files (still under follow-up): for each, what the timeline says —
+  // the contacts (calls, answered, messages, the last one) and how serious the
+  // comments sound about registering (leadSignals.js). The page puts it together
+  // with the file's own fields (interest, visit, stage) into a level.
+  const leadProspectSignals = onCall({ timeoutSeconds: 300, memory: "512MiB" }, async (request) => {
+    const who = await caller(request);
+    const branch = typeof request.data?.branch === "string" ? request.data.branch : "";
+    const snap = await db.collection("leads").get();
+    // Every file in scope: the open ones for the seriousness, all of them for the contact averages
+    // (files never contacted need no read).
+    const open = snap.docs.filter((d) => {
+      const l = d.data();
+      return who.inScope(l.branch) && (!branch || l.branch === branch)
+        && ((l.stage !== "ENROLLED" && !["LOST", "UNQUALIFIED"].includes(l.sideStatus)) || l.lastContactAt || l.callActivityAt || l.firstResponseAt);
+    });
+    const signals = {};
+    for (let i = 0; i < open.length; i += 25) {
+      await Promise.all(open.slice(i, i + 25).map(async (d) => {
+        const acts = (await db.collection("leads").doc(d.id).collection("activity").get()).docs.map((x) => x.data());
+        const contacts = acts.filter((x) => CONTACT_TYPES.includes(x.type));
+        const k = contacts.length ? countContacts(contacts) : { calls: 0, answered: 0, noAnswer: 0, messages: 0, lastAt: 0 };
+        const r = readTimeline(acts);
+        // The times the family was contacted (a press and its written result within 30 minutes = one contact),
+        // and the days between one contact and the next.
+        const times = contacts.map((x) => ms(x.at)).filter(Boolean).sort((a, b) => a - b)
+          .reduce((list, at) => { if (!list.length || at - list[list.length - 1] > 30 * 60000) list.push(at); return list; }, []);
+        const gapDays = times.length > 1 ? Math.round(((times[times.length - 1] - times[0]) / 86400e3) * 10) / 10 : 0;
+        signals[d.id] = { ...r, calls: k.calls, answered: k.answered, noAnswer: k.noAnswer, messages: k.messages, lastAt: k.lastAt, touches: times.length, gapDays, gapN: Math.max(0, times.length - 1) };
+      }));
+    }
+    return { signals, at: Date.now() };
+  });
+
+  return { leadContactCounts, visitMeetingsReport, leadProspectSignals };
 };

@@ -14,6 +14,11 @@
 //   reconcile (every 30 minutes)              ->  fixes whatever was missed
 //        (arrivals made before this existed, calls left for a family that
 //        has since come or has a new visit)
+//   refreshCalls (with reconcile)             ->  each agent's new-customer calls
+//        hold only who needs following up today: a registered (or closed) file's
+//        call is closed, a family visiting today waits for the next working day,
+//        a file followed up since the call was made waits for its follow-up date
+//        and comes back when that date arrives
 //
 // Wired from index.js: const leadSync = require("./leadSync")({ db, Timestamp, FieldValue, formatRiyadh });
 
@@ -149,6 +154,83 @@ module.exports = function leadSyncModule({ db, Timestamp, FieldValue, formatRiya
     return total;
   }
 
+  // ---- each agent's new-customer calls: only who needs following up today ----
+  const DAY = 24 * HOUR;
+  const dayOf = (t) => new Date(t + 3 * HOUR).toISOString().slice(0, 10); // Riyadh day
+  const endOfDay = (day) => Date.parse(`${day}T23:59:59+03:00`);
+  function nextWorkDay(day) { // Sunday–Thursday
+    const d = new Date(`${day}T12:00:00Z`);
+    do d.setUTCDate(d.getUTCDate() + 1); while ([5, 6].includes(d.getUTCDay()));
+    return d.toISOString().slice(0, 10);
+  }
+  const VISIT_TODAY = ["REQUESTED", "SCHEDULED", "CONFIRMED", "ARRIVED", "ATTENDED"];
+  async function refreshCalls(nowMs = Date.now()) {
+    const out = { closed: 0, visitToday: 0, deferred: 0, back: 0 };
+    const today = dayOf(nowMs);
+    const now = Timestamp.fromMillis(nowMs);
+    const [calls, visits] = await Promise.all([
+      db.collection("callTasks").where("campaignId", "in", Object.values(LEAD_CAMPAIGNS)).where("status", "==", "PENDING").get(),
+      db.collection("leadVisits").where("dayKey", "==", today).get(),
+    ]);
+    // the families who have a visit (or are visiting) today
+    const visiting = new Set();
+    visits.docs.forEach((d) => { const v = d.data(); if (VISIT_TODAY.includes(v.status)) [v.leadId, ...(v.relatedLeadIds || [])].filter(Boolean).forEach((id) => visiting.add(id)); });
+    const cache = new Map();
+    const leadOf = async (id) => {
+      if (!cache.has(id)) cache.set(id, (await db.collection("leads").doc(id).get()).data() || null);
+      return cache.get(id);
+    };
+    const counts = {};
+    const count = (campaignId, patch) => { const c = (counts[campaignId] ||= {}); Object.entries(patch).forEach(([k, n]) => { c[k] = (c[k] || 0) + n; }); };
+    for (const x of calls.docs) {
+      const k = x.data();
+      const ids = idsOf(k.lead);
+      if (!ids.length) continue;
+      const files = (await Promise.all(ids.map(leadOf))).filter(Boolean);
+      // 1. registered / closed / deleted file: the call is closed (not counted as anyone's call)
+      const open = files.filter(isOpen);
+      if (!open.length) {
+        const enrolled = files.some((l) => l.stage === "ENROLLED");
+        const why = enrolled ? "سجّل في المدرسة" : files.length ? "أُغلق ملف العميل" : "حُذف ملف العميل";
+        if (!k.attempts && !(k.history || []).length) {
+          await x.ref.delete();
+          count(k.campaignId, { total: -1, pending: -1, ...(k.assignedTo ? {} : { unassigned: -1 }) });
+        } else {
+          await x.ref.update({ status: "CLOSED", outcome: `أُغلق تلقائياً — ${why}`, closedAt: now, closedReason: enrolled ? "ENROLLED" : "CLOSED", dueAt: null });
+          count(k.campaignId, { pending: -1, closed: 1, ...(k.assignedTo ? {} : { unassigned: -1 }) });
+        }
+        out.closed++;
+        continue;
+      }
+      const dueAt = ms(k.dueAt);
+      // 2. a visit today: not a call for today — the next working day
+      if (ids.some((id) => visiting.has(id))) {
+        if (k.dueDay <= today) {
+          await x.ref.update({ dueDay: nextWorkDay(today), dueAt: null, syncDeferred: "VISIT", syncAt: now });
+          out.visitToday++;
+        }
+        continue;
+      }
+      if (dueAt > nowMs) continue; // the agent's own retry / call-back time is kept
+      // 3. followed up since the call was made (from the file, another call or a visit) with a later
+      //    follow-up date: the call waits for that date; when the date comes it is due again.
+      const follow = Math.min(...open.map((l) => ms(l.nextFollowUp) || 0).map((t) => t || nowMs));
+      const contacted = Math.max(...files.map((l) => Math.max(ms(l.lastContactAt), ms(l.callActivityAt))));
+      const since = Math.max(ms(k.lastAttemptAt), ms(k.createdAt));
+      if (k.dueDay <= today && follow > endOfDay(today) && contacted > since) {
+        await x.ref.update({ dueDay: dayOf(follow), dueAt: null, syncDeferred: "FOLLOW", syncAt: now });
+        out.deferred++;
+      } else if (k.syncDeferred && k.dueDay > today && follow <= endOfDay(today)) {
+        await x.ref.update({ dueDay: today, dueAt: null, syncDeferred: null, syncAt: now });
+        out.back++;
+      }
+    }
+    for (const [campaignId, c] of Object.entries(counts)) {
+      await db.collection("callCampaigns").doc(campaignId).set({ counts: Object.fromEntries(Object.entries(c).map(([f, n]) => [f, FieldValue.increment(n)])), updatedAt: now }, { merge: true }).catch(() => {});
+    }
+    return out;
+  }
+
   // ---- every 30 minutes: catch what was missed ------------------------------
   async function reconcile() {
     const nowMs = Date.now();
@@ -193,6 +275,8 @@ module.exports = function leadSyncModule({ db, Timestamp, FieldValue, formatRiya
     // 4. open files that say «never contacted» although the timeline shows a call or a message by staff
     //    (call-task results and visit messages written before the file was kept in step). Each file is checked once.
     out.contacts = await backfillContacts(nowMs, now);
+    // 5. each agent's new-customer calls: only who needs following up today.
+    out.calls = await refreshCalls(nowMs);
     return out;
   }
 
@@ -220,5 +304,5 @@ module.exports = function leadSyncModule({ db, Timestamp, FieldValue, formatRiya
     return { checked: todo.length, fixed };
   }
 
-  return { onSiteNow, applyCallResult, applyCallWhatsApp, arrivalPatch, leavePatch, dropNoShowCalls, reconcile };
+  return { onSiteNow, applyCallResult, applyCallWhatsApp, arrivalPatch, leavePatch, dropNoShowCalls, refreshCalls, reconcile };
 };
