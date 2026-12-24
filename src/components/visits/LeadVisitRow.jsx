@@ -160,7 +160,7 @@ export default function LeadVisitRow({ v, branchName, now, todayKey, platform, s
         <span className={`inline-block px-2.5 py-1 rounded-md text-xs font-medium border ${pill}`}>{inMeeting ? t('branchVisits.flow.inMeeting') : awaitingArrival ? t('branchVisits.flow.waitingArrival') : t(`branchVisits.lead.status.${v.status}`, v.status)}</span>
         {v.status === 'REQUESTED' && <p className="text-[11px] text-amber-700 max-w-xs">{t('branchVisits.lead.requestedHint')}</p>}
         {v.arrivedAt && (
-          <p className="text-xs text-slate-500">{t('branchVisits.lead.arrivedAt')} <span dir="ltr">{time(v.arrivedAt)}</span>{v.arrivedByName && ` · ${v.arrivedByName}`}</p>
+          <p className="text-xs text-slate-500">{t('branchVisits.lead.arrivedAt')} <span dir="ltr">{time(v.arrivedAt)}</span>{v.arrivedByName && ` · ${t('branchVisits.receivedBy', { name: v.arrivedByName })}`}</p>
         )}
         {waiting && !inMeeting && v.arrivedAt && <p className="text-xs font-bold text-rose-600">{t('branchVisits.waitingForText', { time: formatMinutes(minutesBetween(v.arrivedAt, now), t) })}</p>}
         {inMeeting && (() => {

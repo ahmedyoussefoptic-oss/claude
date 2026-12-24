@@ -107,6 +107,7 @@ export default function Reports() {
   const canSeeMeetings = canSeeModule(userData, 'meetings');
   const canSeeFinance = canSeeModule(userData, 'finance');
   const [meetingsData, setMeetingsData] = useState(null);
+  const [newVisitRows, setNewVisitRows] = useState(null);
   const [accessData, setAccessData] = useState(null);
   // Complaints-report options: merging tech tickets in, and the full
   // per-record listing at the end, are both opt-in (the default report is
@@ -482,7 +483,21 @@ export default function Reports() {
       }))), label(t('reports.detailsLabel')));
     };
 
-    const addVisitsSheet = () => addSheet(XLSX.utils.json_to_sheet(reportVisits(complaints, filters).map((v) => ({
+    const addNewVisitsSheet = () => newVisitRows?.length && addSheet(XLSX.utils.json_to_sheet(newVisitRows.map((r) => ({
+      [t('newVisitsReport.when')]: r.when ? format(r.when, 'yyyy-MM-dd HH:mm') : r.v.dayKey,
+      [t('common.branch')]: branchName(r.v.branch),
+      [t('common.parent')]: r.v.parentName || '',
+      [t('newVisitsReport.students')]: r.v.students || '',
+      [t('visitsReport.reason')]: r.v.flow?.reason ? t(`branchVisits.flow.reasons.${r.v.flow.reason}`) : '',
+      [t('newVisitsReport.walkIn')]: r.v.walkIn ? '✓' : '',
+      [t('newVisitsReport.reception')]: r.v.arrivedByName || '',
+      [t('visitsReport.metBy')]: r.metBy || '',
+      [t('visitsReport.wait')]: r.wait == null ? '' : formatMinutes(r.wait, t),
+      [t('common.status')]: t(`newVisitsReport.state.${r.state}`),
+      [t('newVisitsReport.rating')]: r.rating ?? '',
+    }))), t('newVisitsReport.sheet'));
+    const addVisitsSheet = () => { addVisitsCurSheet(); addNewVisitsSheet(); };
+    const addVisitsCurSheet = () => addSheet(XLSX.utils.json_to_sheet(reportVisits(complaints, filters).map((v) => ({
       [t('reports.full.recordNumber')]: v.c.complaintId,
       [t('visitsReport.arrival')]: format(v.arrived, 'yyyy-MM-dd HH:mm'),
       [t('common.branch')]: branchName(v.c.branch),
@@ -994,6 +1009,7 @@ export default function Reports() {
             showDetails={showDetails}
             onOpenComplaint={setSelectedComplaint}
             merged={reportType === 'COMPLAINTS'}
+            onNewData={setNewVisitRows}
           />
         )}
 

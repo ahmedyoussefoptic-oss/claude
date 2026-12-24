@@ -5,6 +5,7 @@ import { Armchair, Handshake, Clock, Hourglass, CheckCircle2, CalendarCheck, Cal
 import { complaintTypesLabel, complaintStatusLabel } from '../../config/complaintTypes';
 import { formatMinutes } from '../../utils/duration';
 import { matchesClass } from '../../utils/classFilter';
+import NewVisitsReport from './NewVisitsReport';
 
 const DAY_MS = 86400000;
 const minutes = (a, b) => Math.max(0, Math.round((b - a) / 60000));
@@ -67,7 +68,7 @@ export function reportVisits(complaints, filters) {
     .sort((a, b) => b.arrived - a.arrived);
 }
 
-export default function VisitsReport({ complaints, filters, branches, complaintTypes, showDetails, onOpenComplaint, merged }) {
+export default function VisitsReport({ complaints, filters, branches, complaintTypes, showDetails, onOpenComplaint, merged, onNewData }) {
   const { t, i18n } = useTranslation();
   const dateLocale = i18n.language === 'ar' ? ar : enUS;
   const listSep = t('publicReport.listSeparator');
@@ -292,6 +293,10 @@ export default function VisitsReport({ complaints, filters, branches, complaintT
           </table>
         </section>
       )}
+
+      <div className="pt-6 border-t-2 border-indigo-100">
+        <NewVisitsReport filters={filters} branches={branches} showDetails={showDetails || !merged} onData={onNewData} />
+      </div>
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
 import { httpsCallable } from 'firebase/functions';
-import { Loader2, Printer, DoorOpen, AlertTriangle, Trophy, Star, CalendarClock, UserPlus, Users, CheckCircle2, XCircle, Hourglass } from 'lucide-react';
+import { Loader2, Printer, DoorOpen, AlertTriangle, Trophy, Star, CalendarClock, UserPlus, Users, CheckCircle2, XCircle, Hourglass, ConciergeBell } from 'lucide-react';
 import { functions } from '../config/firebase';
 import PublicHeader from '../components/common/PublicHeader';
 
@@ -50,19 +50,19 @@ function Figures({ f, t, cur }) {
   );
 }
 
-function Visits({ list, total, t }) {
-  if (!list.length) return <p className="text-sm text-slate-400">{t('visitsDaily.noneToday')}</p>;
+function Visits({ list, total, t, lang, weekly }) {
+  if (!list.length) return <p className="text-sm text-slate-400">{t(weekly ? 'visitsDaily.week.none' : 'visitsDaily.noneToday')}</p>;
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead><tr><th className={th}>{t('visitsDaily.col.time')}</th><th className={th}>{t('visitsDaily.col.parent')}</th><th className={th}>{t('visitsDaily.col.students')}</th><th className={th}>{t('visitsDaily.col.state')}</th><th className={th}>{t('visitsDaily.col.detail')}</th><th className={th}>{t('visitsDaily.col.wait')}</th><th className={th}>{t('visitsDaily.col.rating')}</th></tr></thead>
         <tbody>{list.map((v, i) => (
           <tr key={i}>
-            <td className={td}><Time v={v.time} />{v.queueNo ? <span className="ms-1 px-1.5 rounded bg-slate-100 text-xs" title={t('visitsDaily.queue')}>#{v.queueNo}</span> : null}</td>
+            <td className={`${td} whitespace-nowrap`}>{weekly && v.day && <span className="text-xs text-slate-500">{shortDay(v.day, lang)} </span>}<Time v={v.time} />{v.queueNo ? <span className="ms-1 px-1.5 rounded bg-slate-100 text-xs" title={t('visitsDaily.queue')}>#{v.queueNo}</span> : null}</td>
             <td className={`${td} font-medium`}>{v.name || '—'}</td>
             <td className={td}>{v.students || '—'}</td>
             <td className={td}><span className={`px-2 py-0.5 rounded-full text-xs whitespace-nowrap ${STATE_STYLE[v.state] || 'bg-slate-100 text-slate-700'}`}>{t(`visitsDaily.state.${v.state}`)}</span>{v.walkIn && v.state !== 'notCame' && <span className="ms-1 text-xs text-slate-500">{t('visitsDaily.walkIn')}</span>}</td>
-            <td className={`${td} text-xs text-slate-600`}>{[v.purpose, v.metBy && t('visitsDaily.metBy', { name: v.metBy })].filter(Boolean).join(' — ') || '—'}</td>
+            <td className={`${td} text-xs text-slate-600`}>{[v.purpose, v.recv && t('visitsDaily.recvBy', { name: v.recv }), v.metBy && t('visitsDaily.metBy', { name: v.metBy })].filter(Boolean).join(' — ') || '—'}</td>
             <td className={td}>{v.wait == null ? '—' : t('visitsDaily.minutes', { n: v.wait })}</td>
             <td className={td}>{stars(v.rating)}</td>
           </tr>
@@ -96,6 +96,86 @@ function Mini({ title, rows, total, t, lang, withDay }) {
   );
 }
 
+// ▲/▼ against last week (green = better).
+function Change({ cur, prev, better = 'up' }) {
+  if (cur == null || prev == null) return <span className="text-slate-400">—</span>;
+  const d = Math.round((cur - prev) * 10) / 10;
+  if (!d) return <span className="text-slate-500">=</span>;
+  const good = better === 'up' ? d > 0 : d < 0;
+  return <span className={`font-semibold whitespace-nowrap ${better === 'none' ? 'text-slate-500' : good ? 'text-emerald-600' : 'text-rose-600'}`}>{d > 0 ? '▲' : '▼'} <span dir="ltr">{Math.abs(d)}</span></span>;
+}
+
+// The weekly report's extra parts: the week against the one before, the branches
+// side by side, and the days of the week.
+function WeekCompare({ r, t, lang }) {
+  const N = r.totals.new;
+  const C = r.totals.cur;
+  const pN = r.prev?.totals?.new || {};
+  const pC = r.prev?.totals?.cur || {};
+  const rows = [
+    [t('visitsDaily.week.m.newTotal'), N.total, pN.total, 'up'], [t('visitsDaily.week.m.newCame'), N.came, pN.came, 'up'],
+    [t('visitsDaily.week.m.newNotCame'), N.notCame, pN.notCame, 'down'], [t('visitsDaily.week.m.newClosed'), N.closed, pN.closed, 'up'],
+    [t('visitsDaily.week.m.curTotal'), C.total, pC.total, ''], [t('visitsDaily.week.m.curCame'), C.came, pC.came, ''],
+    [t('visitsDaily.week.m.curNotCame'), C.notCame, pC.notCame, 'down'], [t('visitsDaily.week.m.curClosed'), C.closed, pC.closed, 'up'],
+    [t('visitsDaily.week.m.rating'), r.totals.rating.avg, r.prev?.totals?.rating?.avg, 'up'],
+  ];
+  const busy = r.branches.filter((b) => b.new.total || b.cur.total || b.prev?.newTotal || b.prev?.curTotal);
+  return (
+    <>
+      <section className={card}>
+        <h2 className="font-bold text-slate-900 mb-1">{t('visitsDaily.week.vsPrev')}</h2>
+        <p className="text-xs text-slate-500 mb-3">{t('visitsDaily.week.prevPeriod', { from: shortDay(r.prev.period.from, lang), to: shortDay(r.prev.period.to, lang) })}</p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr><th className={th}>{t('visitsDaily.week.metric')}</th><th className={th}>{t('visitsDaily.week.thisWeek')}</th><th className={th}>{t('visitsDaily.week.lastWeek')}</th><th className={th}>{t('visitsDaily.week.change')}</th></tr></thead>
+            <tbody>{rows.map(([k, a, b, better]) => <tr key={k}><td className={td}>{k}</td><td className={`${td} font-bold`}>{a ?? '—'}</td><td className={td}>{b ?? '—'}</td><td className={td}>{better ? <Change cur={a} prev={b} better={better} /> : <Change cur={a} prev={b} better="none" />}</td></tr>)}</tbody>
+          </table>
+        </div>
+      </section>
+      <section className={card}>
+        <h2 className="font-bold text-slate-900 mb-3">{t('visitsDaily.week.branches')}</h2>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr>{['branch', 'newTotal', 'newCame', 'newNotCame', 'newClosed', 'registered', 'curCame', 'curNotCame', 'score', 'rating'].map((k) => <th key={k} className={th}>{t(`visitsDaily.week.col.${k}`)}</th>)}</tr></thead>
+            <tbody>{busy.map((b) => {
+              const reg = (r.visited?.rows || []).filter((x) => x.branch === b.branch && x.registered === 'YES').length;
+              return (
+                <tr key={b.branch}>
+                  <td className={`${td} font-bold whitespace-nowrap`}>{b.branchName}</td>
+                  <td className={td}>{b.new.total} <Change cur={b.new.total} prev={b.prev?.newTotal} /></td>
+                  <td className={td}>{b.new.came} <Change cur={b.new.came} prev={b.prev?.newCame} /></td>
+                  <td className={td}>{b.new.notCame} <Change cur={b.new.notCame} prev={b.prev?.newNotCame} better="down" /></td>
+                  <td className={td}>{b.new.closed}</td>
+                  <td className={td}>{reg}</td>
+                  <td className={td}>{b.cur.came} <Change cur={b.cur.came} prev={b.prev?.curCame} better="none" /></td>
+                  <td className={td}>{b.cur.notCame}</td>
+                  <td className={td}>{b.perf.score == null ? '—' : <><span dir="ltr">{b.perf.score}%</span> <Change cur={b.perf.score} prev={b.prev?.score} /></>}</td>
+                  <td className={td}>{stars(b.rate.weekAvg)}</td>
+                </tr>
+              );
+            })}</tbody>
+          </table>
+        </div>
+      </section>
+      <section className={card}>
+        <h2 className="font-bold text-slate-900 mb-1">{t('visitsDaily.week.byDay')}</h2>
+        <p className="text-xs text-slate-500 mb-3">{t('visitsDaily.week.byDayHint')}</p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr><th className={th}>{t('visitsDaily.col.branch')}</th>{r.days.map((d) => <th key={d} className={th}>{shortDay(d, lang)}</th>)}</tr></thead>
+            <tbody>{busy.map((b) => (
+              <tr key={b.branch}>
+                <td className={`${td} font-bold whitespace-nowrap`}>{b.branchName}</td>
+                {r.days.map((d) => { const x = b.byDay?.[d]; return <td key={d} className={`${td} whitespace-nowrap`}>{x ? <><span className="text-teal-700 font-semibold">{x.newCame}</span><span className="text-slate-400"> / </span><span className="text-indigo-700 font-semibold">{x.curCame}</span>{x.newNotCame + x.curNotCame > 0 && <span className="text-rose-600 text-xs"> ({x.newNotCame + x.curNotCame}✕)</span>}</> : <span className="text-slate-300">—</span>}</td>; })}
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  );
+}
+
 // «/visits-report/:token» — every branch's visits of the day, sent on WhatsApp at
 // 15:00 from Saturday to Thursday to the accounts picked in Settings. Read-only;
 // the link expires after two weeks. Parent and student names, no phones or IDs.
@@ -106,6 +186,7 @@ export default function BranchVisitsDaily() {
   const [r, setR] = useState(null);
   const [error, setError] = useState(null);
 
+  useEffect(() => { if (r?.weekly) document.title = t('visitsDaily.week.title'); }, [r, t]);
   useEffect(() => {
     httpsCallable(functions, 'visitsReport')({ token }).then((x) => setR(x.data)).catch((err) => setError(err.message));
   }, [token]);
@@ -120,12 +201,12 @@ export default function BranchVisitsDaily() {
 
   return (
     <div className="relative min-h-screen bg-slate-50 flex flex-col">
-      <div className="print:hidden"><PublicHeader width="max-w-5xl" title={t('visitsDaily.title')} icon={DoorOpen} /></div>
+      <div className="print:hidden"><PublicHeader width="max-w-5xl" title={t(r.weekly ? 'visitsDaily.week.title' : 'visitsDaily.title')} icon={DoorOpen} /></div>
       <main className="relative z-10 flex-1 flex flex-col items-center p-3 md:p-6 gap-4">
         <div className={`${card} flex flex-wrap items-center justify-between gap-3`}>
           <div>
-            <h1 className="text-xl md:text-2xl font-bold text-slate-900">{t('visitsDaily.title')}</h1>
-            <p className="text-sm text-slate-600 mt-1">{dayLabel(r.day, lang)}{r.preview ? ` · ${t('visitsDaily.preview')}` : ''}</p>
+            <h1 className="text-xl md:text-2xl font-bold text-slate-900">{t(r.weekly ? 'visitsDaily.week.title' : 'visitsDaily.title')}</h1>
+            <p className="text-sm text-slate-600 mt-1">{r.weekly ? t('visitsDaily.week.period', { from: dayLabel(r.period.from, lang), to: dayLabel(r.period.to, lang) }) : dayLabel(r.day, lang)}{r.preview ? ` · ${t('visitsDaily.preview')}` : ''}</p>
           </div>
           <button type="button" onClick={() => window.print()} className="print:hidden px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2"><Printer className="w-4 h-4" />{t('visitsDaily.print')}</button>
         </div>
@@ -138,6 +219,8 @@ export default function BranchVisitsDaily() {
           <Tile label={t('visitsDaily.f.open')} value={sum('open')} tone="text-amber-700" icon={Hourglass} />
           <Tile label={t('visitsDaily.f.upcoming', { n: r.aheadDays })} value={r.totals.upcoming} tone="text-indigo-700" icon={CalendarClock} />
         </div>
+
+        {r.weekly && <WeekCompare r={r} t={t} lang={lang} />}
 
         <section className="w-full max-w-5xl rounded-2xl border-2 border-amber-300 bg-gradient-to-b from-amber-50 to-white p-4 md:p-5 print:break-inside-avoid [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
           <div className="flex flex-col items-center text-center">
@@ -176,7 +259,7 @@ export default function BranchVisitsDaily() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <Tile label={t('visitsDaily.rating.avg', { n: r.window.days })} value={r.totals.rating.avg == null ? '—' : `${r.totals.rating.avg} / 5`} tone="text-amber-700" />
             <Tile label={t('visitsDaily.rating.count', { n: r.window.days })} value={r.totals.rating.n} tone="text-sky-700" />
-            <Tile label={t('visitsDaily.rating.today')} value={r.totals.rating.todayN} tone="text-emerald-700" />
+            <Tile label={t(r.weekly ? 'visitsDaily.week.ratedWeek' : 'visitsDaily.rating.today')} value={r.totals.rating.todayN} tone="text-emerald-700" />
             <Tile label={t('visitsDaily.rating.low')} value={r.branches.reduce((n, b) => n + b.rate.weekLow, 0)} tone="text-rose-700" />
           </div>
           <p className="text-xs text-slate-500 mt-2">{t('visitsDaily.rating.note')}</p>
@@ -195,15 +278,28 @@ export default function BranchVisitsDaily() {
               </div>
               {quiet ? <p className="text-sm text-slate-400">{t('visitsDaily.quiet')}</p> : (
                 <div className="space-y-5">
+                  {b.reception?.length > 0 && (
+                    <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                      <h3 className="text-sm font-bold text-slate-700 flex items-center gap-1.5 mb-2"><ConciergeBell className="w-4 h-4" />{t('visitsDaily.reception.title')}</h3>
+                      <div className="flex flex-wrap gap-2">
+                        {b.reception.map((x) => (
+                          <span key={x.name} className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs text-slate-700">
+                            <span className="font-bold">{x.name}</span> — {t('visitsDaily.reception.count', { n: x.n })}
+                            {x.new > 0 && x.cur > 0 && <span className="text-slate-500"> ({t('visitsDaily.reception.split', { a: x.new, b: x.cur })})</span>}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <div>
                     <h3 className="text-sm font-bold text-teal-700 flex items-center gap-1.5 mb-2"><UserPlus className="w-4 h-4" />{t('visitsDaily.new')}</h3>
                     <Figures f={b.new} t={t} />
-                    <div className="mt-3"><Visits list={b.new.rows} total={b.new.rowsN} t={t} /></div>
+                    <div className="mt-3"><Visits list={b.new.rows} total={b.new.rowsN} t={t} lang={lang} weekly={r.weekly} /></div>
                   </div>
                   <div>
                     <h3 className="text-sm font-bold text-indigo-700 flex items-center gap-1.5 mb-2"><Users className="w-4 h-4" />{t('visitsDaily.cur')}</h3>
                     <Figures f={b.cur} t={t} cur />
-                    <div className="mt-3"><Visits list={b.cur.rows} total={b.cur.rowsN} t={t} /></div>
+                    <div className="mt-3"><Visits list={b.cur.rows} total={b.cur.rowsN} t={t} lang={lang} weekly={r.weekly} /></div>
                   </div>
                   <div className="grid md:grid-cols-2 gap-4">
                     <Mini title={t('visitsDaily.unclosed', { n: r.window.days })} rows={b.unclosed} total={b.unclosedN} t={t} lang={lang} withDay />
@@ -233,9 +329,9 @@ export default function BranchVisitsDaily() {
                     {r.visited.rows.map((x, i) => (
                       <tr key={i} className="print:break-inside-avoid">
                         <td className={`${td} whitespace-nowrap`}>{x.branchName}</td>
-                        <td className={td}><Time v={x.time} /></td>
+                        <td className={`${td} whitespace-nowrap`}>{r.weekly && x.day && <span className="text-xs text-slate-500">{shortDay(x.day, lang)} </span>}<Time v={x.time} /></td>
                         <td className={td}><p className="font-medium text-slate-800">{x.name || '—'}</p>{x.students && <p className="text-xs text-slate-500">{x.students}</p>}</td>
-                        <td className={td}>{x.purpose || '—'}{x.metBy && <p className="text-xs text-slate-500">{x.metBy}</p>}</td>
+                        <td className={td}>{x.purpose || '—'}{x.recv && <p className="text-xs text-slate-500">{t('visitsDaily.recvBy', { name: x.recv })}</p>}{x.metBy && <p className="text-xs text-slate-500">{x.metBy}</p>}</td>
                         <td className={td}>{x.tested ? <span className={`inline-block px-2 py-0.5 rounded-md text-xs font-medium whitespace-nowrap ${x.tested === 'YES' ? 'bg-teal-50 text-teal-700' : 'bg-slate-100 text-slate-600'}`}>{t(`visitsDaily.visited.test.${x.tested}`)}</span> : <span className="text-slate-400">—</span>}</td>
                         <td className={td}>
                           <span className={`inline-block px-2 py-0.5 rounded-md text-xs font-medium whitespace-nowrap ${x.registered === 'YES' ? 'bg-emerald-50 text-emerald-700' : x.registered === 'PART' ? 'bg-sky-50 text-sky-700' : 'bg-rose-50 text-rose-700'}`}>{t(`visitsDaily.visited.reg.${x.registered}`)}</span>

@@ -8,7 +8,7 @@ import { useWhatsAppApi, DEFAULT_WA_API } from '../../hooks/useWhatsAppApi';
 import { toWhatsAppNumber } from '../../utils/whatsapp';
 import WhatsAppDiagnostics from './WhatsAppDiagnostics';
 
-const TEMPLATE_KEYS = ['complaintReceipt', 'complaintResolution', 'techReceipt', 'techResolution', 'visitMet', 'appointmentConfirmed', 'appointmentRescheduled', 'appointmentReminder', 'lostFoundReceipt', 'lostFoundFound', 'lostFoundReturned', 'tripNotice', 'tripAnnouncementImage', 'meetingNotice', 'supportNotice', 'supportConsent', 'mntTechAssigned', 'procPurchaseOrder', 'withdrawalNotice', 'clinicNotice', 'visitorNotice', 'visitFeedback', 'branchDailyReport', 'callDailyReport', 'visitsDailyReport', 'enrollReport', 'leadNoAnswerInquiry', 'leadNoAnswerQualified', 'examAbsenceNotice', 'qualityReport'];
+const TEMPLATE_KEYS = ['complaintReceipt', 'complaintResolution', 'techReceipt', 'techResolution', 'visitMet', 'appointmentConfirmed', 'appointmentRescheduled', 'appointmentReminder', 'lostFoundReceipt', 'lostFoundFound', 'lostFoundReturned', 'tripNotice', 'tripAnnouncementImage', 'meetingNotice', 'supportNotice', 'supportConsent', 'mntTechAssigned', 'procPurchaseOrder', 'withdrawalNotice', 'clinicNotice', 'visitorNotice', 'visitFeedback', 'branchDailyReport', 'callDailyReport', 'visitsDailyReport', 'enrollReport', 'leadNoAnswerInquiry', 'leadNoAnswerQualified', 'examAbsenceNotice', 'qualityReport', 'visitsWeeklyReport'];
 
 // Suggested template bodies to submit for approval in the Taqnyat portal.
 // All four share the same variables (see sendWhatsAppApiMessage):
@@ -37,6 +37,7 @@ const SUGGESTED = {
   visitsDailyReport: `تقرير زيارات الفروع\nالتاريخ: {{1}}\n\n{{2}}\n\n{{3}}\n\n{{4}}\n\nلعرض التقرير كاملاً: {{5}}\n\nمدارس المكتشف العالمية`,
   callDailyReport: `التقرير اليومي لمهام الاتصالات\nالتاريخ: {{1}}\n\nملخص اليوم: {{2}}\n\nالمتبقي: {{3}}\n\nالحملات: {{4}}\n\nلعرض التقرير كاملاً: {{5}}\n\nمدارس المكتشف العالمية`,
   qualityReport: `تقرير جودة الاستجابة لملاحظات أولياء الأمور\nالفرع: {{1}}\nالفترة: {{2}}\n\nمؤشر جودة الحل: {{3}}\n\nالسجلات: {{4}}\n\nلعرض التقرير كاملاً: {{5}}\n\nإدارة التواصل وعلاقات العملاء\nمدارس المكتشف العالمية`,
+  visitsWeeklyReport: `تقرير زيارات الفروع الأسبوعي\n{{1}}\n\n{{2}}\n\n{{3}}\n\n{{4}}\n\nلعرض التقرير كاملاً: {{5}}\n\nمدارس المكتشف العالمية`,
   enrollReport: `تقرير متابعة التسجيلات\nالفترة: {{1}}\n\nالعملاء الجدد: {{2}}\n\nالمسجّلون: {{3}}\n\nخدمة العملاء: {{4}}\n\nلعرض التقرير كاملاً: {{5}}\n\nمدارس المكتشف العالمية`,
   withdrawalNotice: `ولي أمر الطالب/ة {{1}} المحترم،\nبخصوص {{2}} في {{3}}:\n{{4}}\nللاطلاع على الطلب ومتابعته: {{5}}\n\n${NOTICE}`,
   visitFeedback: `ولي أمر الطالب/ة {{1}} المحترم،\nبخصوص {{2}} في {{3}}:\n{{4}}\nلتقييم تجربتكم (أقل من دقيقة): {{5}}\n\n${NOTICE}`,
@@ -54,7 +55,7 @@ const VAR_HINT = {
   complaintReceipt: 'receiptVars', techReceipt: 'receiptVars',
   complaintResolution: 'resolutionVars', techResolution: 'resolutionVars',
   visitMet: 'visitVars', appointmentConfirmed: 'appointmentVars', appointmentRescheduled: 'appointmentVars', appointmentReminder: 'appointmentVars', lostFoundReceipt: 'lostReceiptVars', lostFoundFound: 'lostFoundVars', lostFoundReturned: 'lostReturnedVars', tripNotice: 'tripVars', tripAnnouncementImage: 'tripImageVars', meetingNotice: 'meetingVars', supportNotice: 'supportNoticeVars', supportConsent: 'supportConsentVars', mntTechAssigned: 'mntTechVars', procPurchaseOrder: 'procPoVars',
-  withdrawalNotice: 'withdrawalNoticeVars', clinicNotice: 'clinicNoticeVars', visitorNotice: 'visitorNoticeVars', visitFeedback: 'visitFeedbackVars', branchDailyReport: 'branchReportVars', callDailyReport: 'callReportVars', visitsDailyReport: 'visitsReportVars', enrollReport: 'enrollReportVars', leadNoAnswerInquiry: 'leadNoAnswerVars', leadNoAnswerQualified: 'leadNoAnswerVars', examAbsenceNotice: 'examAbsenceVars', qualityReport: 'qualityReportVars',
+  withdrawalNotice: 'withdrawalNoticeVars', clinicNotice: 'clinicNoticeVars', visitorNotice: 'visitorNoticeVars', visitFeedback: 'visitFeedbackVars', branchDailyReport: 'branchReportVars', callDailyReport: 'callReportVars', visitsDailyReport: 'visitsReportVars', enrollReport: 'enrollReportVars', leadNoAnswerInquiry: 'leadNoAnswerVars', leadNoAnswerQualified: 'leadNoAnswerVars', examAbsenceNotice: 'examAbsenceVars', qualityReport: 'qualityReportVars', visitsWeeklyReport: 'visitsReportVars',
 };
 
 function CopyBox({ text }) {

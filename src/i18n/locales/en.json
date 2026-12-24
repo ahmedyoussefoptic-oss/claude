@@ -1768,7 +1768,8 @@
       "enrollReport": "Registration follow-up report",
       "visitsDailyReport": "Branch visits report",
       "examAbsenceNotice": "Final exam absence",
-      "qualityReport": "Response quality report (weekly)"
+      "qualityReport": "Response quality report (weekly)",
+      "visitsWeeklyReport": "Branch visits report (weekly)"
     },
     "guideTitle": "Suggested template texts to submit for approval",
     "guideIntro": "Create these four templates in the Taqnyat portal (Message Templates) with the names above, and wait for WhatsApp approval before enabling.",
@@ -2111,7 +2112,8 @@
       "confirm": "Confirm",
       "done": "Admission test taken{{names}} — the file moved to «Admission result»",
       "notTaken": "Admission test not taken"
-    }
+    },
+    "receivedBy": "Reception: {{name}}"
   },
   "slaSettings": {
     "title": "Resolution time (SLA) & working hours",
@@ -9217,6 +9219,50 @@
         "NO": "Not taken"
       },
       "testSummary": "Admission test: {{yes}} taken · {{no}} not taken"
+    },
+    "week": {
+      "title": "Weekly branch visits report",
+      "period": "Week from {{from}} to {{to}}",
+      "none": "No visits this week.",
+      "ratedWeek": "Ratings this week",
+      "vsPrev": "Against last week — all branches",
+      "prevPeriod": "Last week: {{from}} – {{to}}. ▲/▼ green is better, red is worse.",
+      "metric": "Measure",
+      "thisWeek": "This week",
+      "lastWeek": "Last week",
+      "change": "Change",
+      "m": {
+        "newTotal": "New customers' visits",
+        "newCame": "New customers who came",
+        "newNotCame": "New customers who did not come",
+        "newClosed": "New customers' closed meetings",
+        "curTotal": "Current customers' visits",
+        "curCame": "Current customers who came",
+        "curNotCame": "Current customers' missed appointments",
+        "curClosed": "Current customers' closed meetings",
+        "rating": "Average post-visit rating"
+      },
+      "branches": "Branches this week (change from last week)",
+      "col": {
+        "branch": "Branch",
+        "newTotal": "New visits",
+        "newCame": "Came (new)",
+        "newNotCame": "Did not come (new)",
+        "newClosed": "Closed meetings (new)",
+        "registered": "Registered",
+        "curCame": "Came (current)",
+        "curNotCame": "Did not come (current)",
+        "score": "Responsiveness",
+        "rating": "Rating"
+      },
+      "byDay": "Visits by day",
+      "byDayHint": "Per day: new customers who came / current customers who came; in brackets, those who did not come."
+    },
+    "recvBy": "Reception: {{name}}",
+    "reception": {
+      "title": "Reception staff who received the parents",
+      "count": "{{n}} families",
+      "split": "new {{a}} · current {{b}}"
     }
   },
   "visitMeetings": {
@@ -9549,5 +9595,61 @@
     "inactive": "inactive",
     "deletedUser": "deleted account",
     "recipients": "Recipients"
+  },
+  "visitsWeeklySettings": {
+    "title": "Weekly branch visits report (WhatsApp)",
+    "subtitle": "One combined report for all branches sent every Thursday at 3:00 pm: the week's visits (Friday to Thursday) of new registration customers and current customers — who came and who did not, closed and open meetings, who registered among the visitors, visits by day, post-visit rating, the most responsive branches, and each branch against last week — with a link to the full report.",
+    "enabled": "Enable weekly sending",
+    "addUser": "+ Add a system user…",
+    "managers": "Management",
+    "otherStaff": "Other users",
+    "noUsers": "No accounts picked",
+    "noPhone": "no mobile number",
+    "inactive": "inactive",
+    "deletedUser": "deleted account",
+    "hint": "Sent to the mobile number on each user's account. Save before «Send now». Uses the «Branch visits report (weekly)» template if set in WhatsApp settings, otherwise the daily report's template. The link is valid for 5 weeks.",
+    "preview": "Preview this week",
+    "sendNow": "Send now",
+    "sendConfirm": "Send the weekly branch visits report now on WhatsApp to the selected accounts?",
+    "sentResult": "Sent: {{sent}} messages, {{failed}} failed.",
+    "noTemplate": "No branch visits report template set in WhatsApp settings (or sending is off) — the report was saved, not sent.",
+    "lastRun": "Last send: {{day}} — {{sent}} messages, {{failed}} failed",
+    "save": "Save",
+    "saved": "Saved"
+  },
+  "newVisitsReport": {
+    "title": "New registration customers visits",
+    "sub": "New customers visits to the branches by visit day — {{from}} to {{to}}",
+    "loading": "Loading new customers visits…",
+    "error": "Could not load new customers visits: {{msg}}",
+    "total": "Visits",
+    "pendingSub": "Not counting {{count}} awaiting branch confirmation",
+    "came": "Came",
+    "walkInSub": "{{count}} walk-in",
+    "closed": "Visit done",
+    "openSub": "{{count}} came, not closed",
+    "open": "Not closed",
+    "notCame": "Did not come",
+    "later": "Upcoming",
+    "rating": "Parent rating",
+    "ratingSub": "{{count}} ratings",
+    "byBranch": "New customers visits by branch",
+    "walkIn": "Walk-in",
+    "byReason": "Visit purpose",
+    "noReason": "Not set",
+    "byReception": "Reception",
+    "byStaff": "Interviewers",
+    "detailsTitle": "New customers visits — details",
+    "when": "Time",
+    "students": "Students",
+    "reception": "Reception",
+    "sheet": "New customers visits",
+    "state": {
+      "closed": "Visit done",
+      "open": "Came — not closed",
+      "notCame": "Did not come",
+      "later": "Upcoming",
+      "pending": "Awaiting branch confirmation"
+    }
   }
 }

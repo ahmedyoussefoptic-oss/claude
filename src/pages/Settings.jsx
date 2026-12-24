@@ -21,6 +21,7 @@ import BranchDailyReportSettings from '../components/settings/BranchDailyReportS
 import QualityReportSettings from '../components/settings/QualityReportSettings';
 import CallDailyReportSettings from '../components/settings/CallDailyReportSettings';
 import VisitsDailyReportSettings from '../components/settings/VisitsDailyReportSettings';
+import VisitsWeeklyReportSettings from '../components/settings/VisitsWeeklyReportSettings';
 import SettingsGate from '../components/settings/SettingsGate';
 import OwnerSettings from '../components/settings/OwnerSettings';
 import useAuthStore from '../stores/useAuthStore';
@@ -723,6 +724,7 @@ export default function Settings() {
       <QualityReportSettings />
       <CallDailyReportSettings />
       <VisitsDailyReportSettings />
+      <VisitsWeeklyReportSettings />
     </div>
     </SettingsGate>
   );

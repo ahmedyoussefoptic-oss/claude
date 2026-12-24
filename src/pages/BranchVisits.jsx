@@ -432,6 +432,9 @@ export default function BranchVisits() {
                         {!isToday(v.visitArrivedAt) && ` · ${format(v.visitArrivedAt.toDate(), 'PP', { locale: dateLocale })}`}
                       </p>
                     )}
+                    {(v.visitInterviewerByName || v.visitConfirmedByName || v.visitNotMetByName) && (
+                      <p className="text-xs text-slate-500">{t('branchVisits.receivedBy', { name: v.visitInterviewerByName || v.visitConfirmedByName || v.visitNotMetByName })}</p>
+                    )}
                     {waiting && arrived && (
                       <p className="text-xs font-bold text-rose-600">{t('branchVisits.waitingForText', { time: formatMinutes(minutesBetween(arrived, now), t) })}</p>
                     )}
