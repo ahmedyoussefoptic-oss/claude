@@ -651,7 +651,11 @@ service cloud.firestore {
         // Registration-follow-up reports issued by hand: read and written only by functions/enrollReport.js.
         'enrollReports',
         // Meta ad forms already taken in: written only by functions/metaLeads.js.
-        'metaLeadIds'
+        'metaLeadIds',
+        // Final-exam absences: read and written only by functions/examAbsence.js.
+        'examAbsenceBatches', 'examAbsenceStudents',
+        // Weekly response-quality reports: read and written only by functions/qualityReport.js.
+        'qualityReports', 'qualityWeeks', 'qualityVerdicts'
       ]);
     }
   }

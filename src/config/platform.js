@@ -25,6 +25,22 @@ export const PICKUP_RELATIONS = ['FATHER', 'MOTHER', 'BROTHER', 'SISTER', 'UNCLE
 export const LEAD_STAGES = ['INQUIRY', 'QUALIFIED', 'VISIT_BOOKED', 'VISITED', 'TEST', 'RESULT', 'DOCUMENTS', 'PAYMENT', 'ENROLLED'];
 export const LEAD_SIDE = ['POSTPONED', 'LOST', 'UNQUALIFIED', 'WAITLIST'];
 export const LOSS_REASONS = ['PRICE', 'DISTANCE', 'OTHER_SCHOOL', 'NO_SEAT', 'BAD_SERVICE', 'NO_ANSWER', 'OTHER'];
+// «أسباب عدم الاهتمام» are editable by the owner (platform settings):
+// platformSettings/main.lossReasons = [{ id, label, hidden }] in order. A file
+// keeps the reason's id, so a renamed reason shows its new name everywhere and
+// a hidden one still reads on the files that have it. Kept here too
+// (lossCache, set by usePlatformSettings) so every list and report reads it.
+let lossCache = null;
+export const lossLabel = (t, code) => {
+  const own = (lossCache || []).find((x) => x.id === code);
+  return own?.label || (code ? t(`platform.leads.loss.${code}`, code) : '');
+};
+export function lossReasonList(settings, t) {
+  const saved = Array.isArray(settings?.lossReasons) ? settings.lossReasons.filter((x) => x?.id) : [];
+  const list = saved.map((x) => ({ id: x.id, label: String(x.label || '').trim() || t(`platform.leads.loss.${x.id}`, x.id), hidden: x.hidden === true, builtin: LOSS_REASONS.includes(x.id) }));
+  LOSS_REASONS.forEach((id) => { if (!list.some((x) => x.id === id)) list.push({ id, label: t(`platform.leads.loss.${id}`), hidden: false, builtin: true }); });
+  return list;
+}
 export const LEAD_SOURCES = ['CALL_CENTER', 'WHATSAPP', 'WALK_IN', 'WEBSITE', 'CAMPAIGN', 'META', 'REFERRAL', 'GROUP', 'OTHER'];
 // Interest after the visit: high interest, interested, hesitant (needs follow-up), does not wish to register.
 export const INTEREST_LEVELS = ['HIGH', 'MEDIUM', 'HESITANT', 'LOW'];
@@ -98,6 +114,7 @@ export function usePlatformSettings() {
   const [settings, setSettings] = useState(DEFAULT_PLATFORM_SETTINGS);
   useEffect(() => onSnapshot(doc(db, 'platformSettings', 'main'), (snap) => {
     const data = snap.exists() ? snap.data() : {};
+    lossCache = Array.isArray(data.lossReasons) ? data.lossReasons : null;
     setSettings({ ...DEFAULT_PLATFORM_SETTINGS, ...data, stageSla: { ...DEFAULT_STAGE_SLA, ...(data.stageSla || {}) } });
   }, () => {}), []);
   return settings;

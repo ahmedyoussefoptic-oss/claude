@@ -2611,6 +2611,9 @@ exports.waDeliveryReport = onRequest(async (req, res) => {
       });
       const m = snap.data();
       await setRecordWaStatus(m, state, details, m.status).catch((err) => console.error("waStatus", err.message));
+      if (m.kind === "examAbsence" && examHooks && (WA_FAILED_STATES.includes(state) || (WA_STATE_RANK[state] ?? -1) >= (WA_STATE_RANK[m.status] ?? -1))) {
+        await examHooks.onDelivery(m, { status: state || "unknown", at: now, messageId: m.messageId || null, ...(details ? { details: String(details).slice(0, 200) } : {}) }).catch((err) => console.error("exam wa", err.message));
+      }
       if (m.kind === "meeting") await meetingDeliveryUpdate(db, m, state).catch((err) => console.error("meeting delivery", err.message));
       if (WA_FAILED_STATES.includes(state) && m.collection && m.docId && !m.failureLogged) {
         await ref.update({ failureLogged: true });
@@ -8136,6 +8139,8 @@ exports.recordCallResult = onCall(async (request) => {
   await verifyCallTask(ref, bev?.lastSyncAt?.toMillis?.() || 0);
   // A «برامج الدعم» call: its result goes back on the student's enrollment.
   if (k.support && supportHooks) await supportHooks.onCallResult({ id: ref.id, ...k }, entry, caller).catch((err) => console.error("support call result", err));
+  // «غياب الاختبارات النهائية»: the outcome sets the student's state (d.examAttended: the subjects sat in the original exam).
+  if (k.exam && examHooks) await examHooks.onCallResult({ id: ref.id, ...k }, entry, d.examAttended).catch((err) => console.error("exam call result", err));
   // A new customer who missed the visit (or visited and has not registered): the call's result goes to
   // the file at once — contact, no-answer count, status, and the next follow-up date (so it is not «late»).
   if (k.lead?.leadId) await leadSync.applyCallResult({ task: k, result, entry, caller, now, dueMs: update.dueAt?.toMillis?.() || null }).catch((err) => console.error("lead call sync", err.message));
@@ -8619,6 +8624,7 @@ exports.reopenCallTask = onCall(async (request) => {
     });
     return task;
   });
+  if (k.exam && examHooks) await examHooks.onReopen({ id: ref.id, ...k }).catch((err) => console.error("exam reopen", err));
   const counts = k.status === "DONE" ? { pending: 1, done: -1, answered: -1 } : { pending: 1, failed: -1, ...(k.result === "WRONG_NUMBER" ? { wrong: -1 } : {}) };
   await db.collection("callCampaigns").doc(k.campaignId).set({
     counts: Object.fromEntries(Object.entries(counts).map(([key, v]) => [key, FieldValue.increment(v)])),
@@ -9603,6 +9609,14 @@ const { hooks: supportHooks, ...supportFunctions } = supportModule({
   loadActiveUsers, addSupportCallTasks, callRoleOf, WA_SECRETS,
 });
 Object.assign(exports, supportFunctions);
+// «غياب الاختبارات النهائية» — see functions/examAbsence.js.
+const examModule = require("./examAbsence")({
+  db, Timestamp, FieldValue, HttpsError, onCall, str, normalizeDigits, studentGrade, studentSection, branchResolver,
+  loadActiveUsers, notifyUsers, callRoleOf, callScope, callPhone, dealCallTasks, riyadhDay: () => riyadhDay(),
+  taqnyatSend, waParam, toIntlNumber, WA_API_ENABLED, WA_SECRETS, PUBLIC_APP_URL,
+});
+const examHooks = examModule.hooks;
+Object.assign(exports, examModule.exports);
 // «صيانة المرافق» — see functions/maintenance.js.
 Object.assign(exports, require("./maintenance")({
   db, Timestamp, FieldValue, HttpsError, onCall, onSchedule, crypto, str, callerHasBranch, callerAll, normalizeDigits,
@@ -9639,6 +9653,12 @@ Object.assign(exports, require("./callReport")({
 Object.assign(exports, require("./visitsReport")({
   db, Timestamp, HttpsError, onCall, onSchedule, crypto, taqnyatSend, waParam, toIntlNumber,
   WA_API_ENABLED, WA_SECRETS, PUBLIC_APP_URL, SCHOOL_NAME, riyadhDay: () => riyadhDay(),
+}));
+// «تقرير جودة الاستجابة» — weekly per-branch report, Thursday 15:00.
+Object.assign(exports, require("./qualityReport")({
+  db, Timestamp, HttpsError, onCall, onSchedule, crypto, taqnyatSend, waParam, toIntlNumber,
+  WA_API_ENABLED, WA_SECRETS, PUBLIC_APP_URL, riyadhDay: () => riyadhDay(),
+  aiClient: () => assistantClient(), AI_MODEL: ASSISTANT_MODEL,
 }));
 // «تقرير متابعة التسجيلات» — issued and sent by hand, see functions/enrollReport.js.
 Object.assign(exports, require("./enrollReport")({

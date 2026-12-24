@@ -1128,7 +1128,8 @@
     },
     "perm_clinic": "School clinic (doctor)",
     "searchName": "Search by name",
-    "searchNamePlaceholder": "Type a user's name…"
+    "searchNamePlaceholder": "Type a user's name…",
+    "perm_examAbsence": "Upload exam absences (branch deputy)"
   },
   "settings": {
     "pageSubtitle": "Edit the branches, departments, and classifications used across the system's lists",
@@ -1765,7 +1766,9 @@
       "leadNoAnswerInquiry": "No-answer message — new enquiry",
       "leadNoAnswerQualified": "No-answer message — contacted",
       "enrollReport": "Registration follow-up report",
-      "visitsDailyReport": "Branch visits report"
+      "visitsDailyReport": "Branch visits report",
+      "examAbsenceNotice": "Final exam absence",
+      "qualityReport": "Response quality report (weekly)"
     },
     "guideTitle": "Suggested template texts to submit for approval",
     "guideIntro": "Create these four templates in the Taqnyat portal (Message Templates) with the names above, and wait for WhatsApp approval before enabling.",
@@ -1811,7 +1814,9 @@
     "visitFeedbackVars": "{{1}} the student(s) — {{2}} the subject (your visit and rating) — {{3}} branch — {{4}} the thank-you text — {{5}} the rating page. Plus the contact-the-branch button. Sent to the parent automatically when a new customer's visit is ended; if not set it goes on the support or meetings notice template.",
     "leadNoAnswerVars": "{{1}} the parent — {{2}} the student(s) — {{3}} the branch. Plus the contact-the-branch button. Sent with one click from a new customer's file when there is no answer: the enquiry template for files still at the enquiry stage, the contacted one after that.",
     "enrollReportVars": "{{1}} the period — {{2}} new customers and conversion — {{3}} the enrolled by branch — {{4}} customer-service activity — {{5}} link to the full report. No buttons.",
-    "visitsReportVars": "{{1}} the day and date — {{2}} new registration customers' visits (came, did not come, closed, not closed) — {{3}} current students' parents' visits likewise — {{4}} the scheduled ones, the rating and the most responsive branches — {{5}} the full report link. No buttons."
+    "visitsReportVars": "{{1}} the day and date — {{2}} new registration customers' visits (came, did not come, closed, not closed) — {{3}} current students' parents' visits likewise — {{4}} the scheduled ones, the rating and the most responsive branches — {{5}} the full report link. No buttons.",
+    "examAbsenceVars": "{{1}} «parent of the student» — {{2}} student name — {{3}} subjects missed — {{4}} each subject's retake date — {{5}} branch name. Plus the contact-the-school button (/contact/{{1}} opens the branch WhatsApp). Sent from the «Exam absences» page when the absentees file is uploaded.",
+    "qualityReportVars": "{{1}} «all branches» · {{2}} period · {{3}} quality index and change · {{4}} records, actual resolution, best and weakest branch · {{5}} report link"
   },
   "contactBranch": {
     "loading": "Opening the branch chat...",
@@ -3138,8 +3143,8 @@
       },
       "side": {
         "POSTPONED": "Postponed",
-        "LOST": "Lost",
-        "UNQUALIFIED": "Unqualified",
+        "LOST": "Not interested",
+        "UNQUALIFIED": "Does not meet requirements",
         "WAITLIST": "Waitlist",
         "RESUMED": "Resumed"
       },
@@ -3233,7 +3238,7 @@
       "academicNumber": "Academic number",
       "paidAmount": "Amount paid",
       "receipt": "Receipt",
-      "lossReason": "Loss reason",
+      "lossReason": "Reason not interested",
       "documents": "Documents",
       "timeline": "Timeline",
       "logTitle": "Log a contact",
@@ -3281,7 +3286,7 @@
         "bySource": "Sources",
         "byBranch": "By branch",
         "byStaff": "Owners",
-        "lossReasons": "Loss reasons",
+        "lossReasons": "Not-interested reasons",
         "seats": "Seats",
         "capacity": "Capacity",
         "remaining": "Remaining",
@@ -3405,7 +3410,7 @@
         "waitlistHint": "Open files on the waiting list",
         "enrolled": "Enrolled",
         "enrolledHint": "Files whose registration is complete",
-        "lost": "Lost",
+        "lost": "Not interested",
         "lostHint": "Files that did not complete (not counting unqualified)",
         "rateSub": "{{p}} of the total",
         "forSub": "{{p}} of the total — click to filter",
@@ -3592,7 +3597,15 @@
       "tourGuidesHint": "Reception picks the tour guide of a new-customer visit from these names (by branch).",
       "tourGuideName": "Name",
       "tourGuideAdd": "Add a name",
-      "tourGuideSave": "Save the list"
+      "tourGuideSave": "Save the list",
+      "lossReasons": "Not-interested reasons",
+      "lossReasonsHint": "Shown on a new customer's file when «Not interested» is chosen. Rename, add a reason, or hide one no longer used; a hidden reason still shows on the files and reports that have it.",
+      "lossAdd": "Add reason",
+      "lossSave": "Save reasons",
+      "lossHide": "Hide from the list",
+      "lossShow": "Show in the list",
+      "moveUp": "Move up",
+      "editReasons": "Edit reasons"
     },
     "visits": {
       "title": "Visits & school tours",
@@ -8530,7 +8543,7 @@
       "prospectsSub": "Follow-up overdue: {{n}}",
       "enrolled": "Enrolled",
       "conversion": "Conversion {{pct}}",
-      "lost": "Lost customers",
+      "lost": "Not-interested customers",
       "lostSub": "{{pct}} of new customers",
       "withdrawals": "Withdrawal requests",
       "withdrawalsSub": "Open now: {{n}}",
@@ -8566,14 +8579,14 @@
       "funnel": "Enrollment path (how many reached each stage)"
     },
     "lost": {
-      "title": "Lost customers",
+      "title": "Not-interested customers",
       "hint": "Files closed as «lost» and why.",
       "count": "Lost",
       "rate": "Loss rate",
       "unqualified": "Not qualified",
       "reasons": "Reasons for losing them",
       "noReason": "No reason recorded",
-      "none": "No lost customers.",
+      "none": "No not-interested customers.",
       "atStage": "Stage they were lost at",
       "bySource": "By source"
     },
@@ -9319,7 +9332,7 @@
       "total": "New customers (total)",
       "open": "Prospects",
       "enrolled": "Registered",
-      "lost": "Lost customers",
+      "lost": "Not-interested customers",
       "unq": "Unqualified",
       "postponed": "Postponed (of the prospects)",
       "waitlist": "Waiting list (of the prospects)",
@@ -9423,5 +9436,118 @@
     "details": "Details",
     "by": "By",
     "noActivity": "No entries."
+  },
+  "examAbsence": {
+    "page": "Exam absences",
+    "subtitle": "Upload the file of students absent from a final exam: each parent gets a WhatsApp message with the subjects and retake dates, and each student an urgent call task.",
+    "template": "Download Excel template",
+    "upload": "Upload absentees file",
+    "templateHint": "One row per student and subject. Required: student ID, subject and retake date (Gregorian). Name, branch, curriculum, grade and parent mobile come from the student records when left empty.",
+    "title": "Batch title",
+    "sendHint": "On send: one WhatsApp message per student with all their subjects, and an urgent call task in a campaign named after the batch.",
+    "agents": "Call agents",
+    "agentsHint": "Calls are dealt to them evenly. With none chosen they wait for the call supervisor to assign.",
+    "submit": "Send and create tasks ({{n}})",
+    "sending": "Sending… this can take a minute or more depending on the number of students.",
+    "done": "Done: {{created}} call tasks, {{sent}} WhatsApp messages accepted, {{failed}} failed.",
+    "waNotReady": "No WhatsApp messages will be sent: the «Final exam absence» template (examAbsenceNotice) is not set in WhatsApp API settings, or sending is off. Only call tasks are created.",
+    "p": {
+      "rows": "rows in the file",
+      "students": "students ({{subjects}} subjects)",
+      "ready": "ready to send",
+      "noPhone": "no valid mobile",
+      "problems": "need fixing (not sent)",
+      "rowIssues": "Rows ignored: {{noSubject}} without subject or ID, {{badDate}} with an unreadable retake date.",
+      "show": {
+        "ALL": "All",
+        "READY": "Ready",
+        "PROBLEM": "Problems"
+      }
+    },
+    "rowStatus": {
+      "READY": "Ready",
+      "NO_PHONE": "No mobile",
+      "NOT_FOUND": "Not in records",
+      "BAD_DATE": "Invalid retake date",
+      "PAST_DATE": "Retake date in the past",
+      "OUT_OF_SCOPE": "Outside your branches"
+    },
+    "col": {
+      "student": "Student",
+      "grade": "Grade",
+      "branch": "Branch / curriculum",
+      "branchOnly": "Branch",
+      "curriculum": "Curriculum",
+      "subjects": "Subjects and retake dates",
+      "retake": "Retake dates",
+      "parent": "Parent",
+      "wa": "WhatsApp",
+      "call": "Call",
+      "agent": "Agent",
+      "state": "Student status",
+      "note": "Call note"
+    },
+    "curriculum": {
+      "AMERICAN": "American",
+      "BRITISH": "British"
+    },
+    "status": {
+      "ABSENT": "Absent — retake pending",
+      "WILL_ATTEND": "Will attend the retake",
+      "EXCUSED": "Accepted excuse",
+      "RESCHEDULE": "Asks for another date",
+      "WONT": "Will not attend",
+      "CONTACTED": "Contacted",
+      "ATTENDED_ORIGINAL": "Sat the original exam",
+      "PARTIAL_ATTENDED": "Sat some subjects"
+    },
+    "call": {
+      "PENDING": "Pending"
+    },
+    "batches": "Batches",
+    "noBatches": "No batches yet.",
+    "batchLine": "{{students}} students · {{subjects}} subjects · WhatsApp: {{sent}} accepted, {{failed}} failed",
+    "back": "Batches",
+    "refresh": "Refresh",
+    "export": "Export Excel",
+    "empty": "No students match these filters.",
+    "k": {
+      "students": "students",
+      "sent": "messages sent",
+      "seen": "delivered / read",
+      "failed": "failed",
+      "calls": "calls done",
+      "attended": "sat the original exam"
+    },
+    "f": {
+      "branch": "All branches",
+      "curriculum": "All curricula",
+      "subject": "All subjects",
+      "status": "All statuses"
+    },
+    "attendedShort": "sat",
+    "whichSubjects": "Which subjects did they sit in the original exam?"
+  },
+  "qualityReportSettings": {
+    "title": "Weekly response-quality report (WhatsApp)",
+    "subtitle": "One full report sent every Thursday at 3:00 pm on the week's feedback and tickets (Thursday to Wednesday) across all branches: overall summary, branch comparison and comparison with last week, shared problems, urgent points, then each branch in full (whether the reply actually solved the problem, escalation risks, reopened records, patterns and template replies). Text analysis uses the smart assistant (its key is in settings).",
+    "enabled": "Enable weekly sending",
+    "preview": "Preview",
+    "sendNow": "Send now",
+    "sendConfirm": "Send the full response-quality report now on WhatsApp to the selected recipients?",
+    "sentResult": "Report sent: {{sent}} messages, {{failed}} failed.",
+    "noTemplate": "No «response quality report» template set in WhatsApp settings (or sending is off) — the report was saved, not sent.",
+    "hint": "Sent to the mobile number on each recipient's account. Save before «Send now». The preview covers the 7 days before today and can take a minute or two. The link is valid for 60 days.",
+    "lastRun": "Last run: {{day}} — {{sent}} messages, {{failed}} failed",
+    "save": "Save",
+    "saved": "Saved",
+    "addUser": "+ Add a system user…",
+    "branchStaff": "Management",
+    "otherStaff": "Other users",
+    "noUsers": "No accounts selected",
+    "noPhone": "no mobile",
+    "inactive": "inactive",
+    "deletedUser": "deleted account",
+    "recipients": "Recipients"
   }
 }

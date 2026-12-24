@@ -27,6 +27,7 @@ export const DEFAULT_WA_API = {
     procPurchaseOrder: '', // empty until approved: procurement shares the order's link from their own WhatsApp
     visitFeedback: '', // empty: the thank-you + rating message goes on the support / meeting notice template
     visitorNotice: '', // empty until approved: a new customer's officers get the in-system notice only
+    examAbsenceNotice: '', qualityReport: '', // empty: final-exam absence notices are not sent (calls only)
     clinicNotice: '', // empty: clinic messages go on the support / meeting notice template
     withdrawalNotice: '', // empty: withdrawal messages go on the support / meeting notice template
     enrollReport: '', // empty: the registration report's link is still issued, but not sent, until its template is approved

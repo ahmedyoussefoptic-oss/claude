@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { EXAM_ATTENDED_OUTCOME, EXAM_STATUS_STYLES, WA_STATUS_STYLES } from '../../config/examAbsence';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { collection, query, where, onSnapshot, doc, getDoc, Timestamp } from 'firebase/firestore';
@@ -160,6 +161,20 @@ function LeadInfoLoader({ ids, onLoad }) {
   return null;
 }
 
+// «غياب الاختبارات النهائية»: the student's state (violet once they turn out
+// to have sat the original exam) and the WhatsApp notice's delivery.
+function ExamPills({ task }) {
+  const { t } = useTranslation();
+  const st = task.exam?.status || 'ABSENT';
+  const wa = task.waNotice;
+  return (
+    <>
+      <Pill className={EXAM_STATUS_STYLES[st] || ''}>{t(`examAbsence.status.${st}`)}{st === 'PARTIAL_ATTENDED' && task.exam.attended?.length ? `: ${task.exam.attended.join('، ')}` : ''}</Pill>
+      {wa?.status && <span title={wa.details || ''}><Pill className={WA_STATUS_STYLES[wa.status] || 'bg-slate-100 text-slate-600 border-slate-200'}><MessageCircle className="w-3 h-3 ml-0.5" />{t(`waDiag.status.${wa.status}`, wa.status)}</Pill></span>}
+    </>
+  );
+}
+
 // One call: the script, the parent's number, and the result in one step.
 function TaskCard({ task, campaign, prior, open, onToggle, onComplaint, leadFiles, onTimeline }) {
   const { t } = useTranslation();
@@ -174,6 +189,9 @@ function TaskCard({ task, campaign, prior, open, onToggle, onComplaint, leadFile
   const [phoneBusy, setPhoneBusy] = useState(false);
   const [phoneMsg, setPhoneMsg] = useState(null);
   const outcomes = campaign?.outcomes || [];
+  // «غياب الاختبارات»: which subjects the student actually sat (all by default).
+  const examSubjects = (task.exam?.subjects || []).map((x) => x.subject);
+  const [examAttended, setExamAttended] = useState(examSubjects);
 
   // Another number for the parent: kept on this call and written to the student's record (or the new customer's file).
   const savePhone = async () => {
@@ -196,6 +214,7 @@ function TaskCard({ task, campaign, prior, open, onToggle, onComplaint, leadFile
     try {
       await httpsCallable(functions, 'recordCallResult')({
         taskId: task.id, result, outcome, note: note.trim(), ...(result === 'CALLBACK' ? { callbackAt: new Date(callbackAt).getTime() } : {}),
+        ...(task.exam && outcome === EXAM_ATTENDED_OUTCOME ? { examAttended } : {}),
       });
       setMode(null);
       setNote('');
@@ -208,7 +227,7 @@ function TaskCard({ task, campaign, prior, open, onToggle, onComplaint, leadFile
   };
 
   return (
-    <li className={`border rounded-2xl ${task.priority === 'URGENT' ? 'border-rose-200' : 'border-slate-200'} bg-white`}>
+    <li className={`border rounded-2xl ${['ATTENDED_ORIGINAL', 'PARTIAL_ATTENDED'].includes(task.exam?.status) ? 'border-violet-300 bg-violet-50/40' : task.priority === 'URGENT' ? 'border-rose-200 bg-white' : 'border-slate-200 bg-white'}`}>
       <button type="button" onClick={onToggle} className="w-full p-4 flex items-center gap-3 text-start">
         <div className="flex-1 min-w-0">
           <p className="font-bold text-slate-900 flex flex-wrap items-center gap-2">
@@ -216,6 +235,7 @@ function TaskCard({ task, campaign, prior, open, onToggle, onComplaint, leadFile
             <span className="text-xs font-normal text-slate-500" dir="ltr">{task.grade}</span>
             {task.support?.kind && <Pill className="bg-indigo-50 text-indigo-700 border-indigo-200">{t(`callTasks.supportKind.${task.support.kind}`)}</Pill>}
             {task.support?.kind === 'ABSENT' && <Pill className={task.support.mark === 'S' ? 'bg-orange-50 text-orange-700 border-orange-200' : 'bg-rose-50 text-rose-700 border-rose-200'}>{t(`support.marks.${task.support.mark === 'S' ? 'S' : 'A'}`)}</Pill>}
+            {task.exam && <ExamPills task={task} />}
             {task.priority === 'URGENT' && <Pill className="bg-rose-50 text-rose-700 border-rose-200"><Flame className="w-3 h-3 ml-0.5" />{t('callTasks.urgent')}</Pill>}
             {task.attempts > 0 && <Pill className="bg-amber-50 text-amber-800 border-amber-200">{t('callTasks.attempt', { n: task.attempts + 1 })}</Pill>}
             {task.lastReopen && <Pill className="bg-indigo-50 text-indigo-700 border-indigo-200"><RotateCcw className="w-3 h-3 ml-0.5" />{t('callTasks.reopen.tag')}</Pill>}
@@ -299,11 +319,23 @@ function TaskCard({ task, campaign, prior, open, onToggle, onComplaint, leadFile
                   {outcomes.map((o) => <button type="button" key={o} onClick={() => setOutcome(o)} className={`px-3 py-1.5 rounded-lg text-sm border ${outcome === o ? 'bg-primary text-white border-primary' : 'bg-white border-slate-200 text-slate-700'}`}>{o}</button>)}
                 </div>
               )}
+              {mode === 'ANSWERED' && task.exam && outcome === EXAM_ATTENDED_OUTCOME && examSubjects.length > 1 && (
+                <div className="bg-violet-50 border border-violet-200 rounded-lg p-2.5 space-y-1">
+                  <p className="text-xs font-bold text-violet-800">{t('examAbsence.whichSubjects')}</p>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1">
+                    {examSubjects.map((sub) => (
+                      <label key={sub} className="flex items-center gap-1.5 text-sm text-slate-700">
+                        <input type="checkbox" checked={examAttended.includes(sub)} onChange={(e) => setExamAttended((p) => (e.target.checked ? [...p, sub] : p.filter((x) => x !== sub)))} />{sub}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
               {mode === 'CALLBACK' && <input type="datetime-local" value={callbackAt} onChange={(e) => setCallbackAt(e.target.value)} className={inputCls} dir="ltr" />}
               <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('callTasks.notePlaceholder')} className={inputCls} />
               {error && <p className="text-sm text-red-600">{error}</p>}
               <div className="flex gap-2">
-                <button type="button" disabled={busy || (mode === 'ANSWERED' && outcomes.length > 0 && !outcome)} onClick={() => save(mode)} className={btn.primary}>{busy && <Loader2 className="w-4 h-4 animate-spin" />}{t('common.save')}</button>
+                <button type="button" disabled={busy || (mode === 'ANSWERED' && outcomes.length > 0 && !outcome) || (task.exam && outcome === EXAM_ATTENDED_OUTCOME && mode === 'ANSWERED' && !examAttended.length)} onClick={() => save(mode)} className={btn.primary}>{busy && <Loader2 className="w-4 h-4 animate-spin" />}{t('common.save')}</button>
                 <button type="button" onClick={() => { setMode(null); setError(null); }} className={btn.ghost}>{t('common.cancel')}</button>
               </div>
             </div>
@@ -320,11 +352,12 @@ function DoneRow({ task, campaign }) {
   const { t } = useTranslation();
   const last = (task.history || [])[task.history.length - 1];
   return (
-    <li className="bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+    <li className={`border rounded-xl px-4 py-2.5 text-sm ${['ATTENDED_ORIGINAL', 'PARTIAL_ATTENDED'].includes(task.exam?.status) ? 'bg-violet-50 border-violet-300' : 'bg-white border-slate-200'}`}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium text-slate-900">{task.studentName}</span>
         <PhoneLink phone={task.phone} className="text-xs text-slate-500" />
         <Pill className={task.status === 'DONE' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : task.status === 'CLOSED' ? 'bg-slate-100 text-slate-600 border-slate-200' : 'bg-rose-50 text-rose-700 border-rose-200'}>{task.outcome || t(`callTasks.results.${task.result}`, task.result || '')}</Pill>
+        {task.exam && <ExamPills task={task} />}
         {last?.verified === true && <span className="text-emerald-700 text-xs inline-flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5" />{mmss(last.talkSec || 0)}</span>}
         {task.waCount > 0 && <Pill className="bg-emerald-50 text-emerald-700 border-emerald-200"><MessageCircle className="w-3 h-3 ml-0.5" />{task.waCount}</Pill>}
         {(task.complaints || []).map((c) => <NotePill key={c.id} c={c} />)}

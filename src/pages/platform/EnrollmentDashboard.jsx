@@ -18,7 +18,7 @@ import { schoolStageOf, SCHOOL_STAGES, topPreviousSchools, leadsOfSchool, studen
 import { breakdown, headOf, groupHead, reasonKey, scheduledVisits, tileSub, familyIndex } from '../../utils/leadCounts';
 import HeadcountPanel from '../../components/platform/HeadcountPanel';
 import { useSlaSettings } from '../../utils/businessTime';
-import { LEAD_DOCUMENTS, usePlatformSettings, isSpecialLead, isSpecialBranch, ENROLL_FOR, ENROLL_FOR_STYLES, LEAD_STAGES, LEAD_SOURCES, INTEREST_LEVELS, STAGE_COLORS, interestOf } from '../../config/platform';
+import { LEAD_DOCUMENTS, usePlatformSettings, isSpecialLead, isSpecialBranch, ENROLL_FOR, ENROLL_FOR_STYLES, LEAD_STAGES, LEAD_SOURCES, INTEREST_LEVELS, STAGE_COLORS, interestOf, lossLabel } from '../../config/platform';
 import { callW, W_STATUSES, W_ACTIVE } from '../../config/withdrawals';
 import { W_REASON_AR } from '../../utils/withdrawalForm';
 import { leadOpen, reached, visitedLead, stageOverdue, followUpOverdue, contactedLead, docsIncomplete, missingDocs, docsStudents, tsMs } from '../../components/platform/leadUtils';
@@ -718,7 +718,7 @@ export default function EnrollmentDashboard() {
                   </div>
                   <p className="text-xs font-bold text-slate-500 mb-1">{t('headcount.reasons.lost')}</p>
                   <p className="text-[11px] text-slate-400 mb-3">{tileSub(t, L.headLost)}</p>
-                  <Bars rows={L.reasons.map(([r, n, h, rows]) => { const name = r ? t(`platform.leads.loss.${r}`, r) : t('enrollDash.lost.noReason'); return { key: r || 'none', label: `${name} · ${t('headcount.reasons.families', { n: h.families })}`, value: n, color: 'bg-rose-500', onClick: () => showLeads(`${t('headcount.reasons.lost')} — ${name}`, rows, t('enrollDash.def.lost')) }; })} total={L.n.lost} empty={t('enrollDash.lost.none')} />
+                  <Bars rows={L.reasons.map(([r, n, h, rows]) => { const name = r ? lossLabel(t, r) : t('enrollDash.lost.noReason'); return { key: r || 'none', label: `${name} · ${t('headcount.reasons.families', { n: h.families })}`, value: n, color: 'bg-rose-500', onClick: () => showLeads(`${t('headcount.reasons.lost')} — ${name}`, rows, t('enrollDash.def.lost')) }; })} total={L.n.lost} empty={t('enrollDash.lost.none')} />
                   <p className="text-xs font-bold text-slate-500 mt-6 mb-1">{t('headcount.reasons.unq')}</p>
                   <p className="text-[11px] text-slate-400 mb-3">{tileSub(t, L.headUnq)}</p>
                   <Bars rows={L.unqReasons.map(([r, n, h, rows]) => { const name = r || t('headcount.reasons.none'); return { key: r || 'none', label: `${name} · ${t('headcount.reasons.families', { n: h.families })}`, value: n, color: 'bg-slate-500', onClick: () => showLeads(`${t('headcount.reasons.unq')} — ${name}`, rows, t('enrollDash.def.unq')) }; })} total={L.unqualified} empty={t('headcount.reasons.noneUnq')} />

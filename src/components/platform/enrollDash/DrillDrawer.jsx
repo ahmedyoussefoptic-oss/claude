@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { X, Search, ExternalLink } from 'lucide-react';
 import PhoneLink from '../../common/PhoneLink';
-import { STAGE_COLORS } from '../../../config/platform';
+import { STAGE_COLORS, lossLabel } from '../../../config/platform';
 import { headOf, studentsIn } from '../../../utils/leadCounts';
 import { tsMs, missingDocs } from '../leadUtils';
 import { SERIOUS_STYLE, factorText } from '../../../utils/leadSerious';
@@ -90,7 +90,7 @@ function LeadRow({ l, why, branchName, t, kids, serious }) {
         {l.sideStatus && (
           <p className="text-xs rounded-lg bg-rose-50 border border-rose-100 text-rose-700 px-2 py-1">
             <span className="font-medium">{t(l.sideStatus === 'LOST' ? 'enrollDash.drill.lostReason' : 'enrollDash.drill.sideReason', { status: t(`platform.leads.side.${l.sideStatus}`, l.sideStatus) })}: </span>
-            {l.sideReason ? (l.sideStatus === 'LOST' ? t(`platform.leads.loss.${l.sideReason}`, l.sideReason) : l.sideReason) : t('enrollDash.lost.noReason')}
+            {l.sideReason ? (l.sideStatus === 'LOST' ? lossLabel(t, l.sideReason) : l.sideReason) : t('enrollDash.lost.noReason')}
           </p>
         )}
         <PhoneLink phone={l.phone} className="text-xs text-slate-500" />

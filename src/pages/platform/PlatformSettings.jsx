@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { doc, setDoc } from 'firebase/firestore';
 import QRCode from 'qrcode';
-import { Settings2, Save, Check, Loader2, Link2, Copy, QrCode, Plus, Trash2, ArrowUp } from 'lucide-react';
+import { Settings2, Save, Check, Loader2, Link2, Copy, QrCode, Plus, Trash2, ArrowUp, Eye, EyeOff } from 'lucide-react';
 import { db } from '../../config/firebase';
 import { useBranches } from '../../hooks/useOrgData';
-import { LEAD_STAGES, LEAD_SOURCES, usePlatformSettings, useHeardFromOptions, saveHeardFromOptions } from '../../config/platform';
+import { LEAD_STAGES, LEAD_SOURCES, usePlatformSettings, useHeardFromOptions, saveHeardFromOptions, lossReasonList } from '../../config/platform';
 import { joinLink as buildJoinLink } from '../../components/platform/JoinLinksMenu';
 import { STAGES } from '../../config/complaintTypes';
 import { Field, inputCls, btn } from '../../components/platform/ui';
@@ -81,6 +81,23 @@ export default function PlatformSettings() {
       window.alert(err.message);
     }
   };
+  // «أسباب عدم الاهتمام»: rename, add, hide (a hidden reason still reads on the files that have it).
+  const [losses, setLosses] = useState([]);
+  const [lossState, setLossState] = useState('');
+  useEffect(() => { setLosses(lossReasonList(settings, t)); }, [settings, t]);
+  const setLoss = (i, patch) => setLosses((l) => l.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const saveLosses = async () => {
+    setLossState('saving');
+    try {
+      const list = losses.map((x) => ({ id: x.id, label: x.label.trim(), hidden: x.hidden === true })).filter((x) => x.label || x.id);
+      await setDoc(doc(db, 'platformSettings', 'main'), { lossReasons: list }, { merge: true });
+      setLossState('saved');
+      setTimeout(() => setLossState(''), 2000);
+    } catch (err) {
+      setLossState('');
+      window.alert(err.message);
+    }
+  };
   const [heardSaving, setHeardSaving] = useState(false);
   const [heardSaved, setHeardSaved] = useState(false);
   const saveHeard = async () => {
@@ -147,6 +164,24 @@ export default function PlatformSettings() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button type="button" onClick={() => setGuides((l) => [...l, { name: '', branch: l[l.length - 1]?.branch || '' }])} className="text-sm text-primary flex items-center gap-1"><Plus className="w-4 h-4" />{t('platform.settings.tourGuideAdd')}</button>
           {isOwner && <button type="button" onClick={saveGuides} disabled={guidesState === 'saving'} className={btn.primary}>{guidesState === 'saving' ? <Loader2 className="w-4 h-4 animate-spin" /> : guidesState === 'saved' ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />}{guidesState === 'saved' ? t('platform.settings.saved') : t('platform.settings.tourGuideSave')}</button>}
+        </div>
+      </section>
+
+      <section className={card}>
+        <h3 className="font-bold text-slate-900">{t('platform.settings.lossReasons')}</h3>
+        <p className="text-xs text-slate-500">{t('platform.settings.lossReasonsHint')}</p>
+        <div className="space-y-2">
+          {losses.map((x, i) => (
+            <div key={x.id} className={`flex items-center gap-2 ${x.hidden ? 'opacity-50' : ''}`}>
+              <input value={x.label} maxLength={60} onChange={(e) => setLoss(i, { label: e.target.value })} className={`${inputCls} flex-1`} />
+              <button type="button" disabled={i === 0} onClick={() => setLosses((l) => { const c = [...l]; [c[i - 1], c[i]] = [c[i], c[i - 1]]; return c; })} title={t('platform.settings.moveUp')} className="p-2 text-slate-500 hover:bg-slate-100 rounded-lg disabled:opacity-30"><ArrowUp className="w-4 h-4" /></button>
+              <button type="button" onClick={() => setLoss(i, { hidden: !x.hidden })} title={x.hidden ? t('platform.settings.lossShow') : t('platform.settings.lossHide')} className="p-2 text-slate-500 hover:bg-slate-100 rounded-lg">{x.hidden ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button type="button" onClick={() => setLosses((l) => [...l, { id: `C${Date.now().toString(36)}`, label: '', hidden: false }])} className="text-sm text-primary flex items-center gap-1"><Plus className="w-4 h-4" />{t('platform.settings.lossAdd')}</button>
+          {isOwner && <button type="button" onClick={saveLosses} disabled={lossState === 'saving' || losses.some((x) => !x.label.trim())} className={btn.primary}>{lossState === 'saving' ? <Loader2 className="w-4 h-4 animate-spin" /> : lossState === 'saved' ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />}{lossState === 'saved' ? t('platform.settings.saved') : t('platform.settings.lossSave')}</button>}
         </div>
       </section>
 

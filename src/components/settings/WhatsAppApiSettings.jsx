@@ -8,7 +8,7 @@ import { useWhatsAppApi, DEFAULT_WA_API } from '../../hooks/useWhatsAppApi';
 import { toWhatsAppNumber } from '../../utils/whatsapp';
 import WhatsAppDiagnostics from './WhatsAppDiagnostics';
 
-const TEMPLATE_KEYS = ['complaintReceipt', 'complaintResolution', 'techReceipt', 'techResolution', 'visitMet', 'appointmentConfirmed', 'appointmentRescheduled', 'appointmentReminder', 'lostFoundReceipt', 'lostFoundFound', 'lostFoundReturned', 'tripNotice', 'tripAnnouncementImage', 'meetingNotice', 'supportNotice', 'supportConsent', 'mntTechAssigned', 'procPurchaseOrder', 'withdrawalNotice', 'clinicNotice', 'visitorNotice', 'visitFeedback', 'branchDailyReport', 'callDailyReport', 'visitsDailyReport', 'enrollReport', 'leadNoAnswerInquiry', 'leadNoAnswerQualified'];
+const TEMPLATE_KEYS = ['complaintReceipt', 'complaintResolution', 'techReceipt', 'techResolution', 'visitMet', 'appointmentConfirmed', 'appointmentRescheduled', 'appointmentReminder', 'lostFoundReceipt', 'lostFoundFound', 'lostFoundReturned', 'tripNotice', 'tripAnnouncementImage', 'meetingNotice', 'supportNotice', 'supportConsent', 'mntTechAssigned', 'procPurchaseOrder', 'withdrawalNotice', 'clinicNotice', 'visitorNotice', 'visitFeedback', 'branchDailyReport', 'callDailyReport', 'visitsDailyReport', 'enrollReport', 'leadNoAnswerInquiry', 'leadNoAnswerQualified', 'examAbsenceNotice', 'qualityReport'];
 
 // Suggested template bodies to submit for approval in the Taqnyat portal.
 // All four share the same variables (see sendWhatsAppApiMessage):
@@ -36,12 +36,14 @@ const SUGGESTED = {
   branchDailyReport: `التقرير اليومي لفرع {{1}}\nالتاريخ: {{2}}\n\nالملاحظات والبلاغات: {{3}}\n\nالزيارات والرحلات والبرامج والصيانة: {{4}}\n\nلعرض التقرير كاملاً: {{5}}\n\nمدارس المكتشف العالمية`,
   visitsDailyReport: `تقرير زيارات الفروع\nالتاريخ: {{1}}\n\n{{2}}\n\n{{3}}\n\n{{4}}\n\nلعرض التقرير كاملاً: {{5}}\n\nمدارس المكتشف العالمية`,
   callDailyReport: `التقرير اليومي لمهام الاتصالات\nالتاريخ: {{1}}\n\nملخص اليوم: {{2}}\n\nالمتبقي: {{3}}\n\nالحملات: {{4}}\n\nلعرض التقرير كاملاً: {{5}}\n\nمدارس المكتشف العالمية`,
+  qualityReport: `تقرير جودة الاستجابة لملاحظات أولياء الأمور\nالفرع: {{1}}\nالفترة: {{2}}\n\nمؤشر جودة الحل: {{3}}\n\nالسجلات: {{4}}\n\nلعرض التقرير كاملاً: {{5}}\n\nإدارة التواصل وعلاقات العملاء\nمدارس المكتشف العالمية`,
   enrollReport: `تقرير متابعة التسجيلات\nالفترة: {{1}}\n\nالعملاء الجدد: {{2}}\n\nالمسجّلون: {{3}}\n\nخدمة العملاء: {{4}}\n\nلعرض التقرير كاملاً: {{5}}\n\nمدارس المكتشف العالمية`,
   withdrawalNotice: `ولي أمر الطالب/ة {{1}} المحترم،\nبخصوص {{2}} في {{3}}:\n{{4}}\nللاطلاع على الطلب ومتابعته: {{5}}\n\n${NOTICE}`,
   visitFeedback: `ولي أمر الطالب/ة {{1}} المحترم،\nبخصوص {{2}} في {{3}}:\n{{4}}\nلتقييم تجربتكم (أقل من دقيقة): {{5}}\n\n${NOTICE}`,
   leadNoAnswerInquiry: `ولي أمر الطالب/ة {{1}} المحترم،\nتحية طيبة من مدارس المكتشف العالمية ({{3}}).\nنشكركم على اهتمامكم بتسجيل {{2}} لدينا. حاول فريق خدمة العملاء التواصل معكم للإجابة عن استفساركم ولم نتمكن من الوصول إليكم.\nيسعدنا خدمتكم في الوقت الذي يناسبكم.\n\n${NOTICE}`,
   leadNoAnswerQualified: `ولي أمر الطالب/ة {{1}} المحترم،\nتحية طيبة من مدارس المكتشف العالمية ({{3}}).\nنشكر لكم اختياركم مدارسنا لتسجيل {{2}}، ويسرّنا إبلاغكم بأن طلبكم استوفى الشروط المبدئية للقبول. حاول فريق خدمة العملاء التواصل معكم لاستكمال خطوات التسجيل ولم نتمكن من الوصول إليكم.\nنأمل التواصل معنا في الوقت المناسب لكم لتحديد موعد استكمال الإجراءات.\n\n${NOTICE}`,
   visitorNotice: `الزميل/ة {{1}} المحترم/ة،\nبخصوص {{2}} في {{3}}:\n{{4}}\nلتأكيد الاستلام ومتابعة الزيارة: {{5}}\n\nمدارس المكتشف العالمية`,
+  examAbsenceNotice: 'السلام عليكم {{1}}،\nنفيدكم بتغيّب الطالب/ة {{2}} عن الاختبار النهائي للفصل الدراسي الأول في: {{3}}.\nموعد إعادة الاختبار: {{4}}.\nنأمل الحرص على حضور الطالب/ة في الموعد، ولتقديم عذر أو أي استفسار يُرجى التواصل مع {{5}}.\nمدارس المكتشف العالمية',
   clinicNotice: `ولي أمر الطالب/ة {{1}} المحترم،\nبخصوص {{2}} في {{3}}:\n{{4}}\nللاطلاع على التفاصيل وتحديث الملف الصحي: {{5}}\n\n${NOTICE}`,
   procPurchaseOrder: `السادة {{1}}،\nصدر لكم أمر الشراء رقم {{2}} بإجمالي {{3}} شامل الضريبة.\n{{4}}\nلعرض أمر الشراء وطباعته: {{5}}`,
   tripAnnouncementImage: `رحلات مدارس المكتشف العالمية\nولي أمر الطالب/ة {{1}}،\nيسعدنا دعوتكم لرحلة «{{2}}» يوم {{3}}.\n{{4}}\nتفاصيل الرحلة والموافقة: {{5}}\n\n${NOTICE}`,
@@ -52,7 +54,7 @@ const VAR_HINT = {
   complaintReceipt: 'receiptVars', techReceipt: 'receiptVars',
   complaintResolution: 'resolutionVars', techResolution: 'resolutionVars',
   visitMet: 'visitVars', appointmentConfirmed: 'appointmentVars', appointmentRescheduled: 'appointmentVars', appointmentReminder: 'appointmentVars', lostFoundReceipt: 'lostReceiptVars', lostFoundFound: 'lostFoundVars', lostFoundReturned: 'lostReturnedVars', tripNotice: 'tripVars', tripAnnouncementImage: 'tripImageVars', meetingNotice: 'meetingVars', supportNotice: 'supportNoticeVars', supportConsent: 'supportConsentVars', mntTechAssigned: 'mntTechVars', procPurchaseOrder: 'procPoVars',
-  withdrawalNotice: 'withdrawalNoticeVars', clinicNotice: 'clinicNoticeVars', visitorNotice: 'visitorNoticeVars', visitFeedback: 'visitFeedbackVars', branchDailyReport: 'branchReportVars', callDailyReport: 'callReportVars', visitsDailyReport: 'visitsReportVars', enrollReport: 'enrollReportVars', leadNoAnswerInquiry: 'leadNoAnswerVars', leadNoAnswerQualified: 'leadNoAnswerVars',
+  withdrawalNotice: 'withdrawalNoticeVars', clinicNotice: 'clinicNoticeVars', visitorNotice: 'visitorNoticeVars', visitFeedback: 'visitFeedbackVars', branchDailyReport: 'branchReportVars', callDailyReport: 'callReportVars', visitsDailyReport: 'visitsReportVars', enrollReport: 'enrollReportVars', leadNoAnswerInquiry: 'leadNoAnswerVars', leadNoAnswerQualified: 'leadNoAnswerVars', examAbsenceNotice: 'examAbsenceVars', qualityReport: 'qualityReportVars',
 };
 
 function CopyBox({ text }) {

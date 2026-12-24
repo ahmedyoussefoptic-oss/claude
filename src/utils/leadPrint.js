@@ -1,6 +1,6 @@
 import { format } from 'date-fns';
 import { printPage, escapeHtml as e } from './printPage';
-import { LEAD_DOCUMENTS } from '../config/platform';
+import { LEAD_DOCUMENTS, lossLabel } from '../config/platform';
 import { ageText, schoolStageOf } from './leadStudents';
 
 const fmt = (ts) => (ts?.toDate ? format(ts.toDate(), 'yyyy-MM-dd HH:mm') : '');
@@ -13,7 +13,7 @@ const maskId = (v) => { const s = String(v || ''); return s.length > 4 ? `••
 export function printLeadFile({ t, i18n, lead, activity, branchName, deptName }) {
   const row = (label, value) => (value ? `<tr><th>${e(label)}</th><td>${value}</td></tr>` : '');
   const phones = [lead.phone, lead.altPhone, ...(lead.extraPhones || [])].filter(Boolean).map((p) => ltr(p)).join(' · ');
-  const side = lead.sideStatus ? `${e(t(`platform.leads.side.${lead.sideStatus}`))}${lead.sideReason ? ` — ${e(lead.sideStatus === 'LOST' ? t(`platform.leads.loss.${lead.sideReason}`, lead.sideReason) : lead.sideReason)}` : ''}` : '';
+  const side = lead.sideStatus ? `${e(t(`platform.leads.side.${lead.sideStatus}`))}${lead.sideReason ? ` — ${e(lead.sideStatus === 'LOST' ? lossLabel(t, lead.sideReason) : lead.sideReason)}` : ''}` : '';
   const info = [
     row(t('leadPrint.code'), ltr(lead.code)),
     row(t('leadPrint.parent'), e(lead.parentName)),

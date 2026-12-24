@@ -1,12 +1,13 @@
 import { Outlet, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import useAuthStore from '../../stores/useAuthStore';
-import { HeartPulse, FileMinus2, ChevronDown, Inbox, BarChart3, BookOpenCheck, ShieldCheck, Presentation, ClipboardCheck, LogOut, LayoutDashboard, FileText, Search, User, Menu, PackageSearch, Map, Settings, Wrench, FileBarChart, Archive, GraduationCap, QrCode, Armchair, Bus, LayoutGrid, GaugeCircle, DoorOpen, UserPlus, Settings2, PhoneCall, MessageSquareText, Activity, PhoneOutgoing, HeartHandshake, Calculator, Video, Wallet, Hammer, ShoppingCart, Building2 } from 'lucide-react';
+import { ClipboardX, HeartPulse, FileMinus2, ChevronDown, Inbox, BarChart3, BookOpenCheck, ShieldCheck, Presentation, ClipboardCheck, LogOut, LayoutDashboard, FileText, Search, User, Menu, PackageSearch, Map, Settings, Wrench, FileBarChart, Archive, GraduationCap, QrCode, Armchair, Bus, LayoutGrid, GaugeCircle, DoorOpen, UserPlus, Settings2, PhoneCall, MessageSquareText, Activity, PhoneOutgoing, HeartHandshake, Calculator, Video, Wallet, Hammer, ShoppingCart, Building2 } from 'lucide-react';
 import AssistantPanel from '../assistant/AssistantPanel';
 import { useEffect, useState, useRef } from 'react';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../../config/firebase';
 import { canSeeWithdrawals } from '../../config/withdrawals';
+import { canSeeExamAbsence } from '../../config/examAbsence';
 import { canSeeClinic } from '../../config/clinic';
 import { useAdminPermissions, adminCan, isOwner, canSeePlatform, canSeePlatformPage, canSeeActivity, canSeeLeaves, canSeeCallTasks, canSeeAttendance } from '../../config/adminPermissions';
 import { startPresence } from '../../utils/presence';
@@ -31,7 +32,7 @@ const NAV_GROUPS = [
   { id: 'records', icon: Inbox, paths: ['/complaints', '/finance', '/tech-support', '/lost-found', '/visits'] },
   { id: 'facilities', icon: Building2, paths: ['/procurement', '/maintenance'] },
   { id: 'students', icon: GraduationCap, paths: ['/students', '/support-programs', '/meetings', '/surveys', '/trips', '/attendance', '/clinic'] },
-  { id: 'calls', icon: PhoneOutgoing, paths: ['/call-tasks', '/calls', '/wa-reports'] },
+  { id: 'calls', icon: PhoneOutgoing, paths: ['/call-tasks', '/calls', '/wa-reports', '/exam-absence'] },
   { id: 'reports', icon: BarChart3, paths: ['/reports', '/search', '/flow-map', '/activity'] },
   { id: 'admin', icon: ShieldCheck, paths: ['/users', '/branch-qr', '/settings', '/deleted-complaints'] },
   { id: 'platform', icon: LayoutGrid, paths: ['/platform'] },
@@ -148,6 +149,10 @@ export default function AppLayout() {
   }
   if (!tripsOnly && canSeeCallTasks(userData)) {
     navItems.push({ name: t('callTasks.title'), path: '/call-tasks', icon: PhoneOutgoing });
+  }
+  // «غياب الاختبارات النهائية»: academics, branch deputies (perms.examAbsence) and call supervisors.
+  if (!tripsOnly && canSeeExamAbsence(userData)) {
+    navItems.push({ name: t('examAbsence.page'), path: '/exam-absence', icon: ClipboardX });
   }
   if (!tripsOnly && canSeeAttendance(userData)) {
     navItems.push({ name: t('vc.title'), path: '/attendance', icon: Video });

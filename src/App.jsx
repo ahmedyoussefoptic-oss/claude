@@ -66,9 +66,12 @@ import VisitChange from './pages/VisitChange';
 import BranchReport from './pages/BranchReport';
 import CallsReport from './pages/CallsReport';
 import BranchVisitsDaily from './pages/BranchVisitsDaily';
+import QualityReport from './pages/QualityReport';
 import EnrollReportPage from './pages/EnrollReportPage';
 import Withdrawals from './pages/platform/Withdrawals';
 import { canSeeWithdrawals } from './config/withdrawals';
+import ExamAbsence from './pages/ExamAbsence';
+import { canSeeExamAbsence } from './config/examAbsence';
 import { canSeeClinic } from './config/clinic';
 import Clinic from './pages/Clinic';
 import ClinicParent from './pages/ClinicParent';
@@ -99,6 +102,10 @@ function LeavesOnly({ children }) {
   const { userData } = useAuthStore();
   if (!userData) return null;
   return canSeeLeaves(userData) ? children : <Navigate to="/dashboard" replace />;
+}
+function ExamAbsenceOnly({ children }) {
+  const { userData } = useAuthStore();
+  return canSeeExamAbsence(userData) ? children : <Navigate to="/dashboard" replace />;
 }
 function WithdrawalsOnly({ children }) {
   const { userData } = useAuthStore();
@@ -160,6 +167,7 @@ function App() {
         <Route path="/branch-report/:token" element={<BranchReport />} />
         <Route path="/calls-report/:token" element={<CallsReport />} />
         <Route path="/visits-report/:token" element={<BranchVisitsDaily />} />
+        <Route path="/quality-report/:token" element={<QualityReport />} />
         <Route path="/enrollment-report/:token" element={<EnrollReportPage />} />
         <Route path="/sped/:formId" element={<SpecialEducationForm />} />
         <Route path="/join" element={<JoinInquiry />} />
@@ -204,6 +212,7 @@ function App() {
           <Route path="platform/students" element={<PlatformPageOnly page="students"><CurrentStudents /></PlatformPageOnly>} />
           <Route path="platform/sped" element={<PlatformPageOnly page="sped"><SpecialEducation /></PlatformPageOnly>} />
           <Route path="platform/accounting" element={<PlatformPageOnly page="accounting"><AccountingDesk /></PlatformPageOnly>} />
+          <Route path="exam-absence" element={<ExamAbsenceOnly><ExamAbsence /></ExamAbsenceOnly>} />
           <Route path="platform/withdrawals" element={<WithdrawalsOnly><Withdrawals /></WithdrawalsOnly>} />
           <Route path="platform/settings" element={<OwnerOnly><PlatformSettings /></OwnerOnly>} />
           <Route path="branch-qr" element={

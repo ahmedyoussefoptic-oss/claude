@@ -12,7 +12,7 @@ import { waLink } from '../../utils/whatsapp';
 import { uploadStaffFile } from '../../utils/uploadStaffFile';
 import { useSlaSettings } from '../../utils/businessTime';
 import {
-  LEAD_STAGES, LEAD_SIDE, LOSS_REASONS, INTEREST_LEVELS, INTEREST_STYLES, ACTIVITY_TYPES, TEST_RESULTS, LEAD_DOCUMENTS, STAGE_COLORS, SIDE_STYLES, usePlatformSettings, branchLabel, ENROLL_FOR_STYLES,
+  LEAD_STAGES, LEAD_SIDE, lossReasonList, lossLabel, INTEREST_LEVELS, INTEREST_STYLES, ACTIVITY_TYPES, TEST_RESULTS, LEAD_DOCUMENTS, STAGE_COLORS, SIDE_STYLES, usePlatformSettings, branchLabel, ENROLL_FOR_STYLES,
 } from '../../config/platform';
 import { Modal, Field, Pill, inputCls, btn } from './ui';
 import LeadForm from './LeadForm';
@@ -156,7 +156,7 @@ export default function LeadDetails({ lead, family = null, dupes = [], allLeads 
     await write({
       sideStatus: side.status, sideReason: side.status === 'LOST' ? side.reason : side.note.trim(), sideAt: Timestamp.now(),
       nextFollowUp: ['POSTPONED', 'WAITLIST'].includes(side.status) ? Timestamp.fromDate(new Date(side.followUp)) : null,
-    }, { type: 'SIDE', side: side.status, text: [t(`platform.leads.side.${side.status}`), side.status === 'LOST' ? t(`platform.leads.loss.${side.reason}`) : '', side.note.trim()].filter(Boolean).join(' — ') });
+    }, { type: 'SIDE', side: side.status, text: [t(`platform.leads.side.${side.status}`), side.status === 'LOST' ? lossLabel(t, side.reason) : '', side.note.trim()].filter(Boolean).join(' — ') });
   };
 
   const addLog = async () => {
@@ -328,7 +328,7 @@ export default function LeadDetails({ lead, family = null, dupes = [], allLeads 
           </div>
           <p className="text-xs text-slate-500">{t(`platform.leads.sideHint.${side.status}`)}</p>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {side.status === 'LOST' && <Field label={t('platform.leads.lossReason')} required><select value={side.reason} onChange={(e) => setSide((x) => ({ ...x, reason: e.target.value }))} className={inputCls}>{LOSS_REASONS.map((r) => <option key={r} value={r}>{t(`platform.leads.loss.${r}`)}</option>)}</select></Field>}
+            {side.status === 'LOST' && <Field label={t('platform.leads.lossReason')} required hint={isOwner(userData) ? <a href="/platform/settings" target="_blank" rel="noreferrer" className="text-primary hover:underline">{t('platform.settings.editReasons')}</a> : null}><select value={side.reason} onChange={(e) => setSide((x) => ({ ...x, reason: e.target.value }))} className={inputCls}>{lossReasonList(settings, t).filter((r) => !r.hidden || r.id === side.reason).map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select></Field>}
             {['POSTPONED', 'WAITLIST'].includes(side.status) && <Field label={t('platform.leads.nextFollowUp')} required><input type="datetime-local" value={side.followUp} onChange={(e) => setSide((x) => ({ ...x, followUp: e.target.value }))} className={inputCls} dir="ltr" /></Field>}
             <Field label={t('platform.notes')} className="md:col-span-2"><input value={side.note} onChange={(e) => setSide((x) => ({ ...x, note: e.target.value }))} className={inputCls} /></Field>
           </div>
@@ -369,7 +369,7 @@ export default function LeadDetails({ lead, family = null, dupes = [], allLeads 
               {lead.testResult && <span>{t('platform.leads.testResult')}: {t(`platform.leads.results.${lead.testResult}`)}</span>}
               {lead.academicNumber && <span>{t('platform.leads.academicNumber')}: <b dir="ltr">{lead.academicNumber}</b></span>}
               {lead.paymentReceipt?.fileUrl && <a href={lead.paymentReceipt.fileUrl} target="_blank" rel="noreferrer" className="text-primary flex items-center gap-1"><Paperclip className="w-3.5 h-3.5" />{t('platform.leads.receipt')}</a>}
-              {lead.sideReason && <span className="text-rose-600">{lead.sideStatus === 'LOST' ? t(`platform.leads.loss.${lead.sideReason}`, lead.sideReason) : lead.sideReason}</span>}
+              {lead.sideReason && <span className="text-rose-600">{lead.sideStatus === 'LOST' ? lossLabel(t, lead.sideReason) : lead.sideReason}</span>}
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
               <span className="text-xs font-bold text-slate-700 me-1">{t('platform.leads.form.interest')}:</span>

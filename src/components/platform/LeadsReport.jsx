@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { httpsCallable } from 'firebase/functions';
 import { FileDown, Loader2 } from 'lucide-react';
 import { functions } from '../../config/firebase';
-import { LEAD_STAGES, STAGE_COLORS, ENROLL_FOR } from '../../config/platform';
+import { LEAD_STAGES, STAGE_COLORS, ENROLL_FOR, lossLabel } from '../../config/platform';
 import { reached, leadOpen, stageOverdue, followUpOverdue, docsIncomplete, missingDocs, tsMs } from './leadUtils';
 import { btn } from './ui';
 import HeadcountPanel from './HeadcountPanel';
@@ -210,7 +210,7 @@ export default function LeadsReport({ leads, settings, slaCfg, branchName }) {
         {table(t('platform.leads.report.byBranch'), byBranch.map(([k, v]) => [branchName(k), v]), t('common.branch'))}
         {table(t('platform.leads.report.byStaff'), byStaff, t('platform.leads.form.assignedTo'))}
         <section className="border border-slate-100 rounded-2xl p-4">
-          {[[t('headcount.reasons.lost'), lossRows, lost, (r) => (r ? t(`platform.leads.loss.${r}`, r) : t('enrollDash.lost.noReason'))], [t('headcount.reasons.unq'), unqRows, unq, (r) => r || t('headcount.reasons.none')]].map(([title, rows, all, name], i) => (
+          {[[t('headcount.reasons.lost'), lossRows, lost, (r) => (r ? lossLabel(t, r) : t('enrollDash.lost.noReason'))], [t('headcount.reasons.unq'), unqRows, unq, (r) => r || t('headcount.reasons.none')]].map(([title, rows, all, name], i) => (
             <div key={title} className={i ? 'mt-5' : ''}>
               <h3 className="font-bold text-slate-800">{title}</h3>
               <p className="text-[11px] text-slate-400 mb-2">{t('headcount.pair', headOf(all))}</p>

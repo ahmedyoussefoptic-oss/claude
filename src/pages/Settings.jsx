@@ -18,6 +18,7 @@ import SlaSettings from '../components/settings/SlaSettings';
 import PublicDesignSettings from '../components/settings/PublicDesignSettings';
 import AppointmentSettings from '../components/settings/AppointmentSettings';
 import BranchDailyReportSettings from '../components/settings/BranchDailyReportSettings';
+import QualityReportSettings from '../components/settings/QualityReportSettings';
 import CallDailyReportSettings from '../components/settings/CallDailyReportSettings';
 import VisitsDailyReportSettings from '../components/settings/VisitsDailyReportSettings';
 import SettingsGate from '../components/settings/SettingsGate';
@@ -719,6 +720,7 @@ export default function Settings() {
       <MessageTemplatesEditor />
       <WhatsAppApiSettings />
       <BranchDailyReportSettings />
+      <QualityReportSettings />
       <CallDailyReportSettings />
       <VisitsDailyReportSettings />
     </div>

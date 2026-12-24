@@ -4,6 +4,7 @@
 // keeps and opens by link. Counts only: no parent names, phones or IDs.
 import { headcountRows, tileSub } from './leadCounts';
 import { SERIOUS_LEVELS } from './leadSerious';
+import { lossLabel } from '../config/platform';
 const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '—');
 // New customers are counted by students (a file = the students in it, at least one).
 const cnt = (list) => (list || []).reduce((a, l) => a + Math.max(1, (l.students || []).length), 0);
@@ -225,7 +226,7 @@ export function makeEnrollReport({ t, periodText, filters, L, R, E, V, P, stu, W
       ],
       bars: [
         ...(L.n.lost ? [
-          { title: t('headcount.reasons.lost'), total: L.n.lost, rows: L.reasons.map(([r, n, h]) => ({ label: why(r ? t(`platform.leads.loss.${r}`, r) : t('enrollDash.lost.noReason'), h), value: n })) },
+          { title: t('headcount.reasons.lost'), total: L.n.lost, rows: L.reasons.map(([r, n, h]) => ({ label: why(r ? lossLabel(t, r) : t('enrollDash.lost.noReason'), h), value: n })) },
           { title: t('enrollDash.lost.atStage'), total: L.n.lost, rows: L.lostAt.map(([s, n]) => ({ label: t(`platform.leads.stages.${s}`), value: n })) },
         ] : []),
         ...(L.unqualified ? [{ title: t('headcount.reasons.unq'), total: L.unqualified, rows: L.unqReasons.map(([r, n, h]) => ({ label: why(r || t('headcount.reasons.none'), h), value: n })) }] : []),
