@@ -7526,10 +7526,15 @@ async function callCaller(request, role) {
   if (!callRoleOf(u, role)) throw new HttpsError("permission-denied", role === "supervisor" ? "إدارة حملات الاتصال للمدير ومشرفي الاتصال." : "مهام الاتصال لموظفي الاتصال.");
   return { ...u, uid: request.auth.uid };
 }
-// Working days (Sunday–Thursday) from a YYYY-MM-DD day.
-function addWorkDays(day, n) {
+// A campaign's call days (0 = Sunday … 6 = Saturday); Sunday–Thursday unless chosen.
+const CALL_DEFAULT_DAYS = [0, 1, 2, 3, 4];
+const cleanCallDays = (v) => { const x = [...new Set((Array.isArray(v) ? v : []).map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))].sort(); return x.length ? x : null; };
+const callDaysOf = (c) => cleanCallDays(c?.days) || CALL_DEFAULT_DAYS;
+// Call days (Sunday–Thursday by default) from a YYYY-MM-DD day.
+function addWorkDays(day, n, days = CALL_DEFAULT_DAYS) {
   const d = new Date(`${day}T12:00:00Z`);
-  const skip = () => { while ([5, 6].includes(d.getUTCDay())) d.setUTCDate(d.getUTCDate() + 1); };
+  const off = new Set([0, 1, 2, 3, 4, 5, 6].filter((x) => !days.includes(x)));
+  const skip = () => { for (let k = 0; k < 7 && off.has(d.getUTCDay()); k++) d.setUTCDate(d.getUTCDate() + 1); };
   skip();
   for (let i = 0; i < n; i++) { d.setUTCDate(d.getUTCDate() + 1); skip(); }
   return d.toISOString().slice(0, 10);
@@ -7619,7 +7624,7 @@ async function callTargets(caller, target) {
 // Deals tasks to agents: each to the least-loaded agent covering its branch
 // (any agent when none does), then each agent's list is spread over working
 // days at the daily quota.
-function dealCallTasks(tasks, agents, { startDay, quota, existing = {} }) {
+function dealCallTasks(tasks, agents, { startDay, quota, existing = {}, days = CALL_DEFAULT_DAYS }) {
   const load = Object.fromEntries(agents.map((a) => [a.id, existing[a.id] || 0]));
   for (const tk of tasks) {
     const covering = agents.filter((a) => inCallScope(a, tk.branch));
@@ -7627,7 +7632,7 @@ function dealCallTasks(tasks, agents, { startDay, quota, existing = {} }) {
     const pick = pool.reduce((best, a) => (load[a.id] < load[best.id] ? a : best), pool[0]);
     tk.assignedTo = pick.id;
     tk.assignedName = pick.name || "";
-    tk.dueDay = addWorkDays(startDay, Math.floor(load[pick.id] / quota));
+    tk.dueDay = addWorkDays(startDay, Math.floor(load[pick.id] / quota), days);
     load[pick.id] += 1;
   }
 }
@@ -7635,7 +7640,7 @@ function dealCallTasks(tasks, agents, { startDay, quota, existing = {} }) {
 function callCampaignOut(id, c) {
   return {
     id, title: c.title, goal: c.goal || "", script: c.script || "", outcomes: c.outcomes || [], priority: c.priority, status: c.status,
-    startDay: c.startDay, endDay: c.endDay, dailyQuota: c.dailyQuota, distribution: c.distribution, agents: c.agents || [], agentNames: c.agentNames || {},
+    startDay: c.startDay, endDay: c.endDay, dailyQuota: c.dailyQuota, days: callDaysOf(c), distribution: c.distribution, agents: c.agents || [], agentNames: c.agentNames || {},
     branches: c.branches || [], target: c.targetLabel || "", createdByName: c.createdByName || "", createdAt: c.createdAt?.toMillis?.() || null,
     counts: c.counts || {}, outcomeCounts: c.outcomeCounts || {}, fileColumns: c.fileColumns || [],
   };
@@ -7688,6 +7693,7 @@ exports.saveCallCampaign = onCall({ timeoutSeconds: 300, memory: "1GiB" }, async
   const outcomes = [...new Set((Array.isArray(d.outcomes) ? d.outcomes : []).map((o) => str(o, 60)).filter(Boolean))].slice(0, 12);
   const distribution = d.distribution === "MANUAL" ? "MANUAL" : "AUTO";
   const priority = d.priority === "URGENT" ? "URGENT" : "NORMAL";
+  const days = cleanCallDays(d.days) || CALL_DEFAULT_DAYS;
   const t = await callTargets(caller, d.target);
   const parents = t.parents.slice(0, CALL_MAX_TASKS);
   const summary = {
@@ -7699,7 +7705,7 @@ exports.saveCallCampaign = onCall({ timeoutSeconds: 300, memory: "1GiB" }, async
   if (distribution === "AUTO" && !agents.length) throw new HttpsError("invalid-argument", "اختر موظف اتصال واحداً على الأقل للتوزيع التلقائي.");
   // Spread: the last due day at this quota, to warn when the period is short.
   const perAgent = agents.length ? Math.ceil(parents.length / agents.length) : 0;
-  summary.lastDay = perAgent ? addWorkDays(startDay, Math.floor((perAgent - 1) / quota)) : startDay;
+  summary.lastDay = perAgent ? addWorkDays(startDay, Math.floor((perAgent - 1) / quota), days) : startDay;
   if (d.preview) return { ...summary, ...(t.rowStatus ? { rowStatus: t.rowStatus } : {}) };
   if (!parents.length) throw new HttpsError("failed-precondition", "لا يوجد أولياء أمور مطابقون (بأرقام جوال صحيحة) لهذه الحملة.");
 
@@ -7713,10 +7719,10 @@ exports.saveCallCampaign = onCall({ timeoutSeconds: 300, memory: "1GiB" }, async
     ...(p.students.some((s) => s.extra && Object.keys(s.extra).length) ? { fileData: p.students.map((s) => ({ name: s.name, data: s.extra || {} })) } : {}),
     status: "PENDING", assignedTo: null, assignedName: "", dueDay: startDay, dueAt: null, attempts: 0, noAnswerCount: 0, history: [], verifyPending: false, createdAt: now,
   }));
-  if (distribution === "AUTO") dealCallTasks(tasks, agents, { startDay, quota });
+  if (distribution === "AUTO") dealCallTasks(tasks, agents, { startDay, quota, days });
   await campRef.set({
     category: CALL_CATEGORIES.includes(d.category) ? d.category : "",
-    title, goal: str(d.goal, 500), script: str(d.script, 3000), outcomes, priority, status: "ACTIVE", startDay, endDay, dailyQuota: quota, distribution,
+    title, goal: str(d.goal, 500), script: str(d.script, 3000), outcomes, priority, status: "ACTIVE", startDay, endDay, dailyQuota: quota, days, distribution,
     agents: agents.map((a) => a.id), agentNames: Object.fromEntries(agents.map((a) => [a.id, a.name || ""])), branches,
     targetLabel: str(d.targetLabel, 200), ...(t.columns?.length ? { fileColumns: t.columns } : {}), createdBy: caller.uid, createdByName: caller.name || "", createdAt: now, updatedAt: now,
     counts: { total: tasks.length, pending: tasks.length, done: 0, answered: 0, noAnswer: 0, wrong: 0, failed: 0, unassigned: tasks.filter((x) => !x.assignedTo).length },
@@ -7795,7 +7801,7 @@ exports.assignCallTasks = onCall({ timeoutSeconds: 120 }, async (request) => {
       const k = s.data();
       if (!k || k.campaignId !== ref.id || k.status !== "PENDING" || k.assignedTo === agentId) return;
       if (!k.assignedTo) wasUnassigned++;
-      batch.update(s.ref, { assignedTo: agentId, assignedName: agent.name || "", dueDay: addWorkDays(startDay, Math.floor(load / (c.dailyQuota || 30))), dueAt: null });
+      batch.update(s.ref, { assignedTo: agentId, assignedName: agent.name || "", dueDay: addWorkDays(startDay, Math.floor(load / (c.dailyQuota || 30)), callDaysOf(c)), dueAt: null });
       load++;
       moved++;
     });
@@ -7873,7 +7879,7 @@ exports.rebalanceCallTasks = onCall({ timeoutSeconds: 300, memory: "512MiB" }, a
       const k = x.data();
       const data = {};
       if (k.assignedTo !== a.id) { data.assignedTo = a.id; data.assignedName = a.name || ""; moved++; }
-      if (!k.dueAt) { const dueDay = addWorkDays(from, Math.floor(i++ / quota)); if (dueDay !== k.dueDay) data.dueDay = dueDay; }
+      if (!k.dueAt) { const dueDay = addWorkDays(from, Math.floor(i++ / quota), callDaysOf(c)); if (dueDay !== k.dueDay) data.dueDay = dueDay; }
       if (Object.keys(data).length) updates.push({ ref: x.ref, data });
     });
   }
@@ -7977,7 +7983,9 @@ exports.updateCallCampaign = onCall({ timeoutSeconds: 300, memory: "512MiB" }, a
   const quota = Math.min(500, Math.max(1, Math.floor(Number(d.dailyQuota) || c.dailyQuota || 30)));
   const priority = d.priority === "URGENT" ? "URGENT" : "NORMAL";
   const outcomes = [...new Set((Array.isArray(d.outcomes) ? d.outcomes : []).map((o) => str(o, 60)).filter(Boolean))].slice(0, 12);
-  const patch = { title, goal: str(d.goal, 500), script: str(d.script, 3000), outcomes, priority, endDay, dailyQuota: quota, updatedAt: Timestamp.now(), updatedBy: caller.uid };
+  const days = cleanCallDays(d.days) || callDaysOf(c);
+  const daysChanged = days.join() !== callDaysOf(c).join();
+  const patch = { title, goal: str(d.goal, 500), script: str(d.script, 3000), outcomes, priority, endDay, dailyQuota: quota, days, updatedAt: Timestamp.now(), updatedBy: caller.uid };
   if (typeof d.category === "string") patch.category = CALL_CATEGORIES.includes(d.category) ? d.category : "";
   let agents = null;
   if (Array.isArray(d.agents)) {
@@ -7990,7 +7998,9 @@ exports.updateCallCampaign = onCall({ timeoutSeconds: 300, memory: "512MiB" }, a
   if (d.redistribute) patch.distribution = "AUTO";
   await ref.update(patch);
   const copy = title !== c.title || priority !== c.priority;
-  if (!copy && !d.reschedule && !d.redistribute) return { ok: true, moved: 0 };
+  // New call days move the waiting calls onto them.
+  const reschedule = d.reschedule || daysChanged;
+  if (!copy && !reschedule && !d.redistribute) return { ok: true, moved: 0 };
   const tasks = (await db.collection("callTasks").where("campaignId", "==", ref.id).get()).docs;
   const updates = new Map();
   const touch = (x, data) => { const u = updates.get(x.id) || { ref: x.ref, data: {} }; Object.assign(u.data, data); updates.set(x.id, u); };
@@ -8005,7 +8015,7 @@ exports.updateCallCampaign = onCall({ timeoutSeconds: 300, memory: "512MiB" }, a
     // Callbacks with a set time stay with their agent when still chosen.
     const keep = pending.filter((x) => x.data().dueAt && ids.has(x.data().assignedTo));
     const deal = pending.filter((x) => !keep.includes(x)).map((x) => ({ x, branch: x.data().branch || "" }));
-    dealCallTasks(deal, agents, { startDay: from, quota });
+    dealCallTasks(deal, agents, { startDay: from, quota, days });
     const perAgent = {};
     deal.forEach((tk) => {
       const k = tk.x.data();
@@ -8019,7 +8029,7 @@ exports.updateCallCampaign = onCall({ timeoutSeconds: 300, memory: "512MiB" }, a
     for (const [uid, n] of Object.entries(perAgent)) {
       await notifyUsers([uid], { title: `حملة اتصال: ${title}`, body: `أُسند إليك ${n} اتصالاً إضافياً، بمعدل ${quota} يومياً من ${from}.`, complaintId: ref.id, type: "CALL_ASSIGNED" });
     }
-  } else if (d.reschedule) {
+  } else if (reschedule) {
     const today = riyadhDay();
     const from = c.startDay > today ? c.startDay : today;
     const byAgent = {};
@@ -8028,7 +8038,7 @@ exports.updateCallCampaign = onCall({ timeoutSeconds: 300, memory: "512MiB" }, a
     Object.values(byAgent).forEach((list) => {
       list.sort((a, b) => String(a.data().dueDay).localeCompare(String(b.data().dueDay)) || (a.data().createdAt?.toMillis?.() || 0) - (b.data().createdAt?.toMillis?.() || 0));
       list.forEach((x, i) => {
-        const dueDay = addWorkDays(from, Math.floor(i / quota));
+        const dueDay = addWorkDays(from, Math.floor(i / quota), days);
         if (dueDay === x.data().dueDay) return;
         touch(x, { dueDay });
         moved++;
@@ -8120,7 +8130,7 @@ exports.recordCallResult = onCall(async (request) => {
       Object.assign(counts, { pending: -1, failed: 1 });
     } else {
       // Retry in two hours, then on the next working day.
-      const next = n === 1 ? Date.now() + 2 * 3600e3 : Date.parse(`${addWorkDays(riyadhDayOf(Date.now()), 1)}T08:00:00+03:00`);
+      const next = n === 1 ? Date.now() + 2 * 3600e3 : Date.parse(`${addWorkDays(riyadhDayOf(Date.now()), 1, callDaysOf(camp))}T08:00:00+03:00`);
       Object.assign(update, { dueAt: Timestamp.fromMillis(next), dueDay: riyadhDayOf(next) });
     }
   } else {
@@ -8178,7 +8188,7 @@ async function addSupportCallTasks({ cycleId, cycleTitle, endDay, createdBy, cre
     const pending = await db.collection("callTasks").where("campaignId", "==", campRef.id).where("status", "==", "PENDING").get();
     const existingLoad = {};
     pending.docs.forEach((x) => { const a = x.data().assignedTo; if (a) existingLoad[a] = (existingLoad[a] || 0) + 1; });
-    dealCallTasks(tasks, agents, { startDay: today, quota: 100000, existing: existingLoad });
+    dealCallTasks(tasks, agents, { startDay: today, quota: 100000, existing: existingLoad, days: callDaysOf(camp) });
   }
   const branches = [...new Set(tasks.map((x) => x.branch).filter(Boolean))];
   const unassigned = tasks.filter((x) => !x.assignedTo).length;
@@ -8274,7 +8284,7 @@ async function putLeadCallTasks({ campaignId, title: defaultTitle, goal, script,
     const pending = await db.collection("callTasks").where("campaignId", "==", campaignId).where("status", "==", "PENDING").get();
     const load = {};
     pending.docs.forEach((x) => { const a = x.data().assignedTo; if (a) load[a] = (load[a] || 0) + 1; });
-    dealCallTasks(tasks, agents, { startDay: today, quota: 100000, existing: load });
+    dealCallTasks(tasks, agents, { startDay: today, quota: 100000, existing: load, days: callDaysOf(camp) });
   }
   const branches = [...new Set(tasks.map((x) => x.branch).filter(Boolean))];
   const unassigned = tasks.filter((x) => !x.assignedTo).length;
@@ -8839,6 +8849,73 @@ exports.callAgentPerformance = onCall({ timeoutSeconds: 180, memory: "1GiB" }, a
     campaigns: camps.docs.filter((x) => x.data().createdBy === caller.uid || overlaps(x.data().branches || [])).map((x) => ({ id: x.id, title: x.data().title, status: x.data().status, createdAt: msOf(x.data().createdAt) })).sort((a, b) => b.createdAt - a.createdAt),
     agents,
   };
+});
+
+// «مهام اليوم»: one table of today's call tasks for every agent — what was due
+// today (left from earlier days included), done, attempted and still waiting —
+// and the list of the pending ones, the late first. Late = dayLate (the due day's
+// 14:00 passed in official hours), as everywhere else.
+exports.callDailyBoard = onCall({ timeoutSeconds: 120, memory: "1GiB" }, async (request) => {
+  const caller = await callCaller(request, "supervisor");
+  const today = riyadhDay();
+  const start = Date.parse(`${today}T00:00:00+03:00`);
+  const [touched, pending, camps, users] = await Promise.all([
+    db.collection("callTasks").where("lastAttemptAt", ">=", Timestamp.fromMillis(start)).get(),
+    db.collection("callTasks").where("status", "==", "PENDING").get(),
+    db.collection("callCampaigns").get(),
+    loadActiveUsers(),
+  ]);
+  const campOf = new Map(camps.docs.map((x) => [x.id, x.data()]));
+  const msOf = (v) => v?.toMillis?.() || 0;
+  const now = Date.now();
+  const per = {};
+  const row = (id, name) => (per[id || ""] ||= {
+    id: id || "", name: name || "", dueToday: 0, carried: 0, late: 0, oldestLateDays: 0, doneToday: 0, failedToday: 0,
+    attemptsToday: 0, answeredToday: 0, callbacksOverdue: 0, firstAt: 0, lastAt: 0,
+  });
+  const scope = callScope(caller);
+  const overlaps = (list) => !scope || list.some((b) => scope.includes(b));
+  users.filter((u) => u.callRoles?.agent === true && (u.access === "all" || overlaps([u.branch, ...(u.branches || [])].filter(Boolean)))).forEach((u) => row(u.id, u.name));
+  const nameOf = new Map(users.map((u) => [u.id, u.name || ""]));
+  touched.docs.forEach((x) => {
+    const k = x.data();
+    if (!inCallScope(caller, k.branch)) return;
+    (k.history || []).filter((h) => h.byId && msOf(h.at) >= start).forEach((h) => {
+      const r = row(h.byId, h.byName);
+      const t = msOf(h.at);
+      r.attemptsToday++;
+      if (h.result === "ANSWERED") r.answeredToday++;
+      r.firstAt = r.firstAt ? Math.min(r.firstAt, t) : t;
+      r.lastAt = Math.max(r.lastAt, t);
+    });
+    if (k.status !== "PENDING" && msOf(k.completedAt) >= start && k.assignedTo) {
+      const r = row(k.assignedTo, k.assignedName || nameOf.get(k.assignedTo));
+      if (k.status === "DONE") r.doneToday++; else r.failedToday++;
+    }
+  });
+  const list = [];
+  const daysBehind = (d) => Math.max(0, Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${d}T12:00:00Z`)) / 86400e3));
+  pending.docs.forEach((x) => {
+    const k = x.data();
+    if (!inCallScope(caller, k.branch) || campOf.get(k.campaignId)?.status !== "ACTIVE" || !k.dueDay || k.dueDay > today) return;
+    const r = row(k.assignedTo, k.assignedName || nameOf.get(k.assignedTo));
+    if (k.dueDay === today) r.dueToday++; else r.carried++;
+    const late = dayLate(k.dueDay);
+    if (late) { r.late++; r.oldestLateDays = Math.max(r.oldestLateDays, daysBehind(k.dueDay)); }
+    const overdue = msOf(k.dueAt) > 0 && msOf(k.dueAt) < now - 30 * 60e3;
+    if (overdue) r.callbacksOverdue++;
+    list.push({
+      id: x.id, agentId: k.assignedTo || "", agent: r.name, studentName: k.studentName || "", phone: k.phone || "", branch: k.branch || "",
+      campaign: withCallReason(campOf.get(k.campaignId)?.title || k.campaignTitle, k), dueDay: k.dueDay, dueAt: msOf(k.dueAt),
+      attempts: k.attempts || 0, lastAttemptAt: msOf(k.lastAttemptAt), late, lateDays: late ? daysBehind(k.dueDay) : 0, overdue,
+    });
+  });
+  const agents = Object.values(per)
+    .map((r) => ({ ...r, unassigned: !r.id, waiting: r.dueToday + r.carried, total: r.dueToday + r.carried + r.doneToday + r.failedToday }))
+    .filter((r) => r.total || r.attemptsToday || r.id)
+    .sort((a, b) => (a.unassigned ? 1 : 0) - (b.unassigned ? 1 : 0) || b.late - a.late || b.waiting - a.waiting || a.name.localeCompare(b.name, "ar"));
+  list.sort((a, b) => (b.late ? 1 : 0) - (a.late ? 1 : 0) || b.lateDays - a.lateDays || (b.overdue ? 1 : 0) - (a.overdue ? 1 : 0) || a.agent.localeCompare(b.agent, "ar") || a.dueDay.localeCompare(b.dueDay));
+  return { today, now, agents, tasks: list.slice(0, 2000), tasksN: list.length };
 });
 
 // Morning: each agent's calls for today. Afternoon: each campaign's day,

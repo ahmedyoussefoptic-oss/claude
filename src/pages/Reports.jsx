@@ -27,6 +27,7 @@ import { useSlaSettings, elapsedMs, businessMs } from '../utils/businessTime';
 import { canAccessTechSupport, canSeeModule } from '../utils/scope';
 import { complaintStatusLabel, complaintHasType, complaintTypesLabel, isFinancePrimary } from '../config/complaintTypes';
 import { complaintContent, ticketContent, solverOf } from '../utils/reportContent';
+import { loadInternalComments } from '../utils/internalComments';
 import VagueResolutionBadge from '../components/common/VagueResolutionBadge';
 import { isVagueComplaint, isVagueTicket } from '../utils/vagueResolution';
 import { matchesClass, classOptions, stageClassLabel } from '../utils/classFilter';
@@ -117,7 +118,8 @@ export default function Reports() {
   const [showDetails, setShowDetails] = useState(false);
   // The complaint's text and the solution reply under each detailed row.
   const [showContent, setShowContent] = useState(false);
-  const listDetails = showDetails || showContent;
+  const [showInternal, setShowInternal] = useState(false);
+  const listDetails = showDetails || showContent || showInternal;
   const [includeVisits, setIncludeVisits] = useState(false);
   const [includeSurvey, setIncludeSurvey] = useState(false);
   const [includeLost, setIncludeLost] = useState(false);
@@ -277,6 +279,22 @@ export default function Reports() {
       return true;
     });
   }, [techTickets, filters]);
+
+  // The internal comments of the listed records, read only while «show internal comments» is ticked.
+  const internalWanted = showInternal && ['COMPLAINTS', 'TECH_SUPPORT'].includes(reportType);
+  const internalComplaints = internalWanted && reportType === 'COMPLAINTS' ? results : null;
+  const internalTickets = internalWanted && (reportType === 'TECH_SUPPORT' || mergeTech) ? ticketResults : null;
+  const [internal, setInternal] = useState({ for: null, complaints: new Map(), tickets: new Map() });
+  useEffect(() => {
+    if (!internalComplaints && !internalTickets) return undefined;
+    let live = true;
+    const forKey = { c: internalComplaints, t: internalTickets };
+    Promise.all([loadInternalComments(internalComplaints || [], 'complaint'), loadInternalComments(internalTickets || [], 'ticket')])
+      .then(([complaints, tickets]) => { if (live) setInternal({ for: forKey, complaints, tickets }); });
+    return () => { live = false; };
+  }, [internalComplaints, internalTickets]);
+  const internalReady = !internalWanted || (internal.for && internal.for.c === internalComplaints && internal.for.t === internalTickets);
+  const internalText = (map, id) => (map.get(id) || []).map((c) => `${c.by}${c.at ? ` (${format(c.at, 'yyyy-MM-dd HH:mm')})` : ''}: ${c.text}`).join(' | ');
 
   const ticketSummary = useMemo(() => {
     const total = ticketResults.length;
@@ -680,6 +698,7 @@ export default function Reports() {
             [t('reports.studentNameColumn')]: c.studentName || '',
             [t('reports.stageColumn')]: stageClassLabel(c),
             ...(showContent ? { [t('reports.content.complaint')]: complaintContent(c).content, [t('reports.content.reply')]: complaintContent(c).reply } : {}),
+            ...(showInternal ? { [t('reports.content.internal')]: internalText(internal.complaints, c.id) } : {}),
           })),
           ...(mergeTech ? ticketResults.map((tk) => ({
             [t('reports.full.recordNumber')]: tk.ticketId,
@@ -697,6 +716,7 @@ export default function Reports() {
             [t('reports.studentNameColumn')]: tk.studentName || '',
             [t('reports.stageColumn')]: stageClassLabel(tk),
             ...(showContent ? { [t('reports.content.complaint')]: ticketContent(tk).content, [t('reports.content.reply')]: ticketContent(tk).reply } : {}),
+            ...(showInternal ? { [t('reports.content.internal')]: internalText(internal.tickets, tk.id) } : {}),
           })) : []),
         ]);
         XLSX.utils.book_append_sheet(wb, detailSheet, sheetName(t('reports.detailsLabel')));
@@ -753,6 +773,7 @@ export default function Reports() {
         [t('techSupportDetails.student')]: tk.studentName || '',
         [t('reports.stageColumn')]: stageClassLabel(tk),
         ...(showContent ? { [t('reports.content.complaint')]: ticketContent(tk).content, [t('reports.content.reply')]: ticketContent(tk).reply } : {}),
+        ...(showInternal ? { [t('reports.content.internal')]: internalText(internal.tickets, tk.id) } : {}),
       })));
       XLSX.utils.book_append_sheet(wb, detailSheet, sheetName(t('reports.detailsLabel')));
     } else if (reportType === 'MEETINGS') {
@@ -930,12 +951,17 @@ export default function Reports() {
               </label>
             )}
             <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input type="checkbox" checked={showDetails || showContent} onChange={(e) => { setShowDetails(e.target.checked); if (!e.target.checked) setShowContent(false); }} />
+              <input type="checkbox" checked={showDetails || showContent || showInternal} onChange={(e) => { setShowDetails(e.target.checked); if (!e.target.checked) { setShowContent(false); setShowInternal(false); } }} />
               {t('reports.full.optShowDetails')}
             </label>
             <label className="flex items-center gap-2 text-sm text-slate-700">
               <input type="checkbox" checked={showContent} onChange={(e) => setShowContent(e.target.checked)} />
               {t('reports.full.optShowContent')}
+            </label>
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" checked={showInternal} onChange={(e) => setShowInternal(e.target.checked)} />
+              {t('reports.full.optShowInternal')}
+              {internalWanted && !internalReady && <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />}
             </label>
           </div>
         )}
@@ -944,6 +970,11 @@ export default function Reports() {
             <label className="flex items-center gap-2 text-sm text-slate-700">
               <input type="checkbox" checked={showContent} onChange={(e) => setShowContent(e.target.checked)} />
               {t('reports.full.optShowContentTech')}
+            </label>
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" checked={showInternal} onChange={(e) => setShowInternal(e.target.checked)} />
+              {t('reports.full.optShowInternal')}
+              {internalWanted && !internalReady && <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />}
             </label>
           </div>
         )}
@@ -986,6 +1017,8 @@ export default function Reports() {
             includeTech={mergeTech}
             showDetails={listDetails}
             showContent={showContent}
+            showInternal={showInternal}
+            internal={internalReady ? internal : null}
             branches={branches}
             complaintTypes={complaintTypes}
             singleBranch={filters.branch}
@@ -1138,7 +1171,7 @@ export default function Reports() {
               <tbody>
                 {ticketResults.map((tk) => (
                   <Fragment key={tk.id}>
-                  <tr onClick={() => setSelectedTicket(tk)} className={`${showContent ? '' : 'border-b border-slate-100 '}cursor-pointer hover:bg-slate-50 transition-colors`}>
+                  <tr onClick={() => setSelectedTicket(tk)} className={`${showContent || showInternal ? '' : 'border-b border-slate-100 '}cursor-pointer hover:bg-slate-50 transition-colors`}>
                     <td className="py-2 text-slate-800" dir="ltr">{tk.ticketId}</td>
                     <td className="py-2 text-slate-600" dir="ltr">{tk.createdAt?.toDate ? format(tk.createdAt.toDate(), 'yyyy-MM-dd') : '—'}</td>
                     <td className="py-2 text-slate-600">{branchName(tk.branch)}</td>
@@ -1151,7 +1184,7 @@ export default function Reports() {
                     <td className="py-2 text-slate-600">{tk.studentName || '—'}</td>
                     <td className="py-2 text-slate-600" dir="ltr">{stageClassLabel(tk) || '—'}</td>
                   </tr>
-                  {showContent && <RecordContentRow colSpan={11} {...ticketContent(tk)} />}
+                  {(showContent || showInternal) && <RecordContentRow colSpan={11} {...ticketContent(tk)} showContent={showContent} showInternal={showInternal} internal={internalReady ? internal.tickets.get(tk.id) : null} />}
                   </Fragment>
                 ))}
               </tbody>

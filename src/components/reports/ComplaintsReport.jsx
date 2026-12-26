@@ -48,8 +48,9 @@ const num = (v) => (v ? v : <span className="text-slate-300">0</span>);
 
 export default function ComplaintsReport({
   complaints, tickets, includeTech, showDetails, showContent, branches, complaintTypes, singleBranch,
-  onOpenComplaint, onOpenTicket, problemTypeName,
+  onOpenComplaint, onOpenTicket, problemTypeName, showInternal = false, internal = null,
 }) {
+  const under = showContent || showInternal;
   const { t } = useTranslation();
   const listSep = t('publicReport.listSeparator');
   const sla = useSlaSettings();
@@ -565,7 +566,7 @@ export default function ComplaintsReport({
             <tbody>
               {complaints.map((c) => (
                 <Fragment key={c.id}>
-                <tr onClick={() => onOpenComplaint(c)} className={`${showContent ? '' : 'border-b border-slate-100 '}cursor-pointer hover:bg-slate-50`}>
+                <tr onClick={() => onOpenComplaint(c)} className={`${under ? '' : 'border-b border-slate-100 '}cursor-pointer hover:bg-slate-50`}>
                   <td className="py-1.5 px-2 text-slate-800" dir="ltr">{c.complaintId}</td>
                   <td className="py-1.5 px-2 text-slate-600" dir="ltr">{c.createdAt?.toDate ? format(c.createdAt.toDate(), 'yyyy-MM-dd') : '—'}</td>
                   <td className="py-1.5 px-2 text-slate-600">{branchName(c.branch)}</td>
@@ -579,12 +580,12 @@ export default function ComplaintsReport({
                   <td className="py-1.5 px-2 text-slate-600">{c.studentName || '—'}</td>
                   <td className="py-1.5 px-2 text-slate-600" dir="ltr">{stageClassLabel(c) || '—'}</td>
                 </tr>
-                {showContent && <RecordContentRow colSpan={12} {...complaintContent(c)} />}
+                {under && <RecordContentRow colSpan={12} {...complaintContent(c)} showContent={showContent} showInternal={showInternal} internal={internal?.complaints.get(c.id)} />}
                 </Fragment>
               ))}
               {includeTech && tickets.map((tk) => (
                 <Fragment key={tk.id}>
-                <tr onClick={() => onOpenTicket(tk)} className={`${showContent ? '' : 'border-b border-slate-100 '}cursor-pointer hover:bg-slate-50`}>
+                <tr onClick={() => onOpenTicket(tk)} className={`${under ? '' : 'border-b border-slate-100 '}cursor-pointer hover:bg-slate-50`}>
                   <td className="py-1.5 px-2 text-slate-800" dir="ltr">{tk.ticketId}</td>
                   <td className="py-1.5 px-2 text-slate-600" dir="ltr">{tk.createdAt?.toDate ? format(tk.createdAt.toDate(), 'yyyy-MM-dd') : '—'}</td>
                   <td className="py-1.5 px-2 text-slate-600">{branchName(tk.branch)}</td>
@@ -601,7 +602,7 @@ export default function ComplaintsReport({
                   <td className="py-1.5 px-2 text-slate-600">{tk.studentName || '—'}</td>
                   <td className="py-1.5 px-2 text-slate-600" dir="ltr">{stageClassLabel(tk) || '—'}</td>
                 </tr>
-                {showContent && <RecordContentRow colSpan={12} {...ticketContent(tk)} />}
+                {under && <RecordContentRow colSpan={12} {...ticketContent(tk)} showContent={showContent} showInternal={showInternal} internal={internal?.tickets.get(tk.id)} />}
                 </Fragment>
               ))}
             </tbody>

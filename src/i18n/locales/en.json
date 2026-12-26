@@ -1334,7 +1334,8 @@
       "lostTag": "Lost & found",
       "optShowContent": "Show the complaint text and the solution reply in the detailed list",
       "optShowContentTech": "Show the ticket text and the solution reply in the detailed list",
-      "optIncludeFinance": "Include financial notes"
+      "optIncludeFinance": "Include financial notes",
+      "optShowInternal": "Show internal comments"
     },
     "timing": {
       "title": "Resolution & delay time",
@@ -1401,7 +1402,9 @@
     "content": {
       "complaint": "Content",
       "reply": "Solution reply",
-      "noReply": "No solution reply recorded"
+      "noReply": "No solution reply recorded",
+      "internal": "Internal comments",
+      "noInternal": "No internal comments"
     },
     "allStages": "All grades",
     "allClasses": "All classes",
@@ -4423,7 +4426,8 @@
       "campaigns": "Campaigns",
       "performance": "Agent performance",
       "staff": "Full report",
-      "meetings": "Meetings & tour"
+      "meetings": "Meetings & tour",
+      "daily": "Today's tasks"
     },
     "urgent": "Urgent",
     "attempt": "Attempt {{n}}",
@@ -4564,7 +4568,19 @@
       "previewOver": "past the campaign's end date — raise the quota or add agents.",
       "titleRequired": "Enter a campaign title.",
       "excelRequired": "Upload an Excel file.",
-      "agentsRequired": "Choose at least one calling agent for automatic dealing."
+      "agentsRequired": "Choose at least one calling agent for automatic dealing.",
+      "days": "Call days",
+      "daysHint": "The days this campaign is called on; calls are spread over these days only.",
+      "daysRequired": "Choose at least one call day.",
+      "day": {
+        "0": "Sunday",
+        "1": "Monday",
+        "2": "Tuesday",
+        "3": "Wednesday",
+        "4": "Thursday",
+        "5": "Friday",
+        "6": "Saturday"
+      }
     },
     "file": {
       "fromFile": "Details from the campaign file",
@@ -4601,7 +4617,8 @@
       "savedMoved": "Changes saved; {{n}} calls moved or rescheduled.",
       "agents": "Call agents on this campaign",
       "redistribute": "Redistribute the remaining calls over the chosen agents",
-      "redistributeHint": "All calls not yet done are dealt evenly (by each agent's branch) from today at the daily quota, and agents given new calls are notified. A callback stays with its agent if still chosen."
+      "redistributeHint": "All calls not yet done are dealt evenly (by each agent's branch) from today at the daily quota, and agents given new calls are notified. A callback stays with its agent if still chosen.",
+      "daysMove": "On save, waiting calls move onto the chosen days (set callbacks stay as they are)."
     },
     "rebalance": {
       "button": "Redistribute by counts",
@@ -4870,6 +4887,59 @@
       "viaTask": "From call tasks",
       "timelineHint": "Every call result and its comment in call tasks is written to this timeline automatically, and so is an edited comment.",
       "visitTodayHidden": "{{n}} customers have a visit today: they are not in today's calls and come back the next working day if they still need follow-up (see «Coming days»)."
+    },
+    "daily": {
+      "title": "Today's call tasks for all agents",
+      "asOf": "as of",
+      "lateRule": "Late: 2 pm of the due day has passed (official hours)",
+      "refresh": "Refresh",
+      "unassigned": "Unassigned",
+      "totalSub": "today {{today}} + earlier {{carried}}",
+      "answeredSub": "answered {{n}}",
+      "totalRow": "Total",
+      "daysN": "{{n}} days",
+      "empty": "No call tasks today.",
+      "hint": "Today's tasks = due today + left from earlier days + done today (active campaigns). Click an agent to list her tasks below.",
+      "listTitle": "Waiting tasks",
+      "show": {
+        "late": "Late",
+        "overdue": "Missed callbacks",
+        "onTime": "On time",
+        "all": "All"
+      },
+      "allAgents": "All agents",
+      "search": "Search name, mobile or campaign",
+      "lateDays": "Late {{n}} days",
+      "overdue": "Missed callback",
+      "onTime": "On time",
+      "noTasks": "No tasks for this choice.",
+      "more": "Showing {{shown}} of {{total}} — export Excel for all.",
+      "cut": "{{n}} waiting in total; the list is limited to the first 2000.",
+      "sheetAgents": "Today's tasks by agent",
+      "sheetTasks": "Waiting tasks",
+      "col": {
+        "agent": "Agent",
+        "total": "Today's tasks",
+        "dueToday": "Due today",
+        "carried": "From earlier days",
+        "done": "Done today",
+        "failed": "Closed unsuccessful",
+        "progress": "Progress",
+        "attempts": "Attempts today",
+        "answered": "Answered",
+        "waiting": "Waiting",
+        "late": "Late",
+        "oldest": "Oldest delay",
+        "overdue": "Missed callbacks",
+        "firstLast": "First – last call",
+        "student": "Student",
+        "phone": "Mobile",
+        "campaign": "Campaign",
+        "due": "Due",
+        "attemptsN": "Attempts",
+        "lastAttempt": "Last attempt",
+        "state": "State"
+      }
     }
   },
   "spedForm": {

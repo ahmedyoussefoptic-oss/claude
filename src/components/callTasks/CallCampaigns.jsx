@@ -88,6 +88,26 @@ function FilePreview({ sheet, cols, setCols, merge, setMerge, status }) {
 }
 
 // The last attempt's Bevatel check.
+// The week days a campaign is called on (0 = Sunday … 6 = Saturday).
+const DEFAULT_CALL_DAYS = [0, 1, 2, 3, 4];
+const daysLine = (t, days) => (days?.length ? days : DEFAULT_CALL_DAYS).map((d) => t(`callTasks.form.day.${d}`)).join('، ');
+function CallDaysPicker({ value, onChange }) {
+  const { t } = useTranslation();
+  const toggle = (d) => onChange(value.includes(d) ? value.filter((x) => x !== d) : [...value, d].sort());
+  return (
+    <Field label={t('callTasks.form.days')} hint={t('callTasks.form.daysHint')}>
+      <div className="flex flex-wrap gap-1.5">
+        {[0, 1, 2, 3, 4, 5, 6].map((d) => (
+          <button type="button" key={d} onClick={() => toggle(d)}
+            className={`px-3 py-1.5 rounded-lg text-sm border ${value.includes(d) ? 'bg-primary text-white border-primary' : 'bg-white text-slate-600 border-slate-200'}`}>
+            {t(`callTasks.form.day.${d}`)}
+          </button>
+        ))}
+      </div>
+    </Field>
+  );
+}
+
 function Verify({ h, bevatelSyncAt }) {
   const { t } = useTranslation();
   if (!h) return null;
@@ -104,7 +124,7 @@ function CampaignForm({ onClose, onSaved }) {
   const myBranches = userData?.role === 'ADMIN' || userData?.isOwner || userData?.access === 'all' ? null : [...(userData?.branches || []), ...(userData?.branch ? [userData.branch] : [])];
   const scopeBranches = branches.filter((b) => !myBranches || myBranches.includes(b.id));
   const agents = users.filter((u) => u.active !== false && u.callRoles?.agent === true);
-  const [f, setF] = useState({ category: '', title: '', goal: '', script: '', outcomes: '', priority: 'NORMAL', startDay: riyadhDay(), endDay: riyadhDay(), dailyQuota: 30, distribution: 'AUTO', agents: [] });
+  const [f, setF] = useState({ category: '', title: '', goal: '', script: '', outcomes: '', priority: 'NORMAL', startDay: riyadhDay(), endDay: riyadhDay(), dailyQuota: 30, days: DEFAULT_CALL_DAYS, distribution: 'AUTO', agents: [] });
   const [mode, setMode] = useState('ROSTER');
   const [rb, setRb] = useState([]);
   const [stages, setStages] = useState([]);
@@ -149,6 +169,7 @@ function CampaignForm({ onClose, onSaved }) {
     if (mode === 'IDS' && !sheet?.data.length) { setError(t('callTasks.form.excelRequired')); return; }
     if (mode === 'IDS' && cols.idCol < 0 && cols.phoneCol < 0) { setError(t('callTasks.file.needColumn')); return; }
     if (f.distribution === 'AUTO' && !f.agents.length) { setError(t('callTasks.form.agentsRequired')); return; }
+    if (!f.days.length) { setError(t('callTasks.form.daysRequired')); return; }
     setBusy(true);
     try {
       const r = await call('saveCallCampaign', payload(isPreview ? { preview: true } : {}));
@@ -215,6 +236,7 @@ function CampaignForm({ onClose, onSaved }) {
           <Field label={t('callTasks.form.endDay')}><input type="date" value={f.endDay} onChange={set('endDay')} className={inputCls} /></Field>
           <Field label={t('callTasks.form.quota')}><input type="number" min={1} max={500} value={f.dailyQuota} onChange={set('dailyQuota')} className={inputCls} /></Field>
         </div>
+        <CallDaysPicker value={f.days} onChange={(days) => { setF((x) => ({ ...x, days })); setPreview(null); }} />
       </div>
 
       {preview && (
@@ -235,7 +257,7 @@ function CampaignForm({ onClose, onSaved }) {
 // Editing a campaign's details (its targets and calls stay as they are).
 function EditCampaign({ campaign: c, onClose, onSaved }) {
   const { t } = useTranslation();
-  const [f, setF] = useState({ category: c.category || '', title: c.title, goal: c.goal || '', script: c.script || '', outcomes: (c.outcomes || []).join('\n'), priority: c.priority, endDay: c.endDay, dailyQuota: c.dailyQuota });
+  const [f, setF] = useState({ category: c.category || '', title: c.title, goal: c.goal || '', script: c.script || '', outcomes: (c.outcomes || []).join('\n'), priority: c.priority, endDay: c.endDay, dailyQuota: c.dailyQuota, days: c.days?.length ? c.days : DEFAULT_CALL_DAYS });
   const [reschedule, setReschedule] = useState(false);
   const users = useUsers();
   const allAgents = users.filter((u) => u.active !== false && u.callRoles?.agent === true);
@@ -250,6 +272,7 @@ function EditCampaign({ campaign: c, onClose, onSaved }) {
     setError(null);
     if (!f.title.trim()) { setError(t('callTasks.form.titleRequired')); return; }
     if (redistribute && !agents.length) { setError(t('callTasks.form.agentsRequired')); return; }
+    if (!f.days.length) { setError(t('callTasks.form.daysRequired')); return; }
     setBusy(true);
     try {
       const r = await call('updateCallCampaign', { id: c.id, ...f, outcomes: f.outcomes.split(/[\n،,]/).map((x) => x.trim()).filter(Boolean), dailyQuota: Number(f.dailyQuota), agents, redistribute, reschedule: !redistribute && reschedule });
@@ -279,6 +302,8 @@ function EditCampaign({ campaign: c, onClose, onSaved }) {
         <Field label={t('callTasks.form.endDay')}><input type="date" min={c.startDay} value={f.endDay} onChange={set('endDay')} className={inputCls} /></Field>
         <Field label={t('callTasks.form.quota')}><input type="number" min={1} max={500} value={f.dailyQuota} onChange={set('dailyQuota')} className={inputCls} /></Field>
       </div>
+      <CallDaysPicker value={f.days} onChange={(days) => setF((x) => ({ ...x, days }))} />
+      {f.days.join() !== (c.days?.length ? c.days : DEFAULT_CALL_DAYS).join() && <p className="text-xs text-amber-700">{t('callTasks.edit.daysMove')}</p>}
       <div className="border border-slate-200 rounded-xl p-3 space-y-2">
         <p className="text-sm font-bold text-slate-800">{t('callTasks.edit.agents')}</p>
         <div className="flex flex-wrap gap-1.5">
@@ -482,7 +507,7 @@ function CampaignDetails({ id, onBack }) {
         <div>
           <button onClick={onBack} className="text-sm text-primary flex items-center gap-1 mb-1"><ArrowRight className="w-4 h-4" />{t('callTasks.backToCampaigns')}</button>
           <h2 className="text-xl font-bold text-slate-900 flex flex-wrap items-center gap-2">{c.title}<Pill className={STATUS_STYLE[c.status]}>{t(`callTasks.status.${c.status}`)}</Pill>{c.priority === 'URGENT' && <Pill className="bg-rose-50 text-rose-700 border-rose-200"><Flame className="w-3 h-3 ml-0.5" />{t('callTasks.urgent')}</Pill>}</h2>
-          <p className="text-sm text-slate-500">{c.startDay} — {c.endDay} · {t('callTasks.quotaLine', { n: c.dailyQuota })} · {t(`callTasks.form.dist.${c.distribution}`)} · {c.target}</p>
+          <p className="text-sm text-slate-500">{c.startDay} — {c.endDay} · {t('callTasks.quotaLine', { n: c.dailyQuota })} · {daysLine(t, c.days)} · {t(`callTasks.form.dist.${c.distribution}`)} · {c.target}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button disabled={busy} onClick={() => setEditing(true)} className={btn.ghost}><Pencil className="w-4 h-4" />{t('callTasks.edit.button')}</button>
